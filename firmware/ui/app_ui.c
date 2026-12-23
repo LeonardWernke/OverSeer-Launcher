@@ -258,6 +258,12 @@ static void sync_toast_ui(void) {
     }
 }
 
+bool ui_at_board(void) {
+    if (!rlp_live_from_web()) return true;
+    ui_show_toast("Only at the board itself");
+    return false;
+}
+
 void ui_show_toast(const char *msg) {
     rlp_ui_text_sanitize(s_toast, sizeof(s_toast), msg ? msg : "");
     s_toast_at = lv_tick_get();
@@ -919,6 +925,7 @@ static void on_rec_restore_cfg(lv_event_t *e) {
 }
 
 static void on_rec_bkp_restore(lv_event_t *e) {
+    if (!ui_at_board()) return;
     if (!ui_confirm_tap(e, ui_pal().surface, ui_pal().text, "Tap again", "Restores saved launcher")) return;
     if (rlp_launcher_bkp_start_restore_latest() == ESP_OK) {
         ui_open_view(RLP_VIEW_INSTALL);
@@ -1076,16 +1083,23 @@ void rlp_app_ui_show_wipe_error(const char *msg) {
     lv_refr_now(NULL);
 }
 
+/* Recovery and safe mode have no Home screen. */
+rlp_view_t ui_home_view(void) {
+    return rlp_sys_get_state() == RLP_SYS_RUNNING ? RLP_VIEW_HOME : RLP_VIEW_RECOVERY;
+}
+
 /* =========================================================================
  * DISPATCH & TICK LOOP
  * ========================================================================= */
 void ui_open_view(rlp_view_t v) {
     rlp_destruct_status_t dst;
     rlp_destruct_get(&dst);
-    bool force_grace = dst.grace && !(v == RLP_VIEW_DESTRUCT && ui_destruct_in_grace_ui());
-    if (force_grace) {
+    const bool force_cover = (dst.grace || dst.locked) && !(v == RLP_VIEW_DESTRUCT && ui_destruct_in_cover());
+    if (force_cover) {
         v = RLP_VIEW_DESTRUCT;
-        ui_destruct_enter_grace();
+        ui_destruct_enter_cover();
+    } else if (v == RLP_VIEW_DESTRUCT && g_view != v && !ui_at_board()) {
+        return;
     }
     rlp_view_t prev = g_view;
     if (v != prev) {
@@ -1093,7 +1107,7 @@ void ui_open_view(rlp_view_t v) {
         if (lv_tick_get() - s_toast_at > 300U) s_toast[0] = '\0';
     }
     g_view = v;
-    if (!force_grace) {
+    if (!force_cover) {
         ui_apps_on_enter(v, prev);
         ui_cfg_on_enter(v, prev);
     }
@@ -1162,14 +1176,14 @@ void rlp_app_ui_show_home(void) {
         uint32_t delay_s = rlp_pref_get(RLP_PREF_AUTOSTART);
         /* An armed dead man's switch needs the launcher to run until the clock is set. */
         const bool switch_waits = dst.days > 0U && !dst.clock_set;
-        if (!dst.grace && !switch_waits && delay_s > 0U && rlp_update_get_status()->cold_start &&
+        if (!dst.grace && !dst.locked && !switch_waits && delay_s > 0U && rlp_update_get_status()->cold_start &&
             ui_get_installed_app_display(g_ui_app_name, sizeof(g_ui_app_name))) {
             g_autostart_active = true;
             g_autostart_left = (delay_s > 60U) ? 60U : (uint8_t)delay_s;
             g_autostart_tick_ms = lv_tick_get();
         }
         ui_open_view(RLP_VIEW_HOME);
-        if (!dst.grace) {
+        if (!dst.grace && !dst.locked) {
             if (rlp_update_get_status()->app_crashed) ui_show_toast("App stopped: it kept crashing");
             else if (rlp_update_get_status()->load_err) ui_show_toast("App copy damaged. Install it again");
         }
@@ -1195,6 +1209,43 @@ static void screen_wake(void) {
     if (rlp_lcd_is_sleeping()) rlp_lcd_set_sleep(false);
     rlp_lcd_set_brightness(rlp_cfg_get()->brightness);
     lv_obj_invalidate(lv_scr_act());
+}
+
+static bool hides_password(const lv_obj_t *ta) {
+    return ta && lv_textarea_get_password_mode(ta) && lv_textarea_get_text(ta)[0] != '\0';
+}
+
+rlp_live_state_t ui_live_state(void) {
+    if (screen_asleep()) return RLP_LIVE_ASLEEP;
+    /* The last typed character of a password is readable for a moment */
+    if (g_view == RLP_VIEW_DESTRUCT || hides_password(g_ta_a) || hides_password(g_ta_b) ||
+        hides_password(g_ta_c) || hides_password(g_ta_d)) return RLP_LIVE_PRIVATE;
+    return RLP_LIVE_ON;
+}
+
+/* The self-destruct and lock screens only listen to the board itself. */
+bool ui_live_input_ok(void) { return g_view != RLP_VIEW_DESTRUCT; }
+
+void ui_live_key(uint8_t key) {
+    if (screen_asleep()) {
+        screen_wake();
+        ui_note_activity();
+        return;
+    }
+    ui_note_activity();
+    ui_autostart_cancel();
+    if (!ui_live_input_ok()) return;
+    const bool kb = g_kb && !lv_obj_has_flag(g_kb, LV_OBJ_FLAG_HIDDEN);
+    if (key == 27U) {
+        if (kb) lv_event_send(g_kb, LV_EVENT_CANCEL, NULL);
+        else on_back(NULL);
+        return;
+    }
+    lv_obj_t *ta = kb ? lv_keyboard_get_textarea(g_kb) : NULL;
+    if (!ta) return;
+    if (key == 13U) lv_event_send(g_kb, LV_EVENT_READY, NULL);
+    else if (key == 8U) lv_textarea_del_char(ta);
+    else lv_textarea_add_char(ta, key);
 }
 
 static bool any_job_busy(void) {
@@ -1235,7 +1286,7 @@ void rlp_app_ui_tick(void) {
 
     /* Touch tracking for sleep, wake-swallow and autostart cancel. */
     rlp_touch_diag_t td;
-    bool touched = rlp_touch_read_diag(&td);
+    bool touched = rlp_touch_read_diag(&td) || rlp_live_is_down();
     if (s_wake_eat_touch) {
         if (!touched) {
             if (s_wake_release_ms == 0U) s_wake_release_ms = now;
@@ -1348,32 +1399,36 @@ void rlp_app_ui_tick(void) {
     if (rlp_destruct_poll()) {
         rlp_destruct_status_t ds_run;
         rlp_destruct_get(&ds_run);
-        esp_err_t derr = rlp_sys_self_destruct(ds_run.decoy, ds_run.card);
+        esp_err_t derr = rlp_sys_self_destruct(ds_run.decoy, ds_run.card, ds_run.disable);
         if (derr != ESP_OK && derr != ESP_ERR_INVALID_STATE) {
             ui_show_toast("Erase failed");
         }
     }
     rlp_destruct_status_t dst;
     rlp_destruct_get(&dst);
-    if (dst.grace) {
-        if (screen_asleep()) {
-            screen_wake();
+    static bool s_cover_grace = false; /* Which of the two screens is shown */
+    if (dst.grace || dst.locked) {
+        if (dst.grace) {
+            if (screen_asleep()) {
+                screen_wake();
+            }
+            ui_note_activity();
         }
-        ui_note_activity();
         g_autostart_active = false;
-        if (!(g_view == RLP_VIEW_DESTRUCT && ui_destruct_in_grace_ui())) {
-            ui_destruct_enter_grace();
+        if (!(g_view == RLP_VIEW_DESTRUCT && ui_destruct_in_cover()) || s_cover_grace != dst.grace) {
+            s_cover_grace = dst.grace;
+            ui_destruct_enter_cover();
             ui_open_view(RLP_VIEW_DESTRUCT);
-        } else {
+        } else if (dst.grace) {
             static uint32_t s_grace_upd_ms = 0;
             if ((uint32_t)(now - s_grace_upd_ms) >= 1000U) {
                 s_grace_upd_ms = now;
-                ui_destruct_update_grace(dst.grace_s);
+                ui_destruct_update_grace(dst.grace_s, dst.dead_lock);
             }
         }
-    } else if (g_view == RLP_VIEW_DESTRUCT && ui_destruct_in_grace_ui()) {
-        ui_show_toast("Checked in");
-        ui_open_view(RLP_VIEW_HOME);
+    } else if (g_view == RLP_VIEW_DESTRUCT && ui_destruct_in_cover()) {
+        ui_show_toast(s_cover_grace ? "Checked in" : "Unlocked");
+        ui_open_view(ui_home_view());
     }
 
     /* Display sleep: dim at timeout, switch backlight off 5 s later. */
@@ -1433,7 +1488,7 @@ void rlp_app_ui_tick(void) {
     /* Auto-switch to Install progress when any installer job starts (including Web UI). */
     bool inst_busy = rlp_inst_is_busy();
     bool bkp_rest = rlp_launcher_bkp_is_restoring();
-    if ((inst_busy || bkp_rest) && g_view != RLP_VIEW_INSTALL && !dst.grace) {
+    if ((inst_busy || bkp_rest) && g_view != RLP_VIEW_INSTALL && !dst.grace && !dst.locked) {
         g_was_inst_busy = inst_busy;
         g_was_bkp_restoring = bkp_rest;
         ui_open_view(RLP_VIEW_INSTALL);
@@ -1478,7 +1533,7 @@ void rlp_app_ui_tick(void) {
     }
     g_was_data_busy = ds.busy;
 
-    if (gs.prompt_pending && g_view == RLP_VIEW_HOME && !g_autostart_active && !inst_busy && !bkp_rest && !dst.grace) {
+    if (gs.prompt_pending && g_view == RLP_VIEW_HOME && !g_autostart_active && !inst_busy && !bkp_rest && !dst.grace && !dst.locked) {
         ui_open_view(RLP_VIEW_UPDATE_PROMPT);
     }
 

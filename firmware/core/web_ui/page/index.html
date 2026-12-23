@@ -80,15 +80,16 @@ pre{margin:0 0 10px;font:12px/1.5 var(--mono);white-space:pre-wrap;word-break:br
 #off{background:#92400e;color:#fff;text-align:center;padding:6px 12px;font-size:14px}
 #toast{position:fixed;z-index:9;left:50%;bottom:18px;transform:translateX(-50%);max-width:92vw;background:var(--sf);border:1px solid var(--ac);padding:10px 16px}
 #toast.er{border-color:var(--er)}
+#cv{display:block;width:100%;max-width:640px;height:auto;margin:0 auto 10px;image-rendering:pixelated;touch-action:none;border:1px solid var(--bd);background:#000}#cv.up{max-width:360px}#cv.on{cursor:pointer}
 dialog{width:min(92vw,420px);background:var(--sf);color:var(--tx);border:1px solid var(--ac);padding:18px}
 dialog::backdrop{background:#000a}dialog .bs{justify-content:flex-end;margin-top:14px}
 </style>
 </head>
 <body>
 <div class="top"><div class="in">
-<div class="bar"><h1><span id="mini" class="eye" aria-hidden="true" hidden><pre></pre><pre></pre><pre></pre></span>OverSeer</h1><span id="net"></span><button class="b sm" id="lock" hidden>Lock</button></div>
+<div class="bar"><h1><span id="mini" class="eye" aria-hidden="true" hidden><pre></pre><pre></pre><pre></pre></span>OverSeer</h1><span id="net"></span><button class="b sm" id="lock" hidden>Sign out</button></div>
 <nav id="tabs" role="tablist" hidden>
-<button role="tab" data-t="apps">Apps</button><button role="tab" data-t="files">Files</button><button role="tab" data-t="wifi">Wi-Fi</button><button role="tab" data-t="settings">Settings</button><button role="tab" data-t="system">System</button>
+<button role="tab" data-t="apps">Apps</button><button role="tab" data-t="screen">Screen</button><button role="tab" data-t="files">Files</button><button role="tab" data-t="wifi">Wi-Fi</button><button role="tab" data-t="settings">Settings</button><button role="tab" data-t="system">System</button>
 </nav></div>
 <div id="off" role="status" hidden>No answer from the board. Trying again...</div></div>
 
@@ -104,6 +105,9 @@ dialog::backdrop{background:#000a}dialog .bs{justify-content:flex-end;margin-top
 
 <div id="app" hidden>
 <p class="note" id="dwarn" role="alert" hidden></p>
+<div class="c" id="blk" hidden><h2>This board is locked</h2><p>Nothing can be used, here or at the screen, until the owner enters the code. A restart does not open it.</p>
+<div class="bs"><button class="b a" id="bopen">Unlock</button><button class="b r" id="bfire" hidden>Erase this board</button></div></div>
+<div id="secs">
 <section id="t-apps">
 <div class="c"><h2>Installed app</h2>
 <p id="aname" class="big">-</p>
@@ -136,6 +140,13 @@ dialog::backdrop{background:#000a}dialog .bs{justify-content:flex-end;margin-top
 <label class="k"><input id="iskip" type="checkbox">Skip data files (more room for the app)</label>
 <button class="b a" id="igo">Install</button></div>
 <div class="pg" id="ibar" hidden></div><p class="mu" id="imsg"></p></div>
+</section>
+
+<section id="t-screen" hidden>
+<div class="c"><h2>Screen of the board</h2><p id="lvm" role="status">Waiting for the picture...</p>
+<canvas id="cv" width="320" height="240" tabindex="0" role="img" aria-label="Live screen of the board"></canvas>
+<p class="mu">Click or drag to tap. Click a text field, then type: Enter confirms, Escape goes back. Passwords and the self-destruct screens are not shown here.</p>
+<p class="mu">Only OverSeer itself can be shown. An app uses the whole board, so the picture stops when one starts.</p></div>
 </section>
 
 <section id="t-files" hidden>
@@ -194,10 +205,10 @@ dialog::backdrop{background:#000a}dialog .bs{justify-content:flex-end;margin-top
 <section id="t-system" hidden>
 <div class="c"><h2>Status</h2><div class="g" id="stat"></div>
 <div class="bs"><button class="b" id="reboot">Restart</button><button class="b" id="diag">Download report</button></div></div>
-<div class="c" id="dcard"><h2>Self-destruct</h2>
+<div class="c" id="dcard"><h2>Lock and self-destruct</h2>
 <p id="dstat">-</p>
-<p class="mu" id="dnote" hidden>Erasing from here is off. Turn it on at the screen: Settings &gt; Advanced &gt; Self-destruct.</p>
-<div class="bs"><button class="b a" id="dchk" hidden>Check in</button><button class="b r" id="dfire" hidden>Erase this board</button></div></div>
+<p class="mu" id="dnote" hidden>Erasing from here is off. Turn it on at the screen: Settings &gt; Advanced &gt; Lock, self-destruct.</p>
+<div class="bs"><button class="b a" id="dlock" hidden>Lock this board</button><button class="b" id="dchk" hidden>Check in</button><button class="b r" id="dfire" hidden>Erase this board</button></div></div>
 <div class="c"><h2>Launcher update</h2><p id="gmsg"></p><div class="pg" id="gbar" hidden></div>
 <div class="bs"><button class="b a" id="gupd" hidden>Update now</button><button class="b" id="gcheck">Check now</button><button class="b" id="grel">Show releases</button></div>
 <div id="glist"></div>
@@ -221,6 +232,7 @@ dialog::backdrop{background:#000a}dialog .bs{justify-content:flex-end;margin-top
 <div class="bs"><button class="b" id="bsave">Back up settings</button><button class="b" id="brest">Restore settings</button></div>
 <h3>Repair</h3><div class="bs"><button class="b" id="safe">Safe mode</button><button class="b" id="roll">Previous launcher</button><button class="b r" id="reset">Reset settings</button></div></details>
 </section>
+</div>
 </div>
 </main>
 <div id="toast" role="status" hidden></div>
@@ -268,24 +280,24 @@ $("login").onsubmit=e=>{e.preventDefault();busy($("unlock"),async()=>{text("lmsg
 on("lock",async()=>{await api("/api/logout",{});signOut()});
 
 /* ---- tabs ---- */
-function go(t){if(!$("t-"+t))t="apps";tab=t;history.replaceState(null,"","#"+t);document.querySelectorAll("#tabs button").forEach(b=>{const s=b.dataset.t==t;b.setAttribute("aria-selected",s);show("t-"+b.dataset.t,s)});if(!ss.getItem("rt"))return;if(t=="files")files();if(t=="wifi")wifi();if(t=="system"&&$("logs").open)logs()}
+function go(t){if(!$("t-"+t))t="apps";tab=t;history.replaceState(null,"","#"+t);document.querySelectorAll("#tabs button").forEach(b=>{const s=b.dataset.t==t;b.setAttribute("aria-selected",s);show("t-"+b.dataset.t,s)});if(!ss.getItem("rt"))return;if(t=="apps"&&last)app();if(t=="files")files();if(t=="wifi")wifi();if(t=="system"&&$("logs").open)logs()}
 document.querySelectorAll("#tabs button").forEach(b=>b.onclick=()=>{go(b.dataset.t);scrollTo(0,0)});
 
 /* ---- status ---- */
 function theme(t){const s=document.documentElement.style;for(const[k,v]of[["--bg",t.bg],["--sf",t.surface],["--ac",t.accent],["--tx",t.text]])s.setProperty(k,v);const lit=c=>{const n=parseInt(c.slice(1),16);return(n>>16)*.3+(n>>8&255)*.59+(n&255)*.11>120};s.setProperty("--on",lit(t.accent)?"#081018":"#fff");s.colorScheme=lit(t.surface)?"light":"dark"}
 function fill(d){$("br").value=d.brightness;bright();$("bigm").checked=!!d.bigMode;$("auto").checked=!!d.repo.autoCheck;$("pmac").checked=!!d.privateMac;$("aclk").checked=!!d.autoClock;$("awf").checked=!!d.appWifi;$("abt").checked=!!d.appBt;$("seye").checked=!!d.startEye;show("awfl",d.swap);show("abtl",d.swap);$("kapp").checked=!!d.keepApps;$("cbg").value=d.theme.bg;$("csf").value=d.theme.surface;$("cac").value=d.theme.accent;$("ctx").value=d.theme.text;$("go").value=d.repo.owner;$("gr").value=d.repo.repo;$("gb").value=d.repo.branch;$("gc").value=d.repo.channel;filled=true}
 function stats(d){const g=$("stat"),rows=[["Health",d.health],["Launcher","v"+d.version+" (build "+d.build+")"],["Launcher slot",d.otaUsedPct+"% of "+size(d.otaSizeBytes)],["Free memory",size(d.heap)+", lowest "+size(d.minHeap)],["Running for",span(d.uptime)],["Starts",d.bootCount+(d.fails?", "+d.fails+" failed":"")],["SD card",d.sdOk?"Ready":"Not found"],["Unsigned apps",d.allowUnsigned?"On":"Off"]];g.replaceChildren(...rows.map(r=>{const e=el("div");e.append(el("small","",r[0]),r[1]);return e}))}
-async function poll(){const d=await api("/api/status");if(d.down)return;if(d.theme)theme(d.theme);if(d.locked){signOut("Your session ended. Enter the PIN again.");view();return}last=d;if(!filled)fill(d);
+let blocked=false;async function poll(){const d=await api("/api/status");if(d.down)return;if(d.theme)theme(d.theme);if(d.locked){signOut("Your session ended. Enter the PIN again.");view();return}blocked=!!d.boardLocked;show("blk",blocked);show("secs",!blocked);show("tabs",!blocked);if(blocked){text("net","Locked");destruct(d.destruct);show("bfire",!!d.destruct.remote);show("edit",false);$("etext").value="";filled=false;last=null;return}last=d;if(!filled)fill(d);
 text("net",d.wifiConnected?d.ip+" "+signal(d.rssi):"Hotspot");if(d.safeMode)text("net","Safe mode");syncPicks();
 text("wnow",d.wifiConnected?d.ssid:"Not connected");text("winfo",d.wifiConnected?"Address "+d.ip+"  Signal "+signal(d.rssi)+" "+d.rssi+" dBm":"You are using the board's hotspot.");show("wdisc",d.wifiConnected);
 text("pinfo",d.customPin?"You chose the PIN.":"The board makes a new random PIN at each start.");
 text("kinfo",d.hasPubkey?"A trusted key is set. A new key replaces it after you approve it at the board.":"No trusted key. Launcher updates need one. Send it here, then approve it at the board.");
 text("gmsg",d.gh.downloading?"Downloading "+d.gh.availTag:d.gh.updAvail?"Version "+d.gh.availTag+" is ready to install.":d.gh.status||"Not checked yet.");bar("gbar",d.gh.downloading?d.gh.dlPct:null);show("gupd",d.gh.updAvail&&!d.gh.downloading);
 destruct(d.destruct);if(tab=="system")stats(d);if(tab=="apps")await app()}
-let dcard=false;function destruct(x){dcard=!!(x&&x.card);const w=!!(x&&(x.warn||x.grace));show("dwarn",w);if(w)text("dwarn",x.grace?"Self-destruct countdown: "+mmss(x.graceS)+". Check in now.":"Self-destruct check in due: "+dleft(x.leftMin)+".");
-if(!x||!x.code){text("dstat","Off. Set a code at the screen: Settings > Advanced > Self-destruct.");show("dnote",false);show("dchk",false);show("dfire",false);return}
-text("dstat",(x.grace?"Erasing in "+mmss(x.graceS)+". Check in now.":x.days>0?"On. Dead man's switch: "+x.days+(x.days==1?" day":" days")+" ("+dleft(x.leftMin)+").":"On. Dead man's switch: off.")+(x.decoy?" Red herring is on.":"")+(x.card?" The whole SD card is erased, too.":""));
-show("dnote",!x.remote);show("dchk",true);show("dfire",!!x.remote)}
+let dcard=false,doff=false;function destruct(x){dcard=!!(x&&x.card);doff=!!(x&&x.disable);const w=!!(x&&(x.warn||x.grace));show("dwarn",w);if(w)text("dwarn",x.grace?(x.deadLock?"The board locks in ":"Self-destruct countdown: ")+mmss(x.graceS)+". Check in now.":"Check in due: "+dleft(x.leftMin)+".");
+if(!x||!x.code){text("dstat","Off. Set a code at the screen: Settings > Advanced > Lock, self-destruct.");show("dnote",false);show("dlock",false);show("dchk",false);show("dfire",false);return}
+text("dstat",(x.grace?(x.deadLock?"Locking in ":"Erasing in ")+mmss(x.graceS)+". Check in now.":x.days>0?"On. Dead man's switch: "+x.days+(x.days==1?" day":" days")+" ("+dleft(x.leftMin)+").":"On. Dead man's switch: off.")+(x.decoy?" Red herring is on.":"")+(x.days>0&&x.deadLock?" When the time is up, the board locks.":"")+(x.lockStart?" It locks at every start.":"")+(x.disable?" After erasing, it needs a USB flash to start again.":"")+(x.card?" The whole SD card is erased, too.":""));
+show("dnote",!x.remote);show("dlock",true);show("dchk",true);show("dfire",!!x.remote)}
 /* state: 0 waiting, 1 running, 2 done, 3 failed */
 const DLT="Added to the downloads. They start 10 seconds after the last one you add. Then this page is offline until they are done. The board shows the progress.";let dlk="";function downloads(l){l=l||[];show("dls",l.length>0);const k=JSON.stringify(l);if(k==dlk)return;dlk=k;const act2=(a,id)=>async()=>{await act("/api/app/action",{action:a,id});await app()};
 $("dll").replaceChildren(...l.map(d=>{const r=el("div","dl"),t=el("div");t.append(el("b","",d.name),el("p","mu",d.state==1?d.pct+" %":d.msg));r.append(t);
@@ -406,8 +418,12 @@ on("clogs",async()=>{if(await ask("Clear logs?","Deletes the logs, update histor
 /* ---- system ---- */
 async function sys(a,m){return act("/api/system",{action:a},m)}
 on("reboot",async()=>{if(await ask("Restart the board?","",{ok:"Restart"}))await sys("reboot","Restarting...")});
-on("dchk",async()=>{const c=await ask("Check in","Enter your code to reset the timer.",{value:"",label:"Code",type:"password",mode:"numeric",max:12,ok:"Check in"});if(!c)return;const j=await act("/api/destruct",{op:"checkin",code:c});if(j.msg&&j.msg.startsWith("Auth required"))signOut("Please enter the PIN again.");else if(j.ok)poll()});
-on("dfire",async()=>{const r=await ask("Erase this board?",dcard?"Erases settings, Wi-Fi, keys, the app and its data, and EVERYTHING on the SD card, also photos and files of other apps.":"Erases settings, Wi-Fi, keys, the app and its data, and on the SD card the folders overseer, firmware and launcher with everything in them.",{value:"",label:"Code",type:"password",mode:"numeric",max:12,label2:"Type ERASE to confirm",ph2:"ERASE",ok:"Erase",danger:1});if(!r)return;if(r.b!=="ERASE"){toast("Type ERASE to confirm",true);return}const j=await act("/api/destruct",{op:"fire",code:r.a});if(j.msg&&j.msg.startsWith("Auth required"))signOut("Please enter the PIN again.");else if(j.ok)poll()});
+async function code(op,title,body,ok){const c=await ask(title,body,{value:"",label:"Code",type:"password",mode:"numeric",max:12,ok});if(!c)return;const j=await act("/api/destruct",{op,code:c});if(j.msg&&j.msg.startsWith("Auth required"))signOut("Please enter the PIN again.");else if(j.ok)await poll();return j}
+on("dchk",()=>code("checkin","Check in","Enter your code to reset the timer.","Check in"));
+on("bopen",async()=>{const j=await code("unlock","Unlock the board","Enter the code of the owner.","Unlock");if(j&&j.ok)go(tab)});
+on("dlock",async()=>{if(!await ask("Lock this board?","The screen and this page stop working until the code is entered, also after a restart.",{ok:"Lock",danger:1}))return;const j=await act("/api/destruct",{op:"lock"});if(j.msg&&j.msg.startsWith("Auth required"))signOut("Please enter the PIN again.");else await poll()});
+$("bfire").onclick=()=>$("dfire").onclick(new Event("x"));
+on("dfire",async()=>{const r=await ask("Erase this board?",(doff?"AFTERWARDS IT DOES NOT START ANY MORE, until someone flashes it over USB. ":"")+(dcard?"Erases settings, Wi-Fi, keys, the app and its data, and EVERYTHING on the SD card, also photos and files of other apps.":"Erases settings, Wi-Fi, keys, the app and its data, and on the SD card the folders overseer, firmware and launcher with everything in them."),{value:"",label:"Code",type:"password",mode:"numeric",max:12,label2:"Type ERASE to confirm",ph2:"ERASE",ok:"Erase",danger:1});if(!r)return;if(r.b!=="ERASE"){toast("Type ERASE to confirm",true);return}const j=await act("/api/destruct",{op:"fire",code:r.a});if(j.msg&&j.msg.startsWith("Auth required"))signOut("Please enter the PIN again.");else if(j.ok)poll()});
 on("safe",async()=>{if(await ask("Restart in safe mode?","Wi-Fi and this page stay off until the next normal start.",{ok:"Restart",danger:1}))await sys("safe_mode")});
 on("roll",async()=>{if(await ask("Go back to the previous launcher?","This works only if the other slot still holds a launcher.",{ok:"Go back",danger:1}))await sys("rollback")});
 on("reset",async()=>{if(await ask("Reset all settings?","Saved networks, colors, PIN and access token are deleted. Unsigned apps are turned off.",{ok:"Reset",danger:1})){const j=await sys("defaults");if(j.ok)filled=false}});
@@ -457,6 +473,28 @@ else if(b){const z=Math.sin(X*.3+2*Math.sin(Y*.8)+t/4e3)*Math.sin(Y*1.15-X*.09+t
 if(ink&&rnd()<ink*.22){n=rnd()*3|0;ch=IRIS[rnd()*9|0]}
 for(let i=0;i<3;i++)o[i]+=i==n?ch:" "}for(let i=0;i<3;i++)o[i]+="\n"}o.forEach((s,i)=>ly[i].textContent=s)}
 drawEye=draw;draw(0);requestAnimationFrame(step)})();
+
+/* ---- live screen ---- */
+const LVO="Click the picture to use the board.",LVV="View only. The board can allow more: Settings > Advanced > Web: live screen.";
+let lvAll=true,lvQ=[],lvDown=null,lvMode=0,lvWake=()=>{};
+function lvPush(...v){if(lvMode!=2)return;const n=lvQ.length;if(v[0]==1&&n>1&&lvQ[n-1][0]==1&&lvQ[n-2][0]==1)lvQ[n-1]=v;else if(n<200||v[0]==0)lvQ.push(v);lvWake()}
+function lvAt(e){const r=$("cv").getBoundingClientRect(),c=$("cv"),l=(v,m)=>Math.max(0,Math.min(m-1,Math.floor(v)));return[l((e.clientX-r.left-1)*c.width/(r.width-2),c.width),l((e.clientY-r.top-1)*c.height/(r.height-2),c.height)]}
+$("cv").onpointerdown=e=>{if(e.button||lvMode!=2)return;$("cv").setPointerCapture(e.pointerId);lvDown=lvAt(e);lvPush(1,...lvDown)};
+$("cv").onpointermove=e=>{if(!lvDown)return;const p=lvAt(e);if(p[0]!=lvDown[0]||p[1]!=lvDown[1]){lvDown=p;lvPush(1,...p)}};
+$("cv").onpointerup=$("cv").onpointercancel=()=>{if(!lvDown)return;lvPush(0,...lvDown);lvDown=null};
+setInterval(()=>{if(lvDown)lvPush(1,...lvDown)},1000);
+$("cv").onkeydown=e=>{if(e.ctrlKey||e.metaKey||e.altKey||lvMode!=2)return;const k={Enter:13,Backspace:8,Escape:27}[e.key]||(e.key.length==1?e.key.charCodeAt(0):0);if(k!=8&&k!=13&&k!=27&&(k<32||k>126))return;e.preventDefault();lvPush(2,k)};
+function lvDraw(b){const v=new DataView(b),c=$("cv"),st=v.getUint8(0),w=v.getUint16(2,true),h=v.getUint16(4,true),g=c.getContext("2d");lvMode=v.getUint8(1);c.classList.toggle("on",lvMode==2);
+if(!w||!h||w>1024||h>1024)throw 0;if(c.width!=w||c.height!=h){c.width=w;c.height=h;c.classList.toggle("up",h>w);if(!lvAll){lvAll=true;return 1}}
+if(st){lvAll=true;g.fillStyle="#000";g.fillRect(0,0,w,h);text("lvm",st==1?"The screen is dark."+(lvMode==2?" Click the picture to wake it up.":""):st==2?"Hidden: a password or the self-destruct screen is open.":"The board is busy. Trying again...");return 0}
+text("lvm",lvMode==2?LVO:LVV);lvAll=false;let i=8,n=0;while(i<b.byteLength){const y=v.getUint8(i)*8,l=v.getUint8(i+1),end=i+4+v.getUint16(i+2,true);if(end>b.byteLength||!l||l>8)throw 0;i+=4;const m=g.createImageData(w,l),d=m.data;let o=0;
+while(i<end){const k=v.getUint8(i++),same=k<128,cnt=same?k+1:k-127;for(let j=0;j<cnt;j++){const p=v.getUint16(same?i:i+j*2);d[o++]=(p>>11)*255/31;d[o++]=(p>>5&63)*255/63;d[o++]=(p&31)*255/31;d[o++]=255}i+=same?2:cnt*2}
+if(i!=end||o!=d.length)throw 0;g.putImageData(m,0,y);n++}return n}
+async function live(){if(tab!="screen"||document.hidden||working||blocked||!ss.getItem("rt")){lvAll=true;lvQ=[];lvDown=null;return 300}
+if(lvQ.length){const j=await api("/api/input",{e:lvQ.splice(0,24)});if(j.down)lvQ=[];if(lvQ.length)return 0}
+try{const r=await raw("/api/screen"+(lvAll?"?all=1":""),{headers:auth(),limit:10000});if(!r.ok){lvMode=0;lvAll=true;text("lvm",(await r.json()).msg||"No picture");return 2000}return lvDraw(await r.arrayBuffer())?20:150}
+catch(e){lvAll=true;text("lvm","No picture. If an app runs on the board, press RESET there to come back.");return 1000}}
+(async function lv(){const ms=await live();if(ms&&!lvQ.length)await new Promise(r=>{lvWake=r;setTimeout(r,ms)});lvWake=()=>{};setTimeout(lv,0)})();
 
 /* ---- start ---- */
 source("list");view();go(location.hash.slice(1)||"apps");

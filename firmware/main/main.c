@@ -16,6 +16,7 @@
 #include "github_manager/github_manager.h"
 #include "hardware_manager/hardware_manager.h"
 #include "logging_manager/logging_manager.h"
+#include "live_view.h"
 #include "lvgl.h"
 #include "network_manager/http_stream.h"
 #include "network_manager/network_manager.h"
@@ -60,6 +61,10 @@ static void lv_tick_cb(void *arg) { (void)arg; lv_tick_inc(2); }
 static void lv_flush_done(void *drv) { lv_disp_flush_ready((lv_disp_drv_t *)drv); }
 
 static void lv_flush_cb(lv_disp_drv_t *drv, const lv_area_t *area, lv_color_t *color_p) {
+    if (rlp_live_flush(area, color_p)) {
+        lv_disp_flush_ready(drv);
+        return;
+    }
     rlp_lcd_flush_async(area->x1, area->y1, area->x2, area->y2, (const uint16_t *)color_p,
                         lv_flush_done, drv);
 }
@@ -67,7 +72,9 @@ static void lv_flush_cb(lv_disp_drv_t *drv, const lv_area_t *area, lv_color_t *c
 static void lv_touch_cb(lv_indev_drv_t *drv, lv_indev_data_t *data) {
     (void)drv;
     int16_t x = 0, y = 0;
-    if (rlp_touch_read(&x, &y)) {
+    const bool panel = rlp_touch_read(&x, &y);
+    if (panel) rlp_live_panel_touched();
+    if (panel || rlp_live_pointer(&x, &y)) {
         data->state = LV_INDEV_STATE_PRESSED;
         data->point.x = x;
         data->point.y = y;
@@ -79,6 +86,7 @@ static void lv_touch_cb(lv_indev_drv_t *drv, lv_indev_data_t *data) {
 static void init_lvgl(uint8_t rot, uint8_t bright, bool *lcd_ok, bool *touch_ok) {
     *lcd_ok   = (rlp_lcd_init(rot, bright) == ESP_OK);
     *touch_ok = (rlp_touch_init() == ESP_OK);
+    rlp_live_init();
     lv_init();
     lv_disp_draw_buf_init(&s_draw_buf, s_buf1, s_buf2, RLP_LCD_WIDTH * LVGL_BUF_LINES);
 
@@ -259,6 +267,7 @@ void app_main(void) {
     while (true) {
         lv_timer_handler();
         rlp_app_ui_tick();
+        rlp_live_service();
         vTaskDelay(pdMS_TO_TICKS(5));
     }
 }

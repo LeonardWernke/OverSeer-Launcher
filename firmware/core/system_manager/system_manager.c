@@ -12,6 +12,8 @@
 #include "app_manager/app_updates.h"
 #include "app_manager/sd_files.h"
 #include "app_ui.h"
+#include "esp_flash.h"
+#include "esp_flash_internal.h"
 #include "esp_ota_ops.h"
 #include "esp_partition.h"
 #include "esp_spiffs.h"
@@ -367,7 +369,22 @@ static void stop_card_jobs(void) {
     }
 }
 
-static esp_err_t wipe(bool with_sd, bool decoy, bool whole_card) {
+/* The boot loader starts nothing without the first sector of an app. Everything else on the chip stays
+ * usable: the launcher can be flashed again over USB. The caller must restart at once. */
+static esp_err_t disable_launcher(void) {
+    esp_err_t err = esp_flash_set_dangerous_write_protection(esp_flash_default_chip, false);
+    static const esp_partition_subtype_t slots[] = { ESP_PARTITION_SUBTYPE_APP_OTA_1, ESP_PARTITION_SUBTYPE_APP_OTA_0 };
+    for (size_t i = 0; err == ESP_OK && i < sizeof(slots) / sizeof(slots[0]); ++i) {
+        const esp_partition_t *p = esp_partition_find_first(ESP_PARTITION_TYPE_APP, slots[i], NULL);
+        if (p) err = esp_flash_erase_region(esp_flash_default_chip, p->address, 4096U);
+    }
+    return err;
+}
+
+/* choices: RLP_WIPE_*, only used with_sd */
+static esp_err_t wipe(bool with_sd, unsigned choices) {
+    const bool decoy = (choices & RLP_WIPE_DECOY) != 0U;
+    const bool whole_card = (choices & RLP_WIPE_CARD) != 0U;
     if (!rlp_update_claim_op(RLP_FLASH_OP_WIPE)) {
         rlp_log_event(RLP_LOG_WARN, "wipe", "Refused wipe while flash operation is running");
         return ESP_ERR_INVALID_STATE;
@@ -388,10 +405,7 @@ static esp_err_t wipe(bool with_sd, bool decoy, bool whole_card) {
     rlp_log_enable_file(false);
 
     /* From here on the wipe also goes on after a power loss. */
-    if (with_sd) {
-        rlp_update_set_wipe_mark(whole_card ? (decoy ? RLP_WIPE_MARK_DECOY_CARD : RLP_WIPE_MARK_PLAIN_CARD)
-                                            : (decoy ? RLP_WIPE_MARK_DECOY : RLP_WIPE_MARK_PLAIN));
-    }
+    if (with_sd) rlp_update_set_wipe_mark(RLP_WIPE_MARK(choices));
     if (decoy) rlp_app_ui_show_move_home(12, "Installing update...");
     else rlp_app_ui_show_wiping(whole_card ? "Erasing everything, also the whole SD card."
                                 : with_sd ? "Erasing settings, files, the app and its data."
@@ -456,6 +470,16 @@ static esp_err_t wipe(bool with_sd, bool decoy, bool whole_card) {
     /* One try is enough: a part that cannot be erased would only stop every start. */
     if (with_sd) rlp_update_set_wipe_mark(RLP_WIPE_MARK_NONE);
 
+    /* Also after a failed part. The mark is gone already, or it would erase a newly flashed board again. */
+    if ((choices & RLP_WIPE_DISABLE) != 0U) {
+        rlp_log_event(RLP_LOG_WARN, "wipe", "Erased%s%s; the launcher goes now", any_fail ? ", but not: " : "", failed);
+        vTaskDelay(pdMS_TO_TICKS(100));
+        if (disable_launcher() == ESP_OK) esp_restart();
+        any_fail = true;
+        size_t cur = strlen(failed);
+        snprintf(failed + cur, sizeof(failed) - cur, "%slauncher", cur ? ", " : "");
+    }
+
     if (any_fail) {
         char msg[112];
         snprintf(msg, sizeof(msg), "Failed: %s.%s", failed, with_sd ? "" : " SD card was not touched.");
@@ -471,9 +495,10 @@ static esp_err_t wipe(bool with_sd, bool decoy, bool whole_card) {
 }
 
 esp_err_t rlp_sys_wipe_device(void) {
-    return wipe(false, false, false);
+    return wipe(false, 0U);
 }
 
-esp_err_t rlp_sys_self_destruct(bool decoy, bool whole_card) {
-    return wipe(true, decoy, whole_card);
+esp_err_t rlp_sys_self_destruct(bool decoy, bool whole_card, bool disable) {
+    return wipe(true, (decoy ? RLP_WIPE_DECOY : 0U) | (whole_card ? RLP_WIPE_CARD : 0U) |
+                      (disable ? RLP_WIPE_DISABLE : 0U));
 }

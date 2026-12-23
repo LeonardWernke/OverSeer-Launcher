@@ -32,6 +32,7 @@
 #include "freertos/FreeRTOS.h"
 #include "freertos/semphr.h"
 #include "github_manager/github_manager.h"
+#include "live_view.h"
 #include "hardware_manager/hardware_manager.h"
 #include "logging_manager/logging_manager.h"
 #include "network_manager/http_stream.h"
@@ -223,9 +224,17 @@ static int find_valid_session(httpd_req_t *req, bool check_csrf) {
     return -1;
 }
 
-static bool require_auth(httpd_req_t *req, bool check_csrf) {
+static bool require_session(httpd_req_t *req, bool check_csrf) {
     if (find_valid_session(req, check_csrf) >= 0) return true;
     send_json(req, "{\"ok\":false,\"msg\":\"Auth required - unlock with LCD PIN\"}", 401);
+    return false;
+}
+
+/* A locked board answers only what opens or erases it. */
+static bool require_auth(httpd_req_t *req, bool check_csrf) {
+    if (!require_session(req, check_csrf)) return false;
+    if (!rlp_destruct_is_locked()) return true;
+    send_json(req, "{\"ok\":false,\"msg\":\"The board is locked\"}", 403);
     return false;
 }
 
@@ -344,6 +353,22 @@ static esp_err_t h_logout(httpd_req_t *req) {
     return ESP_OK;
 }
 
+static void add_destruct(cJSON *root, const rlp_destruct_status_t *d) {
+    cJSON *ds = cJSON_AddObjectToObject(root, "destruct");
+    cJSON_AddBoolToObject(ds, "code", d->code_set);
+    cJSON_AddBoolToObject(ds, "remote", d->remote);
+    cJSON_AddBoolToObject(ds, "decoy", d->decoy);
+    cJSON_AddBoolToObject(ds, "card", d->card);
+    cJSON_AddBoolToObject(ds, "disable", d->disable);
+    cJSON_AddBoolToObject(ds, "deadLock", d->dead_lock);
+    cJSON_AddBoolToObject(ds, "lockStart", d->lock_start);
+    cJSON_AddNumberToObject(ds, "days", d->days);
+    cJSON_AddNumberToObject(ds, "leftMin", d->left_min);
+    cJSON_AddBoolToObject(ds, "warn", d->warn);
+    cJSON_AddBoolToObject(ds, "grace", d->grace);
+    cJSON_AddNumberToObject(ds, "graceS", d->grace_s);
+}
+
 static esp_err_t h_status(httpd_req_t *req) {
     const rlp_fw_meta_t *fw = rlp_update_get_meta();
     const rlp_config_t *cfg = rlp_cfg_get();
@@ -366,6 +391,18 @@ static esp_err_t h_status(httpd_req_t *req) {
         cJSON_Delete(root);
         send_json(req, out ? out : "{}", out ? 200 : 500);
         free(out);
+        return ESP_OK;
+    }
+
+    rlp_destruct_status_t dst;
+    rlp_destruct_get(&dst);
+    if (dst.locked) {
+        cJSON_AddBoolToObject(root, "boardLocked", true);
+        add_destruct(root, &dst);
+        char *lk = cJSON_PrintUnformatted(root);
+        cJSON_Delete(root);
+        send_json(req, lk ? lk : "{}", lk ? 200 : 500);
+        free(lk);
         return ESP_OK;
     }
 
@@ -446,17 +483,7 @@ static esp_err_t h_status(httpd_req_t *req) {
     cJSON_AddNumberToObject(sdi, "pct", ins.pct);
     cJSON_AddStringToObject(sdi, "msg", ins.msg);
 
-    rlp_destruct_status_t dst; rlp_destruct_get(&dst);
-    cJSON *ds = cJSON_AddObjectToObject(root, "destruct");
-    cJSON_AddBoolToObject(ds, "code", dst.code_set);
-    cJSON_AddBoolToObject(ds, "remote", dst.remote);
-    cJSON_AddBoolToObject(ds, "decoy", dst.decoy);
-    cJSON_AddBoolToObject(ds, "card", dst.card);
-    cJSON_AddNumberToObject(ds, "days", dst.days);
-    cJSON_AddNumberToObject(ds, "leftMin", dst.left_min);
-    cJSON_AddBoolToObject(ds, "warn", dst.warn);
-    cJSON_AddBoolToObject(ds, "grace", dst.grace);
-    cJSON_AddNumberToObject(ds, "graceS", dst.grace_s);
+    add_destruct(root, &dst);
 
     char *out = cJSON_PrintUnformatted(root);
     cJSON_Delete(root);
@@ -859,7 +886,7 @@ static esp_err_t h_pubkey(httpd_req_t *req) {
 }
 
 static esp_err_t h_destruct(httpd_req_t *req) {
-    if (!require_auth(req, true)) return ESP_OK;
+    if (!require_session(req, true)) return ESP_OK;
     size_t blen = 0;
     char *body = read_body(req, 256, &blen);
     if (!body) { send_json(req, "{\"ok\":false,\"msg\":\"Bad request\"}", 400); return ESP_OK; }
@@ -881,6 +908,12 @@ static esp_err_t h_destruct(httpd_req_t *req) {
     } else if (strcmp(op, "fire") == 0) {
         err = rlp_destruct_fire(code, true);
         ok_msg = "Erasing in 1 s";
+    } else if (strcmp(op, "lock") == 0) {
+        err = rlp_destruct_lock();
+        ok_msg = "The board is locked";
+    } else if (strcmp(op, "unlock") == 0) {
+        err = rlp_destruct_unlock(code);
+        ok_msg = "The board is open";
     } else {
         bad_op = true;
     }
@@ -1650,6 +1683,66 @@ static esp_err_t h_nvs_post(httpd_req_t *req) {
     return ESP_OK;
 }
 
+/* ---- Live screen ---- */
+
+#define LIVE_ANSWER_US 600000LL /* Then the next request goes on: input waits for the end of this one */
+
+/* 8 bytes: state, mode, width, height (both uint16), 2 unused. Then the bands, see live_view.h. */
+static esp_err_t h_screen(httpd_req_t *req) {
+    if (!require_auth(req, false)) return ESP_OK;
+    const uint32_t mode = rlp_pref_get(RLP_PREF_LIVE);
+    if (mode == RLP_LIVE_OFF) {
+        send_json(req, "{\"ok\":false,\"msg\":\"Off. Turn it on at the board: Settings > Advanced > Web: live screen\"}", 403);
+        return ESP_OK;
+    }
+    char q[16] = {0};
+    const bool all = httpd_req_get_url_query_str(req, q, sizeof(q)) == ESP_OK && strstr(q, "all=1") != NULL;
+    const int64_t end = esp_timer_get_time() + LIVE_ANSWER_US;
+    uint16_t w = 0, h = 0;
+    const rlp_live_state_t st = rlp_live_open(all, &w, &h);
+    const size_t cap = rlp_live_band_max(w);
+    uint8_t *buf = (uint8_t *)malloc(cap);
+    if (!buf) { send_json(req, "{\"ok\":false,\"msg\":\"Low memory\"}", 500); return ESP_OK; }
+
+    const uint8_t head[8] = { (uint8_t)st, (uint8_t)mode, (uint8_t)w, (uint8_t)(w >> 8), (uint8_t)h, (uint8_t)(h >> 8) };
+    httpd_resp_set_type(req, "application/octet-stream");
+    httpd_resp_set_hdr(req, "Cache-Control", "no-store");
+    httpd_resp_set_hdr(req, "X-Content-Type-Options", "nosniff");
+    esp_err_t err = httpd_resp_send_chunk(req, (const char *)head, sizeof(head));
+    while (err == ESP_OK && st == RLP_LIVE_ON && esp_timer_get_time() < end) {
+        const size_t n = rlp_live_next_band(buf, cap);
+        if (n == 0U) break;
+        err = httpd_resp_send_chunk(req, (const char *)buf, (ssize_t)n);
+    }
+    free(buf);
+    if (err == ESP_OK) err = httpd_resp_send_chunk(req, NULL, 0);
+    return err;
+}
+
+/* {"e":[[1,x,y] pressed or moved, [0,x,y] released, [2,key]]} */
+static esp_err_t h_input(httpd_req_t *req) {
+    if (!require_auth(req, true)) return ESP_OK;
+    if (rlp_pref_get(RLP_PREF_LIVE) != RLP_LIVE_CONTROL) {
+        send_json(req, "{\"ok\":false,\"msg\":\"View only\"}", 403);
+        return ESP_OK;
+    }
+    char *body = read_body(req, 768, NULL);
+    cJSON *root = body ? cJSON_Parse(body) : NULL;
+    free(body);
+    const cJSON *list = root ? cJSON_GetObjectItem(root, "e") : NULL;
+    const cJSON *ev;
+    cJSON_ArrayForEach(ev, list) {
+        const cJSON *t = cJSON_GetArrayItem(ev, 0), *a = cJSON_GetArrayItem(ev, 1), *b = cJSON_GetArrayItem(ev, 2);
+        if (!cJSON_IsNumber(t) || !cJSON_IsNumber(a)) continue;
+        if (t->valueint == 2) rlp_live_send_key(a->valueint);
+        else if (cJSON_IsNumber(b)) rlp_live_send_pointer(t->valueint == 1, a->valueint, b->valueint);
+    }
+    const bool ok = cJSON_IsArray(list);
+    if (root) cJSON_Delete(root);
+    send_json(req, ok ? "{\"ok\":true}" : "{\"ok\":false}", ok ? 200 : 400);
+    return ESP_OK;
+}
+
 /* ---- Server lifecycle ---- */
 
 static esp_err_t h_redir(httpd_req_t *req) {
@@ -1726,7 +1819,7 @@ static esp_err_t web_start_locked(void) {
     cfg.httpd.ctrl_port = ESP_HTTPD_DEF_CTRL_PORT + 1;
     cfg.httpd.stack_size = 10240;
     cfg.httpd.max_open_sockets = 3;
-    cfg.httpd.max_uri_handlers = 32;
+    cfg.httpd.max_uri_handlers = 34;
     cfg.httpd.lru_purge_enable = true;
 
     esp_err_t err = httpd_ssl_start(&s_srv, &cfg);
@@ -1771,6 +1864,8 @@ static esp_err_t web_start_locked(void) {
         { "/api/nvs",             HTTP_GET,  h_nvs_get,      NULL },
         { "/api/nvs",             HTTP_POST, h_nvs_post,     NULL },
         { "/api/destruct",        HTTP_POST, h_destruct,     NULL },
+        { "/api/screen",          HTTP_GET,  h_screen,       NULL },
+        { "/api/input",           HTTP_POST, h_input,        NULL },
     };
     for (size_t i = 0; i < sizeof(uris) / sizeof(uris[0]); ++i) {
         err = httpd_register_uri_handler(s_srv, &uris[i]);

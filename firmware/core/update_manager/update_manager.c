@@ -27,6 +27,7 @@
 #include "spi_flash_mmap.h"
 #include "storage_manager/launcher_backup_logic.h"
 #include "storage_manager/storage_manager.h"
+#include "system_manager/destruct.h"
 #include "update_manager/ota_txn.h"
 
 #define RLP_UPDATE_HIST_PATH      "/storage/update_hist.log"
@@ -644,6 +645,10 @@ esp_err_t rlp_update_rollback_and_reboot(void) {
 }
 
 esp_err_t rlp_update_start_other_slot(void) {
+    if (rlp_destruct_is_locked()) {
+        rlp_log_event(RLP_LOG_WARN, "upd", "Refused start: board is locked");
+        return ESP_ERR_NOT_ALLOWED;
+    }
     if (s_status.home_layout && s_status.running_in_ota1) {
         rlp_log_event(RLP_LOG_WARN, "upd", "Refused start: Update not finished");
         return ESP_ERR_INVALID_STATE;
@@ -820,9 +825,11 @@ void rlp_update_stage_abort(void) {
 #define MARK_DECOY    0x59434544U /* "DECY" */
 #define MARK_WIPE_CARD  0x43504957U /* "WIPC" */
 #define MARK_DECOY_CARD 0x43434544U /* "DECC" */
+#define MARK_OFF      0x30U       /* Added to each: the launcher goes too */
 
 static const uint32_t k_wipe_marks[] = { /* By rlp_wipe_mark_t */
     0U, MARK_WIPE, MARK_DECOY, MARK_WIPE_CARD, MARK_DECOY_CARD,
+    MARK_WIPE + MARK_OFF, MARK_DECOY + MARK_OFF, MARK_WIPE_CARD + MARK_OFF, MARK_DECOY_CARD + MARK_OFF,
 };
 
 static bool read_marks(uint32_t m[4]) {
@@ -866,7 +873,7 @@ rlp_wipe_mark_t rlp_update_get_wipe_mark(void) {
     uint32_t m[4];
     if (!read_marks(m)) return RLP_WIPE_MARK_NONE;
     const uint32_t w = mark_at(m, 2);
-    for (int i = RLP_WIPE_MARK_PLAIN; i <= RLP_WIPE_MARK_DECOY_CARD; ++i) {
+    for (int i = RLP_WIPE_MARK_FIRST; i <= RLP_WIPE_MARK_LAST; ++i) {
         if (w == k_wipe_marks[i]) return (rlp_wipe_mark_t)i;
     }
     return RLP_WIPE_MARK_NONE;
@@ -874,5 +881,5 @@ rlp_wipe_mark_t rlp_update_get_wipe_mark(void) {
 
 /* The RESET setting goes back to its default with every wipe. */
 esp_err_t rlp_update_set_wipe_mark(rlp_wipe_mark_t mark) {
-    return write_marks(0U, mark <= RLP_WIPE_MARK_DECOY_CARD ? k_wipe_marks[mark] : 0U);
+    return write_marks(0U, mark <= RLP_WIPE_MARK_LAST ? k_wipe_marks[mark] : 0U);
 }

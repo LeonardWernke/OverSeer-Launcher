@@ -47,6 +47,7 @@ idf_component_register(
         "../core/system_manager/system_manager.c"
         "../core/web_ui/web_tls_logic.c"
         "../core/web_ui/web_tls.c"
+        "../core/web_ui/live_logic.c"
         "../core/web_ui/web_server.c"
         "../drivers/display/ili9341_driver.c"
         "../drivers/touchscreen/xpt2046_driver.c"
@@ -56,6 +57,7 @@ idf_component_register(
         "../ui/boot/eye_render.c"
         "../ui/boot/ui_boot.c"
         "../ui/app_ui.c"
+        "../ui/live_view.c"
         "../ui/ui_apps.c"
         "../ui/ui_cfg.c"
     INCLUDE_DIRS

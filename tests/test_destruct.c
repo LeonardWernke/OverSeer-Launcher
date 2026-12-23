@@ -70,13 +70,23 @@ static bool run(int64_t seconds) {
 
 static rlp_destruct_status_t st(void) { rlp_destruct_status_t s; rlp_destruct_get(&s); return s; }
 
+static rlp_destruct_cfg_t s_extra; /* The choices that most tests leave off */
+static esp_err_t cfg(const char *code, bool remote, bool card, uint8_t days) {
+    rlp_destruct_cfg_t c = s_extra;
+    c.remote = remote;
+    c.decoy = true;
+    c.card = card;
+    c.days = days;
+    return rlp_destruct_config(code, &c);
+}
+
 static void fresh(uint8_t days, bool remote) {
     s_flash_len = 0;
     s_mark = RLP_WIPE_MARK_NONE;
     restart();
     s_clock = 1800000000;
     CHECK(rlp_destruct_set_code("246802") == ESP_OK);
-    CHECK(rlp_destruct_config("246802", remote, true, false, days) == ESP_OK);
+    CHECK(cfg("246802", remote, false, days) == ESP_OK);
 }
 
 int main(void) {
@@ -152,27 +162,68 @@ int main(void) {
 
     /* An erase that lost power goes on, also when the settings are gone already */
     s_flash_len = 0;
-    s_mark = RLP_WIPE_MARK_DECOY;
-    restart();
-    CHECK(run(10) && st().decoy && !st().card);
-    s_mark = RLP_WIPE_MARK_PLAIN;
-    restart();
-    CHECK(run(10) && !st().decoy && !st().card);
-    s_mark = RLP_WIPE_MARK_PLAIN_CARD;
-    restart();
-    CHECK(run(10) && !st().decoy && st().card);
-    s_mark = RLP_WIPE_MARK_DECOY_CARD;
-    restart();
-    CHECK(run(10) && st().decoy && st().card);
+    for (unsigned c = 0; c < 8U; ++c) {
+        s_mark = RLP_WIPE_MARK(c);
+        restart();
+        CHECK(run(10) && st().decoy == ((c & RLP_WIPE_DECOY) != 0U) && st().card == ((c & RLP_WIPE_CARD) != 0U) &&
+              st().disable == ((c & RLP_WIPE_DISABLE) != 0U));
+    }
 
     /* The whole card only when chosen, and the choice survives a restart */
     fresh(0, true);
     CHECK(!st().card);
-    CHECK(rlp_destruct_config("246801", true, true, true, 0) == ESP_ERR_INVALID_CRC && !st().card);
-    CHECK(rlp_destruct_config("246802", true, true, true, 0) == ESP_OK && st().card);
+    CHECK(cfg("246801", true, true, 0) == ESP_ERR_INVALID_CRC && !st().card);
+    CHECK(cfg("246802", true, true, 0) == ESP_OK && st().card);
     restart();
     CHECK(st().card);
     CHECK(rlp_destruct_clear("246802") == ESP_OK && !st().card);
+
+    /* Lock: needs a code to exist, stays over restarts, and only the code opens it */
+    s_flash_len = 0;
+    s_mark = RLP_WIPE_MARK_NONE;
+    restart();
+    CHECK(rlp_destruct_lock() == ESP_ERR_NOT_FOUND && !rlp_destruct_is_locked());
+    fresh(0, false);
+    CHECK(!st().locked && rlp_destruct_lock() == ESP_OK && st().locked);
+    restart();
+    CHECK(rlp_destruct_is_locked() && rlp_destruct_check_in("246802") == ESP_OK && st().locked);
+    CHECK(rlp_destruct_unlock("246801") == ESP_ERR_INVALID_CRC && st().locked);
+    s_flash_bad = true;
+    CHECK(rlp_destruct_unlock("246802") == ESP_FAIL && st().locked);
+    s_flash_bad = false;
+    CHECK(rlp_destruct_unlock("246802") == ESP_OK && !st().locked);
+    restart();
+    CHECK(!st().locked);
+
+    /* Locked at every start when chosen */
+    s_extra.lock_start = true;
+    fresh(0, false);
+    CHECK(!st().locked);
+    restart();
+    CHECK(st().locked && rlp_destruct_unlock("246802") == ESP_OK);
+    restart();
+    CHECK(st().locked);
+    s_extra.lock_start = false;
+
+    /* A locked board still erases when the time is up */
+    fresh(1, false);
+    CHECK(rlp_destruct_lock() == ESP_OK && !run(D + 60) && st().grace && st().locked);
+    CHECK(run(16 * 60));
+
+    /* The switch that only locks never erases, however long it takes */
+    s_extra.dead_lock = true;
+    fresh(1, false);
+    CHECK(!run(D + 60) && st().grace && !st().locked);
+    CHECK(!run(16 * 60) && st().locked && !st().grace);
+    restart();
+    s_clock = 1800000000 + 30 * D;
+    CHECK(!run(40 * D) && st().locked && !st().grace);
+    CHECK(rlp_destruct_unlock("246802") == ESP_OK && !run(D - H) && !st().grace);
+    s_extra.dead_lock = false;
+
+    /* Settings of an older version: the new choices are off */
+    fresh(3, true);
+    CHECK(sizeof(state_t) == 72U && !st().disable && !st().dead_lock && !st().lock_start && !st().locked);
 
     printf(s_bad ? "%d problems\n" : "PASS self-destruct life cycle\n", s_bad);
     return s_bad != 0;

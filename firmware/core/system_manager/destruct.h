@@ -7,6 +7,8 @@
  * which runs when nobody entered the code for the chosen number of days.
  *
  * Everything needs the code. It is stored as a salted hash and is never shown.
+ *
+ * The same code opens the lock: a locked board shows only the lock screen, after a restart too.
  */
 #include <stdbool.h>
 #include <stdint.h>
@@ -20,6 +22,10 @@ typedef struct {
     bool     remote;     /* The web page may start it */
     bool     decoy;      /* Red herring: the screen shows an update while it erases */
     bool     card;       /* Erase the whole SD card, not only OverSeer's folders */
+    bool     disable;    /* Afterwards the board does not start any more until it is flashed over USB */
+    bool     dead_lock;  /* The dead man's switch locks the board and does not erase it */
+    bool     lock_start; /* Lock at every start of OverSeer */
+    bool     locked;
     uint8_t  days;       /* Dead man's switch. 0: off */
     uint32_t left_min;   /* Time left, only with days > 0 */
     bool     warn;       /* Remind the user to check in */
@@ -28,6 +34,11 @@ typedef struct {
     uint32_t grace_s;    /* Seconds left in the countdown */
     uint32_t locked_s;   /* Too many wrong codes: seconds to wait */
 } rlp_destruct_status_t;
+
+typedef struct {
+    bool    remote, decoy, card, disable, dead_lock, lock_start; /* As in the status */
+    uint8_t days;
+} rlp_destruct_cfg_t;
 
 /* After NVS is ready, before the first screen. */
 void rlp_destruct_init(void);
@@ -45,11 +56,17 @@ esp_err_t rlp_destruct_set_code(const char *code);
 /* Turns everything off and forgets the code. Screen only. */
 esp_err_t rlp_destruct_clear(const char *code);
 /* All settings at once. Also counts as a check-in. Screen only. */
-esp_err_t rlp_destruct_config(const char *code, bool remote, bool decoy, bool card, uint8_t days);
+esp_err_t rlp_destruct_config(const char *code, const rlp_destruct_cfg_t *cfg);
 /* "I am here": the time starts again. */
 esp_err_t rlp_destruct_check_in(const char *code);
 /* Erase now. from_web: only when remote is on. It starts a second later. */
 esp_err_t rlp_destruct_fire(const char *code, bool from_web);
 
-/* Called by the UI task. True: erase now with rlp_sys_self_destruct(status.decoy, status.card). */
+/* Needs no code, only that there is one. Stays over restarts and power cuts. */
+esp_err_t rlp_destruct_lock(void);
+/* Also counts as a check-in. */
+esp_err_t rlp_destruct_unlock(const char *code);
+bool rlp_destruct_is_locked(void);
+
+/* Called by the UI task. True: erase now with rlp_sys_self_destruct() and the choices in the status. */
 bool rlp_destruct_poll(void);

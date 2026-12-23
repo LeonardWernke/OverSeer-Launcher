@@ -46,14 +46,31 @@ This needs bootloader version 5, flashed once over USB. An app that keeps crashi
 - **Settings > Advanced > Apps: Wi-Fi** and **Apps: Bluetooth:** block a radio for apps you install from then on. Install an app again to change it.
 - **Settings > Advanced > Turn new apps:** turns the picture of every app you install from then on by 180 degrees. Touch does not turn with it; calibrate it in the app if the app can do that.
 
+## Lock
+
+**Settings > Advanced > Lock, self-destruct** asks for a code of 6 to 12 digits first. The same code locks, opens and erases the board. Nobody can read it again, so keep it safe.
+
+- **Lock now** at the screen, or **System > Lock this board** on the web page. The board then shows only a lock screen, and the web page only **Unlock** and, if allowed, **Erase this board**. No app starts.
+- **It stays locked** after RESET and after a power cut, in safe mode and in Recovery too, until the code is entered at the board or on the web page. On the web page you need the PIN as well.
+- **Lock at every start:** every start of OverSeer asks for the code, also when you come back from an app. RESET then always goes to OverSeer; **Stay in app** cannot be chosen.
+- While it is locked, holding BOOT for 3 s still starts the touch calibration, so a wrong calibration cannot lock you out.
+- **If you forget the code**, only a USB flash that erases the whole chip helps. Everything on the board is lost then, not the SD card.
+
+What it cannot do:
+
+- It protects OverSeer, not the chip. Someone with a USB cable can read or replace what is on the board, and anyone can take out the SD card. Use the self-destruct if the content matters more than the board.
+- While an app runs, OverSeer does not: the web page cannot lock the board then. With **Lock at every start** it is locked as soon as someone presses RESET.
+
 ## Self-destruct
 
-**Settings > Advanced > Self-destruct** erases the settings, Wi-Fi passwords, keys, the installed app with its data, and three folders on the SD card with **everything in them**, also files you put there yourself: `/overseer` (saved app data), `/firmware` (your apps) and `/launcher` (launcher copies). The launcher stays, so the board starts like a new one. **There is no way back.** Everything is off until you set a code of 6 to 12 digits at the screen. Nobody can read the code again, so keep it safe.
+**Settings > Advanced > Lock, self-destruct** also erases the settings, Wi-Fi passwords, keys, the installed app with its data, and three folders on the SD card with **everything in them**, also files you put there yourself: `/overseer` (saved app data), `/firmware` (your apps) and `/launcher` (launcher copies). The launcher stays, so the board starts like a new one. **There is no way back.** Everything is off until you set a code at the screen.
 
 - **Web page may erase:** the System tab then has a button that asks for the code and the word ERASE.
 - **Red herring:** while the board erases, the screen shows an update being installed.
 - **Erase whole SD card:** off by default. If on, **everything** on the card goes, also photos and files of other apps, which can hold Wi-Fi passwords. The card gets an erase command for its whole memory and then a new, empty file system. If the card does not carry out the command, OverSeer says so (not with the red herring).
 - **Dead man's switch:** the board erases itself when nobody entered the code for 1, 3, 7, 14 or 30 days. Home and the web page remind you before. At the end a countdown of 15 minutes runs on the screen; the right code stops it.
+- **When time is up:** **Erase**, or **Lock** if you only want the board to be useless for others until you are back. Then nothing is erased.
+- **Disable after erase:** off by default. At the end the launcher goes too, and the board does **not start any more**: the screen stays dark until someone flashes it again over USB. The chip is not damaged. Not tested on a board yet.
 - **Check in** starts the time again, on the screen or the web page.
 - Five wrong codes lock it for a minute, then longer each time.
 
@@ -75,7 +92,16 @@ What it cannot do:
 2. Open the address. The browser warns because the board made its own certificate. Compare the fingerprint with the screen, then continue.
 3. Enter the PIN. A session lasts 30 minutes. Five wrong PINs lock the login for a minute.
 
-The page can install apps, manage SD files, edit small text files, join Wi-Fi, change settings, and edit NVS values of apps. It cannot turn on unsigned apps, approve an update key, or use **Wipe device**. It can erase the board only if you allowed that at the screen, see [Self-destruct](#self-destruct). While the board downloads, the page is offline; follow the progress on the screen.
+The page can install apps, manage SD files, edit small text files, join Wi-Fi, change settings, and edit NVS values of apps. It cannot turn on unsigned apps, approve an update key, or use **Wipe device**. It can lock the board once a code is set, see [Lock](#lock), and erase it only if you allowed that at the screen, see [Self-destruct](#self-destruct). While the board downloads, the page is offline; follow the progress on the screen.
+
+### Live screen
+
+The **Screen** tab shows what is on the board's screen, and you can use it with mouse and keyboard: click to tap, drag to move, and type into a text field you clicked. Enter confirms, Escape goes back. It is not tested on a board yet.
+
+- **Settings > Advanced > Web: live screen** at the board switches between **Control**, **View** and **Off**. The web page cannot change that.
+- Some things only work with a finger on the board: allowing unsigned apps, update keys, **Wipe device**, calibration, everything under **Lock, self-destruct**, and restoring a launcher copy.
+- While a password is being typed, and on the self-destruct screens, the picture is black.
+- It shows OverSeer, **not the apps**, see [While an app runs](#while-an-app-runs).
 
 ### Privacy
 
@@ -87,7 +113,7 @@ See [docs/REMOTE_ACCESS.md](docs/REMOTE_ACCESS.md). Do not open a port in the ro
 
 ### While an app runs
 
-An app has the whole chip to itself, so OverSeer cannot run or show its screen at the same time. After **Start** the page stays open, links to the app's own web page (for apps that have one and join the same Wi-Fi), and connects again when OverSeer is back.
+An app has the whole chip to itself, so OverSeer cannot run at the same time. The **Screen** tab therefore cannot show or control the app: the picture stops when it starts. After **Start** the page stays open, links to the app's own web page (for apps that have one and join the same Wi-Fi), and connects again when OverSeer is back.
 
 ## Launcher updates
 

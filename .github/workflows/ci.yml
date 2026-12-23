@@ -130,6 +130,12 @@ jobs:
           /tmp/test_web_session_logic
           gcc -std=gnu11 -Wall -Wextra -Werror \
             -Ifirmware/core \
+            tests/test_live_logic.c \
+            firmware/core/web_ui/live_logic.c \
+            -o /tmp/test_live_logic
+          /tmp/test_live_logic
+          gcc -std=gnu11 -Wall -Wextra -Werror \
+            -Ifirmware/core \
             tests/test_destruct_logic.c \
             firmware/core/system_manager/destruct_logic.c \
             -o /tmp/test_destruct_logic

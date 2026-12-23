@@ -1,6 +1,17 @@
 # CHANGELOG
 
 ## [Unreleased]
+### Added
+- **Lock:** **System > Lock this board** on the web page, or **Settings > Advanced > Lock, self-destruct** at the screen. A locked board shows only the lock screen, starts no app, and stays locked after RESET and power cuts until the owner's code is entered at the board or on the web page. **Lock at every start** is a switch.
+- **Self-destruct, two new choices:** the dead man's switch can **lock** instead of erase, and **Disable after erase** also removes the launcher, so the board starts again only after a USB flash.
+- **Live screen:** the new **Screen** tab of the web page shows OverSeer's screen and lets you use it with mouse and keyboard. Only what changed is sent. **Settings > Advanced > Web: live screen** at the board sets it to Control, View or Off. It does not show running apps.
+- None of this is tested on a board yet.
+
+### Changed
+- The button **Lock** at the top of the web page is now called **Sign out**.
+
+### Fixed
+- Web page: **Start** did nothing for up to 3 s after opening the page on another tab.
 
 ## [2.2.0] — 2026-12-23 OverSeer
 ### Added

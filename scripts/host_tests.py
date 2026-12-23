@@ -326,7 +326,14 @@ def test_hardening_invariants() -> None:
     # Self-destruct: the web page needs a session, the code, and a switch that only the screen can set
     dead_c = (ROOT / "firmware" / "core" / "system_manager" / "destruct.c").read_text()
     dead_h = web_c.split("static esp_err_t h_destruct(", 1)[1].split("\n}\n", 1)[0]
-    assert dead_h.index("require_auth(req, true)") < dead_h.index("read_body(")
+    # The only request a locked board still takes, so it checks the session itself
+    assert dead_h.index("require_session(req, true)") < dead_h.index("read_body(")
+    assert len(re.findall(r"require_session\(req, ", web_c)) == 2
+    gate = web_c[web_c.index("static bool require_auth("):]
+    assert "rlp_destruct_is_locked()" in gate[:gate.index("\n}\n")]
+    for name in ("h_screen", "h_input"):
+        body = web_c[web_c.index(f"static esp_err_t {name}("):]
+        assert body.index("require_auth(req") < body.index("RLP_PREF_LIVE")
     assert "rlp_destruct_fire(code, true)" in dead_h
     assert "rlp_sys_self_destruct" not in web_c, "Only the UI task may start the wipe"
     for name in ("rlp_destruct_config", "rlp_destruct_set_code", "rlp_destruct_clear"):

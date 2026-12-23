@@ -882,6 +882,7 @@ static void on_detail_nodata(lv_event_t *e) {
 }
 
 static void on_detail_unlock(lv_event_t *e) {
+    if (!ui_at_board()) return;
     ui_palette_t p = ui_pal();
     if (!ui_confirm_tap(e, p.accent, p.accent_fg, "Tap again", "Allows unsigned apps")) return;
     rlp_sec_set_allow_unsigned_apps(true);

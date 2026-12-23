@@ -34,7 +34,10 @@ typedef struct {
     uint8_t  hash[32];
     int64_t  last_in;
     uint32_t on_min;
-    uint32_t pad;
+    uint8_t  locked;    /* These four were unused and 0 before */
+    uint8_t  lock_start;
+    uint8_t  dead_lock;
+    uint8_t  disable;
 } state_t;
 
 static state_t           s_st;
@@ -92,7 +95,7 @@ static esp_err_t check(const char *code) {
     return ESP_OK;
 }
 
-static void restart_time(void) {
+static void restart_time(void) { /* Also ends the countdown */
     const int64_t now = (int64_t)time(NULL);
     s_st.last_in = now >= RLP_DEAD_CLOCK_MIN ? now : 0;
     s_st.on_min = 0;
@@ -117,12 +120,14 @@ void rlp_destruct_init(void) {
         nvs_close(h);
     }
     if (s_st.bad >= MAX_BAD) lock_after(s_st.bad);
+    if (s_st.code_set && s_st.lock_start) s_st.locked = 1;
     s_min_mark = esp_timer_get_time();
     /* A wipe that lost power goes on, whatever is left of the settings. */
     if (rlp_update_get_wipe_mark() != RLP_WIPE_MARK_NONE) {
         const rlp_wipe_mark_t m = rlp_update_get_wipe_mark();
-        s_st.decoy = m == RLP_WIPE_MARK_DECOY || m == RLP_WIPE_MARK_DECOY_CARD;
-        s_st.card = m == RLP_WIPE_MARK_PLAIN_CARD || m == RLP_WIPE_MARK_DECOY_CARD;
+        s_st.decoy = RLP_WIPE_MARK_HAS(m, RLP_WIPE_DECOY);
+        s_st.card = RLP_WIPE_MARK_HAS(m, RLP_WIPE_CARD);
+        s_st.disable = RLP_WIPE_MARK_HAS(m, RLP_WIPE_DISABLE);
         s_fire_at = 1;
     }
 }
@@ -137,6 +142,10 @@ void rlp_destruct_get(rlp_destruct_status_t *out) {
     out->remote = s_st.remote != 0;
     out->decoy = s_st.decoy != 0;
     out->card = s_st.card != 0;
+    out->disable = s_st.disable != 0;
+    out->dead_lock = s_st.dead_lock != 0;
+    out->lock_start = s_st.lock_start != 0;
+    out->locked = s_st.locked != 0;
     out->days = s_st.days;
     out->clock_set = now >= RLP_DEAD_CLOCK_MIN;
     if (s_st.days > 0) {
@@ -184,21 +193,25 @@ esp_err_t rlp_destruct_clear(const char *code) {
     return err;
 }
 
-esp_err_t rlp_destruct_config(const char *code, bool remote, bool decoy, bool card, uint8_t days) {
-    if (days > RLP_DEAD_DAYS_MAX) return ESP_ERR_INVALID_ARG;
+esp_err_t rlp_destruct_config(const char *code, const rlp_destruct_cfg_t *cfg) {
+    if (cfg->days > RLP_DEAD_DAYS_MAX) return ESP_ERR_INVALID_ARG;
     take();
     esp_err_t err = check(code);
     if (err == ESP_OK) {
-        s_st.remote = remote;
-        s_st.decoy = decoy;
-        s_st.card = card;
-        s_st.days = days;
+        s_st.remote = cfg->remote;
+        s_st.decoy = cfg->decoy;
+        s_st.card = cfg->card;
+        s_st.disable = cfg->disable;
+        s_st.dead_lock = cfg->dead_lock;
+        s_st.lock_start = cfg->lock_start;
+        s_st.days = cfg->days;
         restart_time();
         err = save();
     }
     give();
     if (err == ESP_OK) {
-        rlp_log_event(RLP_LOG_INFO, "dead", "Self-destruct: web %s, switch %u days", remote ? "on" : "off", (unsigned)days);
+        rlp_log_event(RLP_LOG_INFO, "dead", "Self-destruct: web %s, switch %u days", cfg->remote ? "on" : "off",
+                      (unsigned)cfg->days);
     }
     return err;
 }
@@ -223,13 +236,43 @@ esp_err_t rlp_destruct_fire(const char *code, bool from_web) {
     return err;
 }
 
+esp_err_t rlp_destruct_lock(void) {
+    if (!s_lock) return ESP_ERR_INVALID_STATE;
+    take();
+    esp_err_t err = s_st.code_set ? ESP_OK : ESP_ERR_NOT_FOUND;
+    if (err == ESP_OK) {
+        s_st.locked = 1; /* Also when it cannot be saved: then only until the next start */
+        err = save();
+    }
+    give();
+    if (err != ESP_ERR_NOT_FOUND) rlp_log_event(RLP_LOG_WARN, "dead", "Board locked");
+    return err;
+}
+
+esp_err_t rlp_destruct_unlock(const char *code) {
+    take();
+    esp_err_t err = check(code);
+    if (err == ESP_OK) {
+        s_st.locked = 0;
+        restart_time();
+        err = save();
+        if (err != ESP_OK) s_st.locked = 1;
+    }
+    give();
+    if (err == ESP_OK) rlp_log_event(RLP_LOG_INFO, "dead", "Board unlocked");
+    return err;
+}
+
+bool rlp_destruct_is_locked(void) { return s_st.locked != 0; }
+
 bool rlp_destruct_poll(void) {
     const int64_t t = esp_timer_get_time();
     if (!s_lock || t < s_next_poll) return false;
     s_next_poll = t + 250000;
     take();
     const int64_t now = (int64_t)time(NULL);
-    if (s_st.code_set && s_st.days > 0) {
+    /* A switch that only locks has nothing left to do on a locked board. */
+    if (s_st.code_set && s_st.days > 0 && !(s_st.dead_lock && s_st.locked)) {
         rlp_dead_t d = dead();
         bool changed = rlp_dead_set_clock(&d, now);
         s_st.last_in = d.last_in;
@@ -251,10 +294,19 @@ bool rlp_destruct_poll(void) {
             s_grace_end = t + (int64_t)(s_st.late ? SHORT_GRACE_S : RLP_DESTRUCT_GRACE_S) * 1000000;
             s_st.late = 1;
             changed = true;
-            rlp_log_event(RLP_LOG_WARN, "dead", "No check-in: countdown to erase started");
+            rlp_log_event(RLP_LOG_WARN, "dead", "No check-in: countdown started");
         }
         if (changed) save();
-        if (s_grace_end > 0 && t >= s_grace_end && s_fire_at == 0) s_fire_at = t;
+        if (s_grace_end > 0 && t >= s_grace_end && s_fire_at == 0) {
+            if (s_st.dead_lock) {
+                s_st.locked = 1;
+                restart_time();
+                save();
+                rlp_log_event(RLP_LOG_WARN, "dead", "No check-in: board locked");
+            } else {
+                s_fire_at = t;
+            }
+        }
     }
     const bool fire = s_fire_at > 0 && t >= s_fire_at;
     give();

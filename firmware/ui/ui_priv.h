@@ -15,6 +15,7 @@
 #include "configuration_manager/configuration_manager.h"
 #include "esp_err.h"
 #include "github_manager/github_manager.h"
+#include "live_view.h"
 #include "lvgl.h"
 #include "storage_manager/launcher_backup.h"
 #include "storage_manager/sd_firmware.h"
@@ -225,7 +226,16 @@ void ui_render_cfg_backup(void);
 void ui_render_recovery(void);
 void ui_render_destruct(void);
 void ui_destruct_fmt_left(char *out, size_t cap, uint32_t left_min);
-void ui_destruct_enter_grace(void);
-bool ui_destruct_in_grace_ui(void);
+/* The countdown and the lock screen cover everything until the code is entered. */
+void ui_destruct_enter_cover(void);
+bool ui_destruct_in_cover(void);
 bool ui_destruct_handle_back(void);
-void ui_destruct_update_grace(uint32_t grace_s);
+void ui_destruct_update_grace(uint32_t grace_s, bool lock);
+
+/* False, with a message, when the tap came from the web page. For whatever the web page must not do. */
+bool ui_at_board(void);
+rlp_view_t ui_home_view(void);
+/* For the live screen, see live_view.h */
+rlp_live_state_t ui_live_state(void);
+bool ui_live_input_ok(void);
+void ui_live_key(uint8_t key);

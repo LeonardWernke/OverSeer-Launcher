@@ -22,6 +22,7 @@ static const char *const kPrefKeys[RLP_PREF_COUNT] = {
     "idle_eye",
     "app_wifi",
     "app_bt",
+    "live",
 };
 
 static const uint32_t kPrefDefaults[RLP_PREF_COUNT] = {
@@ -42,6 +43,7 @@ static const uint32_t kPrefDefaults[RLP_PREF_COUNT] = {
     0U, /* RLP_PREF_IDLE_EYE */
     1U, /* RLP_PREF_APP_WIFI */
     1U, /* RLP_PREF_APP_BT */
+    2U, /* RLP_PREF_LIVE */
 };
 
 static uint32_t s_vals[RLP_PREF_COUNT];

@@ -7,11 +7,13 @@ What is done is in [CHANGELOG.md](CHANGELOG.md). Open problems are in [KNOWN_ISS
 - Test the new switches of the web page on a board.
 - A signed launcher update from 2.1.1.
 - A full self-destruct with **Erase whole SD card**.
+- The lock, **Disable after erase** and the live screen (added after 2.2.0).
 
 ## Wanted
 - Tests on the other boards in [HARDWARE_COMPATIBILITY.md](HARDWARE_COMPATIBILITY.md).
 
 ## Ideas, not promised
 - Radio switches for each app.
+- A small source library that apps can include to show their screen on the web page.
 - A "What's new" screen after an update.
 - An app list from your own address.
