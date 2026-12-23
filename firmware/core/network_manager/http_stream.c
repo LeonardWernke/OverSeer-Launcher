@@ -105,7 +105,7 @@ bool rlp_http_room_for_two(void) { return esp_get_free_heap_size() >= TLS_ROOM_F
 
 /* A page open in a browser holds a secure connection too. Too little memory left for another one: the
  * UI loop switches the web server off (rlp_http_wants_web_off) until a moment after the request. */
-#define WEB_ROOM      60000U
+#define WEB_ROOM      90000U /* A browser can also come back in the middle of the request */
 #define WEB_OFF_WAIT  3000
 #define WEB_OFF_AFTER pdMS_TO_TICKS(3000)
 static atomic_bool       s_web_off = false;
