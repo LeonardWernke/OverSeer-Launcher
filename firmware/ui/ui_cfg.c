@@ -1448,7 +1448,7 @@ static void on_sd_days_tap(lv_event_t *e) {
 
 static void on_sd_fire_tap(lv_event_t *e) {
     if (!ui_confirm_tap(e, UI_DANGER_BG, UI_DANGER_FG, "Tap again",
-                        "Erases settings, Wi-Fi, keys & app")) return;
+                        "Erases board and SD card apps")) return;
     open_sd_prompt(SD_ACT_FIRE);
 }
 
@@ -1538,7 +1538,7 @@ void ui_render_destruct(void) {
         ui_destruct_update_grace(dst.grace_s);
 
         lv_obj_t *s = ui_label(scr, 0, 0, sw - 32, &lv_font_montserrat_12, p.muted,
-                               "Erases settings, Wi-Fi, keys, the app and its data.");
+                               "Erases settings, Wi-Fi, keys, the app, its data and OverSeer's folders on the SD card.");
         lv_label_set_long_mode(s, LV_LABEL_LONG_WRAP);
         lv_obj_set_style_text_align(s, LV_TEXT_ALIGN_CENTER, 0);
         lv_obj_align(s, LV_ALIGN_CENTER, 0, 8);
@@ -1568,7 +1568,7 @@ void ui_render_destruct(void) {
         s_sd_mode = SD_MODE_MENU;
         lv_obj_t *body = ui_frame("Self-destruct", RLP_VIEW_ADVANCED, true, &cw, &ch);
         lv_obj_t *info = ui_label(body, 0, big ? 1 : 2, cw, &lv_font_montserrat_12, p.muted,
-                                  "Erases settings, Wi-Fi, keys, the app and its data. The code is never shown. Keep it.");
+                                  "Erases settings, Wi-Fi, keys, all apps and data, also on the SD card. The code is never shown. Keep it.");
         lv_label_set_long_mode(info, LV_LABEL_LONG_WRAP);
         lv_coord_t iy = (big ? 33 : 35) + (ui_is_tall() ? 14 : 0);
         g_ta_a = ui_input(body, 0, iy, cw - 70, ih, "6-12 digits", "", true);
@@ -1612,7 +1612,7 @@ void ui_render_destruct(void) {
                 break;
             case SD_ACT_FIRE:
                 title = "Erase now";
-                sub = "Erases settings, Wi-Fi, keys, app and data.";
+                sub = "Erases the board, and apps on the SD card.";
                 btn_txt = "Erase";
                 danger = true;
                 break;

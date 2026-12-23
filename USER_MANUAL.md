@@ -48,7 +48,7 @@ This needs bootloader version 5, flashed once over USB. An app that keeps crashi
 
 ## Self-destruct
 
-**Settings > Advanced > Self-destruct** erases the settings, Wi-Fi passwords, keys, the installed app with its data, and the `/overseer` folder on the SD card. The launcher stays, so the board starts like a new one. **There is no way back.** Everything is off until you set a code of 6 to 12 digits at the screen. Nobody can read the code again, so keep it safe.
+**Settings > Advanced > Self-destruct** erases the settings, Wi-Fi passwords, keys, the installed app with its data, and three folders on the SD card with **everything in them**, also files you put there yourself: `/overseer` (saved app data), `/firmware` (your apps) and `/launcher` (launcher copies). The launcher stays, so the board starts like a new one. **There is no way back.** Everything is off until you set a code of 6 to 12 digits at the screen. Nobody can read the code again, so keep it safe.
 
 - **Web page may erase:** the System tab then has a button that asks for the code and the word ERASE.
 - **Red herring:** while the board erases, the screen shows an update being installed.
@@ -63,7 +63,9 @@ What it cannot do:
 - The board has no clock battery. Without Wi-Fi, only the time OverSeer was switched on counts.
 - The reminder and the 15 minute countdown are visible to anyone who holds the board, also with the red herring. Only the erasing itself is hidden.
 - Wrong codes lock the check-in as well. If someone keeps entering wrong ones, you cannot check in for up to an hour.
-- Other files on the SD card stay. Deleted files on a card can often be recovered with special tools.
+- Other files on the SD card stay. After the restart OverSeer makes an empty `/firmware` and a new launcher copy in `/launcher`.
+- App data, settings and lists on the card are overwritten before they are deleted. Large files in `/firmware` and `/launcher` are only deleted and can be recovered with special tools, and a card can keep old copies that nobody can reach from outside. Destroy the card if that matters.
+- The card has to be in the board. With several large saved apps the erasing can take a minute or more.
 - Someone who takes the board can keep it without power, or read the flash with a USB cable.
 
 ## Web access

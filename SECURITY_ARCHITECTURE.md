@@ -22,7 +22,7 @@
   - GitHub PAT and custom Web PIN live in isolated NVS namespace `rlp_sec` (write-only, omitted from backups/logs/API).
   - `network_manager.c` calls `esp_wifi_set_storage(WIFI_STORAGE_RAM)` right after `esp_wifi_init()` and erases any legacy `nvs.net80211` namespace before `esp_wifi_init()`.
   - `rlp_sys_wipe_device()` (`system_manager.c`) is reachable **only** from the physical LCD (**Settings > Advanced > Wipe device**, two-tap confirmation). Refuses while downloading, stops Web UI and Wi-Fi, shows `Wiping...`, erases and verifies `nvs`, `seerfs` and the app space in 64 KB chunks while feeding TWDT, preserves `otadata`/app slots/`phy_init`/SD card, and restarts.
-  - `rlp_sys_self_destruct()` does the same plus `/overseer` on the SD card. It is called only by the UI task after `rlp_destruct_poll()`, see [SECURITY_MODEL.md](SECURITY_MODEL.md).
+  - `rlp_sys_self_destruct()` does the same plus `/overseer`, `/firmware` and `/launcher` on the SD card. It is called only by the UI task after `rlp_destruct_poll()`, see [SECURITY_MODEL.md](SECURITY_MODEL.md).
 - **Input Validation & File Protection:** Protected storage files cannot be deleted via file manager calls. Repo slugs validated to `[A-Za-z0-9._-]`, channel enum checked (`stable|beta|dev`), POST bodies size-capped, path traversal blocked, no automatic firmware installation.
 
 ## ESP32 Secure Boot v2 & Flash Encryption Evaluation

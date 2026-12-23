@@ -1,12 +1,16 @@
 #include "system_manager/system_manager.h"
 
 #include <dirent.h>
+#include <fcntl.h>
 #include <stdio.h>
+#include <stdlib.h>
 #include <string.h>
 #include <sys/stat.h>
 #include <unistd.h>
 #include "app_manager/app_download.h"
 #include "app_manager/app_space.h"
+#include "app_manager/app_updates.h"
+#include "app_manager/sd_files.h"
 #include "app_ui.h"
 #include "esp_ota_ops.h"
 #include "esp_partition.h"
@@ -21,6 +25,7 @@
 #include "nvs.h"
 #include "nvs_flash.h"
 #include "rlp_version.h"
+#include "storage_manager/launcher_backup.h"
 #include "storage_manager/storage_manager.h"
 #include "update_manager/update_manager.h"
 #include "web_ui/web_server.h"
@@ -270,10 +275,39 @@ static esp_err_t erase_and_verify_part(esp_partition_type_t type,
     return ESP_OK;
 }
 
+#define SHRED_BUF   4096U
+#define SHRED_SMALL 65536 /* Saved settings and lists. Apps are larger and hold nothing personal */
+
+/* Deleting a file on a card leaves its content there, so it is overwritten first. The card may keep
+ * an old copy in spare blocks that nobody can reach from here. */
+static bool s_shred_missed;
+
+static bool overwrite_file(const char *path, bool small_only) {
+    struct stat st;
+    if (stat(path, &st) != 0) return false;
+    if (st.st_size <= 0 || (small_only && st.st_size > SHRED_SMALL)) return true;
+    uint8_t *zero = calloc(1, SHRED_BUF);
+    if (!zero) return false;
+    const int fd = open(path, O_WRONLY);
+    bool ok = fd >= 0;
+    for (long left = (long)st.st_size; ok && left > 0;) {
+        const size_t n = left < (long)SHRED_BUF ? (size_t)left : SHRED_BUF;
+        ok = write(fd, zero, n) == (ssize_t)n;
+        left -= (long)n;
+        feed_wdt_if_subscribed();
+    }
+    if (fd >= 0) {
+        if (fsync(fd) != 0) ok = false;
+        close(fd);
+    }
+    free(zero);
+    return ok;
+}
+
 /* Files of OverSeer on the card. The names in a folder are read anew after each delete.
  * Whatever cannot be deleted stays at the front of the folder and is skipped: the rest still goes. */
-static bool delete_tree(char *path, size_t cap, int depth) {
-    DIR *d = depth < 4 ? opendir(path) : NULL;
+static bool delete_tree(char *path, size_t cap, int depth, bool small_only) {
+    DIR *d = depth < 8 ? opendir(path) : NULL;
     if (!d) return false;
     const size_t len = strlen(path);
     uint32_t kept = 0;
@@ -283,8 +317,15 @@ static bool delete_tree(char *path, size_t cap, int depth) {
         if (at++ < kept) continue;
         bool ok;
         if ((size_t)snprintf(path + len, cap - len, "/%s", e->d_name) >= cap - len) ok = false;
-        else if (e->d_type == DT_DIR) ok = delete_tree(path, cap, depth + 1);
-        else ok = unlink(path) == 0;
+        else if (e->d_type == DT_DIR) ok = delete_tree(path, cap, depth + 1, small_only);
+        else {
+            const bool gone = overwrite_file(path, small_only);
+            ok = unlink(path) == 0 && gone;
+            if (!ok && access(path, F_OK) != 0) { /* Deleted, but its content is still on the card */
+                ok = true;
+                s_shred_missed = true;
+            }
+        }
         path[len] = '\0';
         feed_wdt_if_subscribed();
         if (!ok) {
@@ -296,6 +337,33 @@ static bool delete_tree(char *path, size_t cap, int depth) {
     }
     closedir(d);
     return kept == 0U && rmdir(path) == 0;
+}
+
+/* All folders that OverSeer makes, with everything in them. */
+static bool erase_card(void) {
+    static const char *const dirs[] = { "/sdcard/overseer", "/sdcard/firmware", "/sdcard/launcher" };
+    bool ok = true;
+    s_shred_missed = false;
+    for (size_t i = 0; i < sizeof(dirs) / sizeof(dirs[0]); ++i) {
+        char path[300];
+        struct stat st;
+        snprintf(path, sizeof(path), "%s", dirs[i]);
+        if (stat(path, &st) == 0 && !delete_tree(path, sizeof(path), 0, i > 0U)) ok = false;
+    }
+    return ok && !s_shred_missed;
+}
+
+/* A file that another task has open cannot be deleted, and it could write a new one afterwards. */
+static void stop_card_jobs(void) {
+    rlp_fm_cancel();
+    rlp_launcher_bkp_cancel();
+    for (int i = 0; i < 120; ++i) {
+        rlp_fm_status_t fm;
+        rlp_fm_get_status(&fm);
+        if (!fm.busy && !rlp_upd_busy() && !rlp_launcher_bkp_is_busy()) break;
+        feed_wdt_if_subscribed();
+        vTaskDelay(pdMS_TO_TICKS(100));
+    }
 }
 
 static esp_err_t wipe(bool with_sd, bool decoy) {
@@ -354,10 +422,9 @@ static esp_err_t wipe(bool with_sd, bool decoy) {
     }
 
     if (decoy) rlp_app_ui_show_move_home(38, "Installing update...");
-    if (with_sd && rlp_storage_sd_available()) {
-        char path[300] = "/sdcard/overseer";
-        struct stat st;
-        if (stat(path, &st) == 0 && !delete_tree(path, sizeof(path), 0)) {
+    if (with_sd && (rlp_storage_sd_available() || rlp_storage_sd_mount() == ESP_OK)) {
+        stop_card_jobs();
+        if (!erase_card()) {
             any_fail = true;
             size_t cur = strlen(failed);
             snprintf(failed + cur, sizeof(failed) - cur, "%sSD files", cur ? ", " : "");

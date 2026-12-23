@@ -20,7 +20,7 @@ RL_STORAGE
  └── microSD (/sdcard, optional VSPI: SCK=18, MOSI=23, MISO=19, CS=5)
       ├── /sdcard/firmware/   (staged firmware binaries + manifests + .sig)
       ├── /sdcard/launcher/   (backup of the launcher)
-      └── /sdcard/overseer/   (app data, large app and the launcher copy it needs; erased by a self-destruct)
+      └── /sdcard/overseer/   (app data, large app and the launcher copy it needs; erased by a self-destruct, like `/firmware` and `/launcher`)
 ```
 
 ## Reliability Rules

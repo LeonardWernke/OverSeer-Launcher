@@ -16,6 +16,7 @@
 
 ### Fixed
 - **Broken downloads:** the memory got split up until the buffer of the secure connection did not fit any more, and the download had to connect again. That buffer now stays reserved.
+- **Self-destruct left apps on the SD card:** it erased only `/overseer`. Now `/firmware` and `/launcher` go too, app data and lists are overwritten before they are deleted, and background jobs stop first.
 - **Standing downloads:** a connection without data for 20 s is ended, and the download goes on from there. Before, it could stand still for almost a minute.
 - **Cancel** stops a download at once. Before, the rest of the file was still read.
 - **Tactility 0.7:** touch works. The picture was upside down compared to the touch panel, and the app had no calibration. OverSeer now turns it and writes your touch calibration into its settings during the install.
