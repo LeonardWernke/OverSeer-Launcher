@@ -225,7 +225,7 @@ static esp_err_t https_get_text(const char *url, http_text_ctx_t *ctx, int *out_
             return ESP_FAIL;
         }
 
-        esp_http_client_set_header(c, "User-Agent", RLP_BRAND_NAME "/" RLP_FW_VERSION);
+        esp_http_client_set_header(c, "User-Agent", RLP_BRAND_NAME);
         esp_http_client_set_header(c, "Accept", "application/vnd.github+json");
         esp_http_client_set_header(c, "Accept-Encoding", "identity");
         if (has_pat) {

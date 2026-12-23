@@ -28,6 +28,9 @@ bool rlp_crypto_has_pubkey(void);
 void rlp_crypto_get_key_info(rlp_key_info_t *out);
 bool rlp_crypto_is_key_revoked(const char *fp_prefix);
 esp_err_t rlp_crypto_revoke_key(const char *fp_prefix);
+/* Deletes the trusted signing key and refuses it from now on. Launcher updates over the internet
+ * stop until another key is approved. Screen only. ESP_ERR_NOT_FOUND: there is no key. */
+esp_err_t rlp_crypto_remove_key(void);
 
 /* Protected key provisioning: Web UI stages to pending_pub.pem; physical UI approves/rejects.
  * Returns: ESP_OK staged | ESP_ERR_INVALID_ARG malformed/non-P256 |

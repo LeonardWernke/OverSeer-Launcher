@@ -8,6 +8,7 @@
 #include "app_manager/app_space.h"
 #include "app_manager/loader_image.h"
 #include "configuration_manager/configuration_manager.h"
+#include "board.h"
 #include "esp_ota_ops.h"
 #include "esp_rom_crc.h"
 #include "esp_vfs_fat.h"
@@ -25,7 +26,7 @@
 _Static_assert(sizeof(k_loader_image) <= LDR_DESC_OFFSET, "The loader runs into its description");
 
 bool rlp_wide_possible(void) {
-    return rlp_space_can_write() && rlp_update_get_status()->crash_guard && rlp_storage_sd_available();
+    return RLP_HAS_LOADER && rlp_space_can_write() && rlp_update_get_status()->crash_guard && rlp_storage_sd_available();
 }
 
 uint32_t rlp_wide_max_bytes(void) {

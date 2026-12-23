@@ -21,11 +21,13 @@
 #include "update_manager/crypto_verify.h"
 #include "update_manager/ota_txn.h"
 #include "update_manager/update_manager.h"
+#include "board.h"
+#include "network_manager/http_stream.h"
 #include "web_ui/web_server.h"
 #include "web_ui/web_tls.h"
 
-#define SET_ROWS 9U
-#define ADV_ROWS 13U
+#define SET_ROWS 10U
+#define ADV_ROWS (13U + (RLP_HAS_APP_FIX ? 1U : 0U))
 static uint16_t s_set_pg      = 0;
 static uint16_t s_adv_pg      = 0;
 static uint16_t s_wifi_pg     = 0;
@@ -187,6 +189,7 @@ void ui_render_settings(void) {
     const struct { const char *name; const char *val; rlp_view_t v; bool unsign; } items[SET_ROWS] = {
         { "Wi-Fi",           v_wifi,  RLP_VIEW_WIFI,       false },
         { "Web access",      v_web,   RLP_VIEW_WEB_ACCESS, false },
+        { "Privacy",         "Open",  RLP_VIEW_PRIVACY,    false },
         { "Display",         v_disp,  RLP_VIEW_DISPLAY,    false },
         { "Clock",           v_clock, RLP_VIEW_CLOCK,      false },
         { "Start-up",        v_start, RLP_VIEW_STARTUP,    false },
@@ -421,13 +424,154 @@ void ui_render_web_access(void) {
 
     lv_obj_t *card = ui_panel(body, 0, 12 + bh, cw, ch - bh - 20, &p);
     lv_coord_t iw = cw - 16;
+    lv_coord_t ih = ch - bh - 36;
+    lv_coord_t ew = 76;
+    lv_coord_t ey = ih - bh;
     g_dyn_lbl = ui_label(card, 0, 0, iw, &lv_font_montserrat_14, p.text, "");
     lv_label_set_long_mode(g_dyn_lbl, LV_LABEL_LONG_WRAP);
-    g_dyn_sub = ui_label(card, 0, 44, iw, &lv_font_montserrat_12, p.muted, "");
-    lv_label_set_long_mode(g_dyn_sub, LV_LABEL_LONG_WRAP);
-    g_dyn_extra = ui_label(card, 0, 88, iw, &lv_font_montserrat_12, p.muted, "");
+    g_dyn_sub = ui_label(card, 0, 36, iw, &lv_font_montserrat_12, p.muted, "");
+    ui_one_line(g_dyn_sub, &lv_font_montserrat_12);
+    g_dyn_sub2 = ui_label(card, 0, 53, iw, &lv_font_montserrat_12, p.muted, "");
+    ui_one_line(g_dyn_sub2, &lv_font_montserrat_12);
+    g_dyn_extra = ui_label(card, 0, ey + (bh - 15) / 2, iw - ew - UI_GAP,
+                           &lv_font_montserrat_12, p.muted, "");
     ui_one_line(g_dyn_extra, &lv_font_montserrat_12);
+    ui_btn_surface(card, iw - ew, ey, ew, bh, "Edit",
+                   ui_on_nav, (void *)(uintptr_t)RLP_VIEW_HOTSPOT);
     ui_cfg_update_live();
+}
+
+/* =========================================================================
+ * HOTSPOT SETTINGS
+ * ========================================================================= */
+static void hs_saved_toast(void) {
+    bool on = rlp_net_hotspot_info(NULL, NULL, NULL);
+    ui_show_toast(on ? "Saved. Join again." : "Saved");
+}
+
+static void on_hs_save(lv_event_t *e) {
+    (void)e;
+    if (g_kb) lv_obj_add_flag(g_kb, LV_OBJ_FLAG_HIDDEN);
+    if (!g_ta_a || !g_ta_b) return;
+    esp_err_t err = rlp_net_hotspot_set(lv_textarea_get_text(g_ta_a),
+                                        lv_textarea_get_text(g_ta_b), -1);
+    if (err == ESP_OK) {
+        hs_saved_toast();
+        g_refresh_view = true;
+    } else if (err == ESP_ERR_INVALID_ARG) {
+        ui_show_toast("Name 1-32, password 8-63");
+    } else {
+        ui_show_toast("Could not save");
+    }
+}
+
+static void on_hs_new_pass(lv_event_t *e) {
+    (void)e;
+    if (g_kb) lv_obj_add_flag(g_kb, LV_OBJ_FLAG_HIDDEN);
+    esp_err_t err = rlp_net_hotspot_set(NULL, "", -1);
+    if (err == ESP_OK) {
+        hs_saved_toast();
+        g_refresh_view = true;
+    } else {
+        ui_show_toast("Could not save");
+    }
+}
+
+static void on_hs_toggle_hide(lv_event_t *e) {
+    (void)e;
+    if (g_kb) lv_obj_add_flag(g_kb, LV_OBJ_FLAG_HIDDEN);
+    rlp_ap_cfg_t c;
+    rlp_net_hotspot_cfg(&c);
+    esp_err_t err = rlp_net_hotspot_set(NULL, NULL, c.hidden ? 0 : 1);
+    memset(&c, 0, sizeof(c));
+    if (err == ESP_OK) {
+        hs_saved_toast();
+        g_refresh_view = true;
+    } else {
+        ui_show_toast("Could not save");
+    }
+}
+
+void ui_render_hotspot(void) {
+    ui_palette_t p = ui_pal();
+    lv_coord_t cw, ch;
+    lv_obj_t *body = ui_frame("Hotspot", RLP_VIEW_WEB_ACCESS, true, &cw, &ch);
+    rlp_ap_cfg_t c;
+    rlp_net_hotspot_cfg(&c);
+    lv_coord_t bh = ui_btn_h();
+    lv_coord_t hw = (cw - UI_GAP) / 2;
+
+    ui_label(body, 0, 2, hw, &lv_font_montserrat_12, p.muted, "Name");
+    ui_label(body, hw + UI_GAP, 2, hw, &lv_font_montserrat_12, p.muted, "Password");
+    g_ta_a = ui_input(body, 0, 18, hw, bh, "Name", c.name, false);
+    lv_textarea_set_max_length(g_ta_a, 32);
+    g_ta_b = ui_input(body, hw + UI_GAP, 18, hw, bh, "Password", c.pass, false);
+    lv_textarea_set_max_length(g_ta_b, RLP_AP_PASS_MAX);
+    bool hidden = c.hidden;
+    memset(&c, 0, sizeof(c));
+
+    lv_obj_t *note = ui_label(body, 0, 18 + bh + 6, cw, &lv_font_montserrat_12, p.muted,
+                              "Hidden names must be typed on each device.");
+    ui_one_line(note, &lv_font_montserrat_12);
+
+    lv_coord_t by = ch - bh - 4;
+    lv_coord_t ry = by - bh - UI_GAP;
+    ui_btn_surface(body, 0, ry, hw, bh, "New password", on_hs_new_pass, NULL);
+    ui_btn_surface(body, hw + UI_GAP, ry, hw, bh,
+                   hidden ? "Name: Hidden" : "Name: Shown", on_hs_toggle_hide, NULL);
+    ui_btn_accent(body, 0, by, cw, bh, "Save", on_hs_save, NULL);
+
+    g_kb = ui_attach_kb(false, NULL, NULL);
+    lv_obj_add_flag(g_kb, LV_OBJ_FLAG_HIDDEN);
+}
+
+/* =========================================================================
+ * PRIVACY
+ * ========================================================================= */
+static void on_priv_mac(lv_event_t *e) {
+    (void)e;
+    uint32_t v = rlp_pref_get(RLP_PREF_PRIVATE_MAC) ? 0U : 1U;
+    rlp_pref_set(RLP_PREF_PRIVATE_MAC, v);
+    rlp_net_privacy_changed();
+    ui_show_toast(v ? "Private address: On" : "Private address: Off");
+    g_refresh_view = true;
+}
+
+static void on_priv_clock(lv_event_t *e) {
+    (void)e;
+    uint32_t v = rlp_pref_get(RLP_PREF_AUTO_CLOCK) ? 0U : 1U;
+    rlp_pref_set(RLP_PREF_AUTO_CLOCK, v);
+    rlp_http_clock_changed();
+    ui_show_toast(v ? "Clock from internet: On" : "Clock from internet: Off");
+    g_refresh_view = true;
+}
+
+static void on_priv_clear_logs(lv_event_t *e) {
+    ui_palette_t p = ui_pal();
+    if (!ui_confirm_tap(e, p.surface, p.text, "Tap again",
+                        "Deletes logs and reports")) return;
+    rlp_diag_clear_traces();
+    ui_show_toast("Logs cleared");
+    g_refresh_view = true;
+}
+
+void ui_render_privacy(void) {
+    ui_palette_t p = ui_pal();
+    lv_coord_t cw, ch;
+    lv_obj_t *body = ui_frame("Privacy", RLP_VIEW_SETTINGS, true, &cw, &ch);
+    lv_coord_t rh = ui_btn_h();
+    lv_coord_t y = 6;
+    ui_value_row(body, 0, y, cw, rh, "Private address",
+                 rlp_pref_get(RLP_PREF_PRIVATE_MAC) ? "On" : "Off", on_priv_mac, NULL);
+    y += rh + UI_GAP;
+    ui_value_row(body, 0, y, cw, rh, "Clock from internet",
+                 rlp_pref_get(RLP_PREF_AUTO_CLOCK) ? "On" : "Off", on_priv_clock, NULL);
+    y += rh + UI_GAP;
+    ui_value_row(body, 0, y, cw, rh, "Clear logs", "Clear", on_priv_clear_logs, NULL);
+    y += rh + UI_GAP;
+    lv_obj_t *note = ui_label(body, 0, y, cw, &lv_font_montserrat_12, p.muted,
+                              "Private address: every Wi-Fi network sees another one.");
+    lv_label_set_long_mode(note, LV_LABEL_LONG_WRAP);
 }
 
 /* =========================================================================
@@ -837,6 +981,13 @@ static void on_key_reject(lv_event_t *e) {
     ui_show_toast("Pending key rejected");
     g_refresh_view = true;
 }
+static void on_key_remove(lv_event_t *e) {
+    if (!ui_confirm_tap(e, UI_DANGER_BG, UI_DANGER_FG, "Tap again",
+                        "Updates stop until new key")) return;
+    esp_err_t err = rlp_crypto_remove_key();
+    ui_show_toast(err == ESP_OK ? "Key removed" : "Could not remove");
+    g_refresh_view = true;
+}
 static void on_upd_rollback(lv_event_t *e) {
     if (!ui_confirm_tap(e, UI_DANGER_BG, UI_DANGER_FG, "Tap again", "Restores previous version")) return;
     const rlp_ota_status_t *ota = rlp_update_get_status();
@@ -878,13 +1029,22 @@ void ui_render_update(void) {
         return;
     }
 
-    ui_set_san_fmt(ui_label(body, 0, 4, cw, &lv_font_montserrat_14, p.text, ""),
+    ui_set_san_fmt(ui_label(body, 0, 2, cw, &lv_font_montserrat_14, p.text, ""),
                    "Version %s  (Key: %s)", fw->version, rlp_crypto_has_pubkey() ? "Yes" : "No");
-    lv_obj_t *sl = ui_label(body, 0, 26, cw, &lv_font_montserrat_12, p.muted, gs.status_msg);
-    lv_label_set_long_mode(sl, LV_LABEL_LONG_WRAP);
+    lv_obj_t *sl = ui_label(body, 0, 22, cw, &lv_font_montserrat_12, p.muted, gs.status_msg);
+    if (ki.provisioned) ui_one_line(sl, &lv_font_montserrat_12);
+    else lv_label_set_long_mode(sl, LV_LABEL_LONG_WRAP);
 
     lv_coord_t hw = (cw - UI_GAP) / 2;
     lv_coord_t y = ch - 2 * bh - UI_GAP - 4;
+    if (ki.provisioned) {
+        lv_coord_t ky = y - bh - UI_GAP;
+        lv_obj_t *kl = ui_label(body, 0, ky + (bh - 15) / 2, hw,
+                                &lv_font_montserrat_12, p.muted, "");
+        ui_one_line(kl, &lv_font_montserrat_12);
+        ui_set_san_fmt(kl, "ID: %s", ki.key_id);
+        ui_btn_danger(body, hw + UI_GAP, ky, hw, bh, "Remove key", on_key_remove, NULL);
+    }
     if (gs.update_available) {
         ui_btn_accent(body, 0, y, hw, bh, "Review", ui_on_nav, (void *)(uintptr_t)RLP_VIEW_UPDATE_PROMPT);
     } else {
@@ -1004,6 +1164,13 @@ static void on_adv_all_files(lv_event_t *e) {
     rlp_pref_set(RLP_PREF_ALL_FILES, rlp_pref_get(RLP_PREF_ALL_FILES) ? 0U : 1U);
     g_refresh_view = true;
 }
+static void on_adv_colors(lv_event_t *e) {
+    (void)e;
+    rlp_pref_set(RLP_PREF_LCD_COLORS, (rlp_pref_get(RLP_PREF_LCD_COLORS) + 1U) & 3U);
+    rlp_lcd_apply_colors();
+    g_refresh_view = true;
+}
+#if RLP_HAS_APP_FIX
 static void on_adv_turn(lv_event_t *e) {
     (void)e;
     const uint32_t on = rlp_pref_get(RLP_PREF_TURN_APPS) ? 0U : 1U;
@@ -1011,6 +1178,7 @@ static void on_adv_turn(lv_event_t *e) {
     ui_show_toast(on ? "Counts from the next install" : "New apps stay as they are");
     g_refresh_view = true;
 }
+#endif
 static void on_adv_prev(lv_event_t *e) { (void)e; if (s_adv_pg > 0U) s_adv_pg--; ui_open_view(RLP_VIEW_ADVANCED); }
 static void on_adv_next(lv_event_t *e) {
     (void)e;
@@ -1023,6 +1191,7 @@ static void on_adv_next(lv_event_t *e) {
 void ui_render_advanced(void) {
     lv_coord_t cw, ch;
     lv_obj_t *body = ui_frame("Advanced", RLP_VIEW_SETTINGS, true, &cw, &ch);
+    static const char *const kColors[4] = { "Normal", "Inverted", "Red-blue", "Both" };
     rlp_destruct_status_t dst;
     rlp_destruct_get(&dst);
     char v_sd[24];
@@ -1044,7 +1213,10 @@ void ui_render_advanced(void) {
         { "Flash layout",        "View",  RLP_VIEW_FLASH_LAYOUT, NULL },
         { "Save/restore cfg",    "Open",  RLP_VIEW_CFG_BACKUP,   NULL },
         { "Files list", rlp_pref_get(RLP_PREF_ALL_FILES) ? "All files" : "Apps only", RLP_VIEW_ADVANCED, on_adv_all_files },
+        { "Screen colors", kColors[rlp_pref_get(RLP_PREF_LCD_COLORS) & 3U], RLP_VIEW_ADVANCED, on_adv_colors },
+#if RLP_HAS_APP_FIX
         { "Turn new apps", rlp_pref_get(RLP_PREF_TURN_APPS) ? "180 deg" : "Off", RLP_VIEW_ADVANCED, on_adv_turn },
+#endif
         { "Recovery",            "Open",  RLP_VIEW_RECOVERY,     NULL },
         { "Self-destruct",       v_sd,    RLP_VIEW_DESTRUCT,     NULL },
         { "Reset settings",      "Clear", RLP_VIEW_ADVANCED,     on_adv_reset },
@@ -1505,11 +1677,12 @@ static void on_pin_save(lv_event_t *e) {
     (void)e;
     if (!g_ta_a) return;
     if (rlp_sec_set_web_pin(lv_textarea_get_text(g_ta_a)) == ESP_OK) {
+        lv_textarea_set_text(g_ta_a, "");
         rlp_web_reload_pin();
         ui_show_toast("PIN saved");
         g_refresh_view = true;
     } else {
-        ui_show_toast("PIN must be 6 digits");
+        ui_show_toast("PIN must be 6-12 digits");
     }
 }
 static void on_pin_random(lv_event_t *e) {
@@ -1530,8 +1703,8 @@ void ui_render_pin(void) {
              rlp_web_is_custom_pin() ? "Custom" : "Random");
     ui_label(body, 0, 4, cw, &lv_font_montserrat_12, p.muted, cur);
 
-    g_ta_a = ui_input(body, 0, 22, cw - 134, bh, "6 digits", "", true);
-    lv_textarea_set_max_length(g_ta_a, 6);
+    g_ta_a = ui_input(body, 0, 22, cw - 134, bh, "6-12 digits", "", true);
+    lv_textarea_set_max_length(g_ta_a, RLP_WEB_PIN_MAX);
     lv_textarea_set_accepted_chars(g_ta_a, "0123456789");
     ui_btn_accent(body, cw - 128, 22, 60, bh, "Save", on_pin_save, NULL);
     ui_btn_surface(body, cw - 62, 22, 62, bh, "Rand", on_pin_random, NULL);
@@ -1623,12 +1796,16 @@ static void on_cfg_restore(lv_event_t *e) {
 }
 
 void ui_render_cfg_backup(void) {
+    ui_palette_t p = ui_pal();
     lv_coord_t cw, ch;
     lv_obj_t *body = ui_frame("Save/restore cfg", RLP_VIEW_ADVANCED, true, &cw, &ch);
     lv_coord_t bh = ui_btn_h();
     ui_btn_accent(body, 0, 12, cw, bh, "Save settings now", on_cfg_save, NULL);
     ui_btn_surface(body, 0, 18 + bh, cw, bh, "Back up settings", on_cfg_backup, NULL);
     ui_btn_surface(body, 0, 24 + 2 * bh, cw, bh, "Restore from backup", on_cfg_restore, NULL);
+    lv_obj_t *note = ui_label(body, 0, 32 + 3 * bh, cw, &lv_font_montserrat_12, p.muted,
+                              "Wi-Fi networks are not in the backup.");
+    ui_one_line(note, &lv_font_montserrat_12);
 }
 
 /* =========================================================================
@@ -1662,20 +1839,30 @@ void ui_cfg_update_live(void) {
     } else if (g_view == RLP_VIEW_WEB_ACCESS && g_dyn_lbl && g_dyn_sub) {
         rlp_net_status_t ns;
         rlp_net_get_status(&ns);
-        char hssid[33], hpass[16], hip[16];
+        char hssid[33], hpass[RLP_AP_PASS_MAX + 1], hip[16];
         bool hs = rlp_net_hotspot_info(hssid, hpass, hip);
         if (!rlp_cfg_get()->web_ui_enabled) {
             ui_set_san(g_dyn_lbl, "Web access is off.");
             ui_set_san(g_dyn_sub, "Turn on Wi-Fi or Hotspot above.");
+            if (g_dyn_sub2) ui_set_san(g_dyn_sub2, "");
         } else if (hs) {
             ui_set_san_fmt(g_dyn_lbl, "https://%s/\nPIN: %s", hip, rlp_web_get_admin_pin());
-            ui_set_san_fmt(g_dyn_sub, "Hotspot: %s\nPassword: %s", hssid, hpass);
+            ui_set_san_fmt(g_dyn_sub, "Hotspot: %s", hssid);
+            if (g_dyn_sub2) {
+                /* The label would cut a long password after "Password:" */
+                const bool fits = lv_txt_get_width(hpass, strlen(hpass), &lv_font_montserrat_12, 0, LV_TEXT_FLAG_NONE) <
+                                  lv_obj_get_width(g_dyn_sub2) - 70;
+                ui_set_san_fmt(g_dyn_sub2, "Password: %s", fits ? hpass : "long, see Edit");
+            }
+            memset(hpass, 0, sizeof(hpass));
         } else if (ns.connected && rlp_web_is_running()) {
             ui_set_san_fmt(g_dyn_lbl, "https://%s/\nPIN: %s", ns.ip, rlp_web_get_admin_pin());
             ui_set_san(g_dyn_sub, "Open this address in a browser.");
+            if (g_dyn_sub2) ui_set_san(g_dyn_sub2, "");
         } else {
             ui_set_san(g_dyn_lbl, "Waiting for Wi-Fi...");
             ui_set_san(g_dyn_sub, "Connect Wi-Fi or pick Hotspot.");
+            if (g_dyn_sub2) ui_set_san(g_dyn_sub2, "");
         }
         if (g_dyn_extra) {
             char fp[RLP_TLS_FP_SHORT_STR_LEN] = {0};

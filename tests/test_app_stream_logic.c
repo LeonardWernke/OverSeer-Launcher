@@ -143,7 +143,7 @@ static void test_plain_images(void) {
     assert(img && out);
 
     uint32_t segs[3] = { 260U, 0U, 513U };
-    uint32_t app_len = build_app(img, RLP_STR_CHIP_ESP32, 3U, segs, 1U, "plain_test", "1.2.3");
+    uint32_t app_len = build_app(img, RLP_STR_CHIP, 3U, segs, 1U, "plain_test", "1.2.3");
 
     for (size_t i = 0; i < 3U; ++i) {
         cap_t cap;
@@ -163,7 +163,7 @@ static void test_plain_images(void) {
 
     /* Without appended hash, exact boundary (24+8+271=303, +1=304 pad 0). */
     uint32_t seg1[1] = { 271U };
-    uint32_t len_nh = build_app(img, RLP_STR_CHIP_ESP32, 1U, seg1, 0U, "nohash", "0.1");
+    uint32_t len_nh = build_app(img, RLP_STR_CHIP, 1U, seg1, 0U, "nohash", "0.1");
     assert(len_nh == 304U);
     for (size_t i = 0; i < 3U; ++i) {
         cap_t cap;
@@ -219,8 +219,8 @@ static void test_full_flash(void) {
 
     uint32_t s_ota[1] = { 260U };
     uint32_t s_fac[2] = { 300U, 129U };
-    build_app(img + 0x10000U, RLP_STR_CHIP_ESP32, 1U, s_ota, 0U, "ota_app", "0.1");
-    uint32_t fac_len = build_app(img + 0x14000U, RLP_STR_CHIP_ESP32, 2U, s_fac, 1U, "fac_app", "2.0");
+    build_app(img + 0x10000U, RLP_STR_CHIP, 1U, s_ota, 0U, "ota_app", "0.1");
+    uint32_t fac_len = build_app(img + 0x14000U, RLP_STR_CHIP, 2U, s_fac, 1U, "fac_app", "2.0");
     for (size_t i = 0; i < 0x4000U; ++i) {
         img[0x18000U + i] = (uint8_t)(i & 0xFFU);
         img[0x1C000U + i] = (uint8_t)((i * 3U) & 0xFFU);
@@ -261,7 +261,7 @@ static void test_full_flash(void) {
     /* Full-flash without any data partitions. */
     memset(img, 0xFF, img_sz);
     put_part(img, 0U, 0x00U, 0x10U, 0x10000U, 0x4000U, "ota_0");
-    uint32_t ota_len = build_app(img + 0x10000U, RLP_STR_CHIP_ESP32, 1U, s_ota, 1U, "only_app", "1.0");
+    uint32_t ota_len = build_app(img + 0x10000U, RLP_STR_CHIP, 1U, s_ota, 1U, "only_app", "1.0");
     memset(&cap, 0, sizeof(cap));
     cap.app_buf = app_out; cap.app_cap = 0x8000U;
     assert(run_stream(img, 0x14000U, 7U, &cap) == RLP_STR_OK);
@@ -302,12 +302,12 @@ static void test_malformed(void) {
     memset(buf, 0xFF, 0x18000U);
     put_part(buf, 0U, 0x00U, 0x00U, 0x10000U, 0x4000U, "factory");
     uint32_t ok_s[1] = { 260U };
-    build_app(buf + 0x10000U, RLP_STR_CHIP_ESP32, 1U, ok_s, 0U, "bad", "1.0");
+    build_app(buf + 0x10000U, RLP_STR_CHIP, 1U, ok_s, 0U, "bad", "1.0");
     put_le32(buf + 0x10000U + 24U + 4U, 0xFFFFFFF0U);
     assert(run_stream(buf, 0x18000U, 7U, &cap) == RLP_STR_ERR_DAMAGED);
 
     /* Abort from callback. */
-    build_app(buf, RLP_STR_CHIP_ESP32, 1U, ok_s, 0U, "ok", "1.0");
+    build_app(buf, RLP_STR_CHIP, 1U, ok_s, 0U, "ok", "1.0");
     memset(&cap, 0, sizeof(cap));
     cap.app_buf = out; cap.app_cap = 0x4000U;
     cap.abort_on_hdr = true;

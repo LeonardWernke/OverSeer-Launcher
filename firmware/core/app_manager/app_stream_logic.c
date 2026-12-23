@@ -47,7 +47,7 @@ static bool parse_app_hdr_buf(rlp_stream_t *s) {
         fail(s, RLP_STR_ERR_DAMAGED);
         return false;
     }
-    if (rd_le16(b + 12U) != RLP_STR_CHIP_ESP32) {
+    if (rd_le16(b + 12U) != RLP_STR_CHIP) {
         fail(s, RLP_STR_ERR_WRONG_CHIP);
         return false;
     }

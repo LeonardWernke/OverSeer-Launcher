@@ -2,6 +2,7 @@
 #include <stdio.h>
 #include <string.h>
 
+#include "rlp_version.h"
 #include "configuration_manager/config_logic.h"
 #include "update_manager/ota_txn_logic.h"
 #include "update_manager/version_logic.h"
@@ -49,7 +50,7 @@ static void test_config_crc_sanitize_and_migration(void) {
     rlp_cfg_set_defaults(&cfg);
     assert(rlp_cfg_validate(&cfg));
     assert(cfg.magic == RLP_CFG_MAGIC_V4 && cfg.schema_ver == 4);
-    assert(cfg.repo_owner[0] == '\0' && cfg.repo_name[0] == '\0');
+    assert(strcmp(cfg.repo_owner, RLP_DEFAULT_REPO_OWNER) == 0 && strcmp(cfg.repo_name, RLP_DEFAULT_REPO_NAME) == 0);
     assert(cfg.auto_check_updates == 0);
 
     /* Corrupt single byte -> validation must fail */

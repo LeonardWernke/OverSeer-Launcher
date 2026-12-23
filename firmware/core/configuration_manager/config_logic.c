@@ -131,6 +131,10 @@ bool rlp_cfg_sanitize(rlp_config_t *cfg) {
     }
     if (cfg->auto_check_updates > 1) { cfg->auto_check_updates = 0; changed = true; }
     /* Block accidental auto-checks against empty or legacy separate Arduino repo */
+    if (cfg->repo_owner[0] == '\0' && cfg->repo_name[0] == '\0') {
+        snprintf(cfg->repo_owner, sizeof(cfg->repo_owner), "%s", RLP_DEFAULT_REPO_OWNER);
+        snprintf(cfg->repo_name, sizeof(cfg->repo_name), "%s", RLP_DEFAULT_REPO_NAME);
+    }
     if (cfg->repo_owner[0] == '\0' || cfg->repo_name[0] == '\0' ||
         strcasecmp(cfg->repo_name, "RLPhantom24") == 0) {
         if (cfg->auto_check_updates != 0) {

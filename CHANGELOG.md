@@ -1,7 +1,8 @@
 # CHANGELOG
 
-## [Unreleased] OverSeer
+## [2.1.0] — 2026-12-22 OverSeer
 ### Changed
+- **Update source:** a board without a repository uses this one. It still installs only releases signed with a key you approved at the screen.
 - **New name:** RL Phantom 2.4 is now OverSeer, a general app launcher. Older builds still count as a launcher for updates.
 - **Smoother screen:** drawing runs on its own CPU core above all background jobs, with two buffers and background transfers. On the board a screen change takes about 90 ms instead of 150 ms, the boot eye runs at 46 instead of 22 frames per second, and a launcher backup no longer freezes the screen (longest pause 18 ms instead of 410 ms). Costs about 14 KB of flash and 5 KB of RAM.
 - **Faster code:** OverSeer reads its own code from flash at QIO 80 MHz instead of DIO 40 MHz, and LVGL is built for speed. It checks the faster mode at every start, falls back if a read is wrong, and stays at the standard speed after a crash. The bootloader and installed apps keep the standard speed. A screen change takes about 65 ms.
@@ -14,6 +15,12 @@
 - **Smaller firmware:** unused network and TLS features and the module manager were removed.
 
 ### Added
+- **Hotspot settings:** own name and password, a new random password, and a hidden name, on the screen and the web page. The default name no longer has a part of the hardware address in it.
+- **Privacy:** a made-up hardware address for each Wi-Fi network, no device name for the router, no calls for saved networks by name, clock traffic that can be switched off, logs without network names and addresses, and a button that clears them. Details in `docs/PRIVACY.md`.
+- **More boards:** nine more build targets, two of them with the ESP32-S3 and 16 MB flash. Not tested on hardware.
+- **Screen colors:** for panels that show inverted colors or red and blue changed over.
+- **Remove key:** deletes and refuses the trusted signing key, at the screen.
+- **Longer web PIN:** 6 to 12 digits. The lock after wrong PINs gets longer each time.
 - **Remote access:** `scripts/remote_access.py` on a computer at home makes the web page reachable through a private network. It checks the certificate of the board.
 - **Running app on the web page:** after Start the page says how to come back, links to the web page of the app, and connects again by itself.
 - **Self-destruct:** erases the board from the web page or the screen, with a code. Optional: a dead man's switch, and a red herring screen that shows an update meanwhile. Off by default, set up only at the screen.
@@ -30,9 +37,11 @@
 - App data partitions with files, and saving, restoring, clearing and resizing app data. Old data goes to the SD card before an app is replaced.
 - File manager for the SD card on the screen and in the browser, and an NVS editor for apps in the browser.
 - Hotspot, autostart, and screen sleep.
-- **Clock:** time in the title bar, and a clock screen with ASCII digits, 23 time zones with summer time, and 12 or 24 hours. The time comes from `pool.ntp.org` or `time.nist.gov` when Wi-Fi connects.
+- **Clock:** time in the title bar, and a clock screen with ASCII digits, 23 time zones with summer time, and 12 or 24 hours. The time comes from `pool.ntp.org` when Wi-Fi connects.
 
 ### Fixed
+- The settings backup no longer keeps Wi-Fi passwords, and old backups are cleaned at the next start.
+- A saved network is found again when it is not the last one that was added.
 - A reset or a restored copy of the settings could leave the picture turned the wrong way, or upright, for which there are no screens. The rotation is now applied at once, only the two wide positions are accepted, and a reset keeps the touch calibration.
 - Downloads on a weak link gave up after five breaks in total. Now they give up only when nothing arrives any more.
 - Opening another list while the app list was loading showed the wrong result.

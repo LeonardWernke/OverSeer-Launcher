@@ -1,8 +1,9 @@
 #include "touchscreen/xpt2046_driver.h"
+#include "touchscreen/cap_touch.h"
 
 #include <stdlib.h>
 #include <string.h>
-#include "board_cyd_2432s024r.h"
+#include "board.h"
 #include "configuration_manager/configuration_manager.h"
 #include "driver/gpio.h"
 #include "driver/spi_master.h"
@@ -13,10 +14,13 @@
 #include "logging_manager/logging_manager.h"
 #include "lvgl.h"
 
+#if !RLP_TOUCH_CAP && !RLP_TOUCH_SOFT_SPI
 static spi_device_handle_t s_touch = NULL;
+#endif
 static uint16_t s_xmin = 300, s_xmax = 3900, s_ymin = 300, s_ymax = 3900;
 static bool s_inv_x = false, s_inv_y = false, s_swap_xy = false;
 
+#if !RLP_TOUCH_CAP
 static int cmp_u16(const void *a, const void *b) {
     uint16_t va = *(const uint16_t *)a;
     uint16_t vb = *(const uint16_t *)b;
@@ -29,12 +33,39 @@ static int cmp_i32(const void *a, const void *b) {
     return (va > vb) - (va < vb);
 }
 
+#if RLP_TOUCH_SOFT_SPI
+static bool touch_transfer(const uint8_t *tx, uint8_t *rx, size_t len) {
+    gpio_set_level(RLP_TOUCH_PIN_CS, 0);
+    for (size_t i = 0; i < len; ++i) {
+        uint8_t in = 0;
+        for (int bit = 7; bit >= 0; --bit) {
+            gpio_set_level(RLP_TOUCH_PIN_MOSI, (tx[i] >> bit) & 1);
+            gpio_set_level(RLP_TOUCH_PIN_SCLK, 1);
+            in = (uint8_t)((in << 1) | gpio_get_level(RLP_TOUCH_PIN_MISO));
+            gpio_set_level(RLP_TOUCH_PIN_SCLK, 0);
+        }
+        rx[i] = in;
+    }
+    gpio_set_level(RLP_TOUCH_PIN_CS, 1);
+    return true;
+}
+#else
+static bool touch_transfer(const uint8_t *tx, uint8_t *rx, size_t len) {
+    if (!s_touch) return false;
+    spi_transaction_t t;
+    memset(&t, 0, sizeof(t));
+    t.length = len * 8;
+    t.rxlength = len * 8;
+    t.tx_buffer = tx;
+    t.rx_buffer = rx;
+    return spi_device_polling_transmit(s_touch, &t) == ESP_OK;
+}
+#endif
+
 /* Matches LovyanGFX Touch_XPT2046 57-byte burst: keeps ADC/Vref on (PD0=1)
  * and finishes with 0x80 to re-enable PENIRQ cleanly. Does NOT hard-block on
  * GPIO36 IRQ so clone PCBs with weak/floating T_IRQ still register touches. */
-static bool xpt2046_burst(rlp_touch_diag_t *out) {
-    if (!s_touch) return false;
-
+static bool touch_raw(rlp_touch_diag_t *out) {
     /* Static, word-aligned and a multiple of 4 bytes: otherwise the SPI driver allocates a DMA
      * copy on every poll, which fragments the heap and fails when memory is low.
      * Only the main task polls touch. The three extra bytes after 0x80 are ignored. */
@@ -51,14 +82,7 @@ static bool xpt2046_burst(rlp_touch_diag_t *out) {
     memcpy(&tx[32], tx, 24);
     tx[56] = 0x80; /* Power down + enable PENIRQ */
 
-    spi_transaction_t t;
-    memset(&t, 0, sizeof(t));
-    t.length = sizeof(tx) * 8;
-    t.rxlength = sizeof(rx) * 8;
-    t.tx_buffer = tx;
-    t.rx_buffer = rx;
-
-    if (spi_device_polling_transmit(s_touch, &t) != ESP_OK) return false;
+    if (!touch_transfer(tx, rx, sizeof(tx))) return false;
 
     uint16_t xt[7], yt[7], z1t[7], z2t[7];
     int32_t  zt[7];
@@ -120,18 +144,17 @@ esp_err_t rlp_touch_init(void) {
     };
     gpio_config(&irq_cfg);
 
-#if !RLP_TOUCH_SHARED_HSPI
-    spi_bus_config_t buscfg = {
-        .mosi_io_num = RLP_TOUCH_PIN_MOSI,
-        .miso_io_num = RLP_TOUCH_PIN_MISO,
-        .sclk_io_num = RLP_TOUCH_PIN_SCLK,
-        .quadwp_io_num = -1,
-        .quadhd_io_num = -1,
-        .max_transfer_sz = 64,
+#if RLP_TOUCH_SOFT_SPI
+    gpio_config_t out_cfg = {
+        .pin_bit_mask = (1ULL << RLP_TOUCH_PIN_CS) | (1ULL << RLP_TOUCH_PIN_SCLK) | (1ULL << RLP_TOUCH_PIN_MOSI),
+        .mode = GPIO_MODE_OUTPUT,
     };
-    spi_bus_initialize(RLP_TOUCH_SPI_HOST, &buscfg, SPI_DMA_CH_AUTO);
-#endif
-
+    gpio_config(&out_cfg);
+    gpio_set_level(RLP_TOUCH_PIN_CS, 1);
+    gpio_set_level(RLP_TOUCH_PIN_SCLK, 0);
+    gpio_config_t in_cfg = { .pin_bit_mask = 1ULL << RLP_TOUCH_PIN_MISO, .mode = GPIO_MODE_INPUT };
+    gpio_config(&in_cfg);
+#else
     spi_device_interface_config_t devcfg = {
         .clock_speed_hz = RLP_TOUCH_CLK_HZ,
         .mode = 0,
@@ -141,12 +164,33 @@ esp_err_t rlp_touch_init(void) {
     esp_err_t err = spi_bus_add_device(RLP_TOUCH_SPI_HOST, &devcfg, &s_touch);
     if (err != ESP_OK) return err;
 
+#endif
+
     rlp_touch_diag_t d = {0};
-    xpt2046_burst(&d);
+    touch_raw(&d);
     rlp_log_event(RLP_LOG_INFO, "touch", "XPT2046 burst OK (CS=%d IRQ=%d(lvl=%d) Z1=%u Z2=%u)",
                   RLP_TOUCH_PIN_CS, RLP_TOUCH_PIN_IRQ, d.irq_level, d.z1, d.z2);
     return ESP_OK;
 }
+
+#else /* RLP_TOUCH_CAP */
+
+/* Finger positions times 8 have about the range of the resistive chip, so the calibration works the
+ * same way. It also finds out how the touch glass is turned, which differs between boards. */
+static bool touch_raw(rlp_touch_diag_t *out) {
+    uint16_t x = 0, y = 0;
+    if (!rlp_cap_read(&x, &y)) return false;
+    if (out) {
+        out->raw_x = (uint16_t)(x * 8U);
+        out->raw_y = (uint16_t)(y * 8U);
+        out->pressure = 1;
+    }
+    return true;
+}
+
+esp_err_t rlp_touch_init(void) { return rlp_cap_init(); }
+
+#endif
 
 void rlp_touch_set_transform(const uint16_t cal[4], bool inv_x, bool inv_y, bool swap_xy) {
     if (cal && cal[1] > cal[0] + 200 && cal[3] > cal[2] + 200) {
@@ -158,12 +202,12 @@ void rlp_touch_set_transform(const uint16_t cal[4], bool inv_x, bool inv_y, bool
 }
 
 bool rlp_touch_read_diag(rlp_touch_diag_t *out) {
-    return xpt2046_burst(out);
+    return touch_raw(out);
 }
 
 bool rlp_touch_read(int16_t *out_x, int16_t *out_y) {
     rlp_touch_diag_t d = {0};
-    if (!xpt2046_burst(&d)) return false;
+    if (!touch_raw(&d)) return false;
 
     uint16_t ax = s_swap_xy ? d.raw_y : d.raw_x;
     uint16_t ay = s_swap_xy ? d.raw_x : d.raw_y;
@@ -276,7 +320,7 @@ static bool capture_point(int step, int cx, int cy, uint16_t *out_rx, uint16_t *
         }
 
         rlp_touch_diag_t d = {0};
-        if (xpt2046_burst(&d)) {
+        if (touch_raw(&d)) {
             sum_x += d.raw_x;
             sum_y += d.raw_y;
             samples++;
@@ -285,7 +329,7 @@ static bool capture_point(int step, int cx, int cy, uint16_t *out_rx, uint16_t *
                 *out_ry = (uint16_t)(sum_y / samples);
                 draw_cal_screen(step, cx, cy, true, "Captured! Lift finger...");
                 /* Wait for clean release (BOOT escapes if sensor stuck) */
-                while (xpt2046_burst(&d) && gpio_get_level(RLP_BOOT_BTN_GPIO) != 0) {
+                while (touch_raw(&d) && gpio_get_level(RLP_BOOT_BTN_GPIO) != 0) {
                     vTaskDelay(pdMS_TO_TICKS(25));
                 }
                 vTaskDelay(pdMS_TO_TICKS(160));

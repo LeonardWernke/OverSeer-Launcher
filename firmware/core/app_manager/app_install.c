@@ -13,6 +13,7 @@
 #include "app_manager/app_wide.h"
 #include "app_manager/sd_files_logic.h"
 #include "configuration_manager/configuration_manager.h"
+#include "board.h"
 #include "esp_image_format.h"
 #include "esp_ota_ops.h"
 #include "esp_partition.h"
@@ -411,7 +412,7 @@ static void end_fix(inst_ctx_t *c) {
 static bool cb_write_app(void *user, uint32_t off, const uint8_t *data, size_t len) {
     inst_ctx_t *c = (inst_ctx_t *)user;
     /* A signature covers the original bytes, so signed apps and the launcher stay as they are. */
-    if (off == 0U && !c->has_sig && !c->is_launcher) {
+    if (RLP_HAS_APP_FIX && off == 0U && !c->has_sig && !c->is_launcher) {
         end_fix(c);
         c->fix = malloc(sizeof(*c->fix));
         if (c->fix) rlp_fix_init(c->fix, rlp_pref_get(RLP_PREF_TURN_APPS) != 0U, write_app, c);

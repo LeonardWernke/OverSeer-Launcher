@@ -5,7 +5,7 @@
 #include <string.h>
 #include "app_manager/app_space.h"
 #include "app_manager/app_wide.h"
-#include "board_cyd_2432s024r.h"
+#include "board.h"
 #include "bootloader_common.h"
 #include "configuration_manager/configuration_manager.h"
 #include "display/ili9341_driver.h"

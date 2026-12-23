@@ -6,7 +6,11 @@ esp_err_t rlp_cfg_load(void);
 esp_err_t rlp_cfg_save(void);
 esp_err_t rlp_cfg_save_scrubbed(void); /* Also replaces the previous copy: use after removing a password */
 esp_err_t rlp_cfg_reset_defaults(void);
+#define RLP_WEB_PIN_MAX 12U /* The web PIN has 6 to 12 digits */
+
 esp_err_t rlp_cfg_backup_to_storage(void);
+/* Backups of older versions hold Wi-Fi passwords. Called at each start. */
+void      rlp_cfg_clean_old_backup(void);
 esp_err_t rlp_cfg_restore_from_storage(void);
 rlp_config_t *rlp_cfg_get(void);
 bool rlp_cfg_loaded_cleanly(void);

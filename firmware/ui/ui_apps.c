@@ -552,7 +552,7 @@ void ui_render_home(void) {
     rlp_gh_get_status(&gs);
     rlp_net_status_t ns;
     rlp_net_get_status(&ns);
-    char hssid[33], hpass[16], hip[16];
+    char hssid[33], hpass[RLP_AP_PASS_MAX + 1], hip[16];
     bool hs_on = rlp_net_hotspot_info(hssid, hpass, hip);
 
     rlp_destruct_status_t dst;

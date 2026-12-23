@@ -1,4 +1,5 @@
 #include "network_manager/http_stream.h"
+#include "app_manager/app_prefs.h"
 
 #include <stdatomic.h>
 #include <stdio.h>
@@ -18,22 +19,32 @@
 
 static atomic_bool s_sntp_started = false;
 
+static bool clock_ok(void) { return time(NULL) > 1700000000; }
+
+static void sntp_end(void) {
+    if (atomic_exchange(&s_sntp_started, false)) esp_sntp_stop();
+}
+
 bool rlp_http_ensure_sntp(uint32_t wait_ms) {
+    /* Switched off: ask only when a download needs the time and there is none, then stop again. */
+    const bool wanted = rlp_pref_get(RLP_PREF_AUTO_CLOCK) != 0U;
+    if (!wanted && (clock_ok() || wait_ms == 0U)) return clock_ok();
     /* The time survives a restart, but it drifts: always ask the network once. */
     if (!atomic_exchange(&s_sntp_started, true)) {
         esp_sntp_setoperatingmode(SNTP_OPMODE_POLL);
-        esp_sntp_setservername(0, "pool.ntp.org");
-        esp_sntp_setservername(1, "time.nist.gov");
+        esp_sntp_setservername(0, "0.pool.ntp.org");
+        esp_sntp_setservername(1, "1.pool.ntp.org");
         esp_sntp_init();
         rlp_log_event(RLP_LOG_INFO, "net", "SNTP sync started");
     }
-    if (time(NULL) > 1700000000) return true;
-    uint32_t ticks = wait_ms / 250U;
-    for (uint32_t i = 0; i < ticks; ++i) {
-        vTaskDelay(pdMS_TO_TICKS(250));
-        if (time(NULL) > 1700000000) return true;
-    }
-    return time(NULL) > 1700000000;
+    for (uint32_t i = 0; !clock_ok() && i < wait_ms / 250U; ++i) vTaskDelay(pdMS_TO_TICKS(250));
+    if (!wanted) sntp_end();
+    return clock_ok();
+}
+
+void rlp_http_clock_changed(void) {
+    if (rlp_pref_get(RLP_PREF_AUTO_CLOCK) == 0U) sntp_end();
+    else if (rlp_net_is_connected()) rlp_http_ensure_sntp(0);
 }
 
 #define HS_PROGRESS 65536U /* Bytes since the last break that count as progress */
@@ -146,7 +157,7 @@ esp_err_t rlp_http_stream_get(const rlp_http_stream_cfg_t *cfg, rlp_http_stream_
 
     uint32_t timeout_ms = cfg->timeout_ms ? cfg->timeout_ms : 30000U;
     uint16_t buf_size = cfg->buf_size ? cfg->buf_size : 4096U;
-    const char *ua = cfg->user_agent ? cfg->user_agent : (RLP_BRAND_NAME "/" RLP_FW_VERSION);
+    const char *ua = cfg->user_agent ? cfg->user_agent : RLP_BRAND_NAME;
 
     hs_ctx_t h;
     memset(&h, 0, sizeof(h));

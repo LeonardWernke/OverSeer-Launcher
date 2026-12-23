@@ -5,8 +5,7 @@ keys/
 build/
 sdkconfig
 sdkconfig.old
-sdkconfig.cyd_2432s024r_phase1
-sdkconfig.cyd_drill_*
+/sdkconfig.*
 managed_components/
 dependencies.lock
 __pycache__/

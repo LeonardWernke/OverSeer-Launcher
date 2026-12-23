@@ -1,0 +1,2 @@
+# ESP32-3248S035C (3.5 inch, capacitive touch)
+CONFIG_RLP_BOARD_S035C=y

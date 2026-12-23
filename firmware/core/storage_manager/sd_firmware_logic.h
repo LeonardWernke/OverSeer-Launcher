@@ -13,7 +13,13 @@ extern "C" {
 #define RLP_SD_FW_SIG_MAX         128U
 
 #define RLP_SD_FW_IMG_MAGIC       0xE9U
-#define RLP_SD_FW_CHIP_ESP32      0x0000U
+/* Chip number in the image header: the chip this launcher is built for */
+#if defined(ESP_PLATFORM)
+#include "sdkconfig.h"
+#define RLP_SD_FW_CHIP ((uint32_t)CONFIG_IDF_FIRMWARE_CHIP_ID)
+#else
+#define RLP_SD_FW_CHIP 0x0000U
+#endif
 #define RLP_SD_FW_APP_DESC_OFFSET 32U
 #define RLP_SD_FW_APP_DESC_MAGIC  0xABCD5432U
 /* Image header (24) + first segment header (8) + app descriptor (256). */

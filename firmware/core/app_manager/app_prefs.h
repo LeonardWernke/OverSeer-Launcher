@@ -12,6 +12,9 @@ typedef enum {
     RLP_PREF_TIME_ZONE,      /* Number in the zone list of clock_logic.c (default 0 = UTC) */
     RLP_PREF_CLOCK_12H,      /* 1 = 12-hour clock (default 0) */
     RLP_PREF_TURN_APPS,      /* 1 = turn the picture of newly installed apps by 180 degrees (default 0) */
+    RLP_PREF_PRIVATE_MAC,    /* 1 = made-up hardware address, another one in each Wi-Fi network (default 1) */
+    RLP_PREF_AUTO_CLOCK,     /* 1 = get the time from the internet when Wi-Fi connects (default 1) */
+    RLP_PREF_LCD_COLORS,     /* Bit 0: invert the colours, bit 1: change over red and blue (default 0) */
     RLP_PREF_COUNT
 } rlp_pref_t;
 

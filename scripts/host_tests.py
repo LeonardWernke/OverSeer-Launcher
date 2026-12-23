@@ -201,10 +201,9 @@ def test_hardening_invariants() -> None:
     assert "if (!s_lock) {\n        memset(out, 0, sizeof(*out));" in net_c, \
         "rlp_net_get_status must guard NULL s_lock for Safe Mode/Recovery!"
 
-    # 9. Repo isolation: defaults must be unconfigured and auto-check OFF; legacy RLPhantom24 blocked
+    # 9. Repo isolation: the default is this repository, auto-check OFF; legacy RLPhantom24 blocked
     ver_h = (ROOT / "firmware" / "configs" / "rlp_version.h").read_text()
-    assert '#define RLP_DEFAULT_REPO_OWNER    ""' in ver_h
-    assert '#define RLP_DEFAULT_REPO_NAME     ""' in ver_h
+    assert '#define RLP_DEFAULT_REPO_NAME     "OverSeer-Launcher"' in ver_h
     cfg_c = (ROOT / "firmware" / "core" / "configuration_manager" / "config_logic.c").read_text()
     assert "cfg->auto_check_updates = 0;" in cfg_c
     assert "RLPhantom24" in cfg_c and "RLPhantom24" in gh_c
@@ -521,6 +520,45 @@ def test_no_non_ascii_string_literals() -> None:
     print("  PASS ASCII string literal scan (no non-ASCII in compiled firmware strings)")
 
 
+def test_small_printf() -> None:
+    """The small printf (CONFIG_NEWLIB_NANO_FORMAT) prints rubbish for these formats."""
+    bad = re.compile(r"PRI[diouxX]64|%[-+ #0]*[\d*]*(?:\.[\d*]+)?(?:ll|hh|z|j|t)[diouxX]")
+    for base in ("core", "ui", "drivers", "main"):
+        for path in (ROOT / "firmware" / base).rglob("*.c"):
+            for no, line in enumerate(path.read_text(encoding="utf-8").splitlines(), 1):
+                assert not bad.search(line), f"{path.relative_to(ROOT)}:{no}: format the small printf does not know"
+    print("  PASS printf formats (no 64-bit, size_t or char lengths)")
+
+
+def test_boards() -> None:
+    """Every board has all its parts, and its partition table is the one the bootloader restores."""
+    kconfig = (ROOT / "firmware" / "main" / "Kconfig.projbuild").read_text()
+    names = re.findall(r"^    config (RLP_BOARD_\w+)", kconfig, re.M)
+    ini = (ROOT / "platformio.ini").read_text()
+    picks = {}
+    for f in (ROOT / "firmware" / "configs" / "boards").glob("*.defaults"):
+        picks[re.search(r"CONFIG_(RLP_BOARD_\w+)=y", f.read_text())[1]] = f.stem
+        assert f"[env:{f.stem}]" in ini and f"boards/{f.name}" in ini, f"{f.stem} is not in platformio.ini"
+    assert set(names) == set(picks) | {"RLP_BOARD_S024R"}, "Kconfig.projbuild and configs/boards differ"
+    board_h = (ROOT / "hardware" / "board.h").read_text()
+    for n in picks:
+        assert "CONFIG_" + n in board_h, f"{n} is not in board.h"
+    for h in re.findall(r'#include "(board_\w+\.h)"', board_h):
+        assert (ROOT / "hardware" / h).exists(), h
+    ids = []
+    for h in (ROOT / "hardware").glob("board_*.h"):
+        ids += re.findall(r'RLP_HW_COMPAT_ID\s+"([^"]+)"', h.read_text())
+    assert len(ids) == len(names) == len(set(ids)) and all(len(i) < 24 for i in ids), ids
+    boot = (ROOT / "bootloader_components" / "launcher_return" / "launcher_return.c").read_text()
+    space = (ROOT / "firmware" / "core" / "app_manager" / "app_space_logic.h").read_text()
+    for mb, size in ((4, 0x290000), (16, 0xE90000)):
+        csv = (ROOT / "partitions" / f"partitions_overseer_{mb}mb.csv").read_text()
+        assert re.search(rf"^ota_1,.*0x170000,\s*0x{size:X},", csv, re.M), csv
+        assert 0x170000 + size == mb * 0x100000
+        assert f"APP_SPACE_SIZE 0x{size:X}" in boot and f"0x{size:X}U" in space
+    print(f"  PASS boards ({len(names)})")
+
+
 def main() -> None:
     print("=== OverSeer Automated Verification ===")
     sizes = test_partitions()
@@ -530,6 +568,8 @@ def main() -> None:
     test_hardening_invariants()
     test_no_hardcoded_secrets()
     test_no_non_ascii_string_literals()
+    test_small_printf()
+    test_boards()
     print("ALL AUTOMATED CHECKS PASSED!")
 
 

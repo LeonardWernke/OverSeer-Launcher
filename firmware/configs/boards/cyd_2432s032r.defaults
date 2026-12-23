@@ -1,0 +1,2 @@
+# ESP32-2432S032R (3.2 inch, resistive touch)
+CONFIG_RLP_BOARD_S032R=y

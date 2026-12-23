@@ -13,8 +13,11 @@
 #include "esp_wifi.h"
 #include "freertos/FreeRTOS.h"
 #include "freertos/semphr.h"
+#include "app_manager/app_prefs.h"
 #include "logging_manager/logging_manager.h"
 #include "nvs.h"
+#include "mbedtls/sha256.h"
+#include "network_manager/network_logic.h"
 #include "nvs_flash.h"
 #include "rlp_brand.h"
 #include "web_ui/web_server.h"
@@ -27,11 +30,111 @@ static esp_netif_t      *s_sta_netif = NULL;
 static esp_netif_t      *s_ap_netif = NULL;
 static bool              s_ap_active = false;
 static char              s_ap_ssid[33];
-static char              s_ap_pass[16];
+static char              s_ap_pass[RLP_AP_PASS_MAX + 1U];
 static char              s_ap_ip[16];
 static bool              s_user_disconnected = false;
 static uint8_t           s_retry_cnt = 0;
 static esp_timer_handle_t s_retry_timer = NULL;
+static esp_timer_handle_t s_ap_timer = NULL;
+static volatile bool     s_finding = false; /* A scan that looks for a saved network */
+
+#define SEC_NS   "rlp_sec"
+#define FIND_MAX 40U /* Networks looked at when searching for a saved one */
+
+/* ---- private hardware address ----
+ * The address is made from a secret of this board and the name of the network: always the same in
+ * one network, so the router knows the board again, and another one in every other network. */
+static void make_mac(const char *purpose, uint8_t mac[6]) {
+    uint8_t key[16];
+    nvs_handle_t h = 0;
+    bool have = false;
+    if (nvs_open(SEC_NS, NVS_READWRITE, &h) == ESP_OK) {
+        size_t len = sizeof(key);
+        have = nvs_get_blob(h, "mac_key", key, &len) == ESP_OK && len == sizeof(key);
+        if (!have) {
+            esp_fill_random(key, sizeof(key));
+            have = nvs_set_blob(h, "mac_key", key, sizeof(key)) == ESP_OK && nvs_commit(h) == ESP_OK;
+        }
+        nvs_close(h);
+    }
+    if (!have) esp_fill_random(key, sizeof(key));
+    uint8_t d[32];
+    mbedtls_sha256_context c;
+    mbedtls_sha256_init(&c);
+    mbedtls_sha256_starts(&c, 0);
+    mbedtls_sha256_update(&c, key, sizeof(key));
+    mbedtls_sha256_update(&c, (const uint8_t *)purpose, strlen(purpose));
+    mbedtls_sha256_finish(&c, d);
+    mbedtls_sha256_free(&c);
+    memcpy(mac, d, 6);
+    rlp_netl_local_mac(mac);
+}
+
+/* ESP-IDF takes a new address only while Wi-Fi is stopped, and the network stack reads it at the
+ * start. A running hotspot is gone for a moment; its users come back by themselves. */
+static esp_err_t change_sta_mac(const uint8_t mac[6]) {
+    uint8_t now[6];
+    if (esp_wifi_get_mac(WIFI_IF_STA, now) == ESP_OK && memcmp(now, mac, 6) == 0) return ESP_OK;
+    if (!s_status.initialized) return esp_wifi_set_mac(WIFI_IF_STA, mac); /* Not started yet */
+    esp_err_t err = esp_wifi_stop();
+    if (err == ESP_OK) err = esp_wifi_set_mac(WIFI_IF_STA, mac);
+    const esp_err_t back = esp_wifi_start();
+    return err != ESP_OK ? err : back;
+}
+
+/* Only while Wi-Fi is stopped. */
+static void set_ap_mac(void) {
+    uint8_t mac[6];
+    if (rlp_pref_get(RLP_PREF_PRIVATE_MAC) != 0U) make_mac("hotspot", mac);
+    else esp_read_mac(mac, ESP_MAC_WIFI_SOFTAP);
+    esp_wifi_set_mode(WIFI_MODE_APSTA);
+    esp_err_t err = esp_wifi_set_mac(WIFI_IF_AP, mac);
+    esp_wifi_set_mode(WIFI_MODE_STA);
+    if (err != ESP_OK) rlp_log_event(RLP_LOG_WARN, "net", "Hotspot address not changed: %s", esp_err_to_name(err));
+}
+
+/* ssid NULL: a random address, for scans. */
+static void set_sta_mac(const char *ssid) {
+    uint8_t mac[6];
+    if (rlp_pref_get(RLP_PREF_PRIVATE_MAC) == 0U) {
+        esp_read_mac(mac, ESP_MAC_WIFI_STA);
+    } else if (ssid) {
+        char what[40];
+        snprintf(what, sizeof(what), "sta:%s", ssid);
+        make_mac(what, mac);
+    } else {
+        esp_fill_random(mac, sizeof(mac));
+        rlp_netl_local_mac(mac);
+    }
+    esp_err_t err = change_sta_mac(mac);
+    if (err != ESP_OK) rlp_log_event(RLP_LOG_WARN, "net", "Address not changed: %s", esp_err_to_name(err));
+}
+
+static esp_err_t join(const char *ssid, const char *password) {
+    wifi_config_t wc = {0};
+    /* Both fields may be completely full: no end mark then. */
+    memcpy(wc.sta.ssid, ssid, strnlen(ssid, sizeof(wc.sta.ssid)));
+    if (password) memcpy(wc.sta.password, password, strnlen(password, sizeof(wc.sta.password)));
+    wc.sta.threshold.authmode = (password && password[0]) ? WIFI_AUTH_WPA2_PSK : WIFI_AUTH_OPEN;
+    set_sta_mac(ssid);
+    esp_err_t err = esp_wifi_set_config(WIFI_IF_STA, &wc);
+    if (err == ESP_ERR_WIFI_STATE || err == ESP_ERR_WIFI_CONN) {
+        vTaskDelay(pdMS_TO_TICKS(200));
+        err = esp_wifi_set_config(WIFI_IF_STA, &wc);
+    }
+    memset(wc.sta.password, 0, sizeof(wc.sta.password));
+    s_user_disconnected = false;
+    return err == ESP_OK ? esp_wifi_connect() : err;
+}
+
+/* Asking for a network by name tells everybody nearby which one it is. So listen first. */
+static esp_err_t find_saved(void) {
+    const wifi_scan_config_t sc = { .show_hidden = true, .scan_type = WIFI_SCAN_TYPE_PASSIVE, .scan_time.passive = 120 };
+    s_finding = true;
+    esp_err_t err = esp_wifi_scan_start(&sc, false);
+    if (err != ESP_OK) s_finding = false;
+    return err;
+}
 
 /* Waits 2, 4, 8, 16, then 30 s. Never gives up, because a router can be away for a long time. */
 static void schedule_retry(void) {
@@ -48,7 +151,7 @@ static void retry_timer_cb(void *arg) {
     (void)arg;
     if (s_user_disconnected || !s_status.initialized) return;
     /* A failed start sends no event, so plan the next try here. */
-    if (s_status.scanning || esp_wifi_connect() != ESP_OK) schedule_retry();
+    if (s_status.scanning || s_finding || rlp_cfg_get()->saved_net_count == 0U || find_saved() != ESP_OK) schedule_retry();
 }
 
 static void net_event_handler(void *arg, esp_event_base_t base, int32_t id, void *data) {
@@ -68,11 +171,30 @@ static void net_event_handler(void *arg, esp_event_base_t base, int32_t id, void
             schedule_retry();
         }
     } else if (base == WIFI_EVENT && id == WIFI_EVENT_SCAN_DONE) {
-        uint16_t num = RLP_MAX_WIFI_SCAN;
+        const bool finding = s_finding;
+        s_finding = false;
+        uint16_t num = finding ? FIND_MAX : RLP_MAX_WIFI_SCAN;
         /* Heap-allocate to keep sys_evt task stack safe (wifi_ap_record_t is large in IDF 5.x). */
-        wifi_ap_record_t *recs = (wifi_ap_record_t *)calloc(RLP_MAX_WIFI_SCAN, sizeof(wifi_ap_record_t));
+        wifi_ap_record_t *recs = (wifi_ap_record_t *)calloc(num, sizeof(wifi_ap_record_t));
         esp_err_t err = recs ? esp_wifi_scan_get_ap_records(&num, recs) : ESP_ERR_NO_MEM;
         size_t found = 0;
+        if (finding) {
+            const rlp_config_t *cfg = rlp_cfg_get();
+            int best = -1;
+            bool hidden = false;
+            for (uint16_t i = 0; err == ESP_OK && i < num; ++i) {
+                if (recs[i].ssid[0] == '\0') hidden = true;
+                for (int n = 0; n < (int)cfg->saved_net_count; ++n) {
+                    if (n > best && strcmp(cfg->saved_nets[n].ssid, (const char *)recs[i].ssid) == 0) best = n;
+                }
+            }
+            free(recs);
+            /* A network without a name is near: it may be the saved one, and only asking helps. */
+            if (best < 0 && hidden && cfg->saved_net_count > 0U) best = (int)cfg->saved_net_count - 1;
+            if (s_user_disconnected || s_status.connected) return;
+            if (best < 0 || join(cfg->saved_nets[best].ssid, cfg->saved_nets[best].password) != ESP_OK) schedule_retry();
+            return;
+        }
         xSemaphoreTake(s_lock, portMAX_DELAY);
         s_status.scanning = false;
         s_ap_count = 0;
@@ -114,21 +236,19 @@ static void net_event_handler(void *arg, esp_event_base_t base, int32_t id, void
         wifi_ap_record_t ap = {0};
         esp_wifi_sta_get_ap_info(&ap);
 
-        char ssid_copy[33], ip_copy[16];
         xSemaphoreTake(s_lock, portMAX_DELAY);
         s_status.connected = true;
         s_retry_cnt = 0;
-        snprintf(s_status.ssid, sizeof(s_status.ssid), "%s", (const char *)ap.ssid);
+        snprintf(s_status.ssid, sizeof(s_status.ssid), "%.32s", (const char *)ap.ssid);
         snprintf(s_status.ip, sizeof(s_status.ip), IPSTR, IP2STR(&ev->ip_info.ip));
         snprintf(s_status.gateway, sizeof(s_status.gateway), IPSTR, IP2STR(&ev->ip_info.gw));
         snprintf(s_status.dns, sizeof(s_status.dns), IPSTR, IP2STR(&dns.ip.u_addr.ip4));
         s_status.rssi = ap.rssi;
         s_status.last_error[0] = '\0';
-        snprintf(ssid_copy, sizeof(ssid_copy), "%s", s_status.ssid);
-        snprintf(ip_copy, sizeof(ip_copy), "%s", s_status.ip);
         xSemaphoreGive(s_lock);
-        rlp_http_ensure_sntp(0); /* Clock */
-        rlp_log_event(RLP_LOG_INFO, "net", "Connected: %s IP=%s", ssid_copy, ip_copy);
+        rlp_http_ensure_sntp(0); /* Clock, if it is switched on */
+        /* The log is stored and can be exported: no names or addresses in it. */
+        rlp_log_event(RLP_LOG_INFO, "net", "Wi-Fi connected");
     }
 }
 
@@ -143,6 +263,7 @@ esp_err_t rlp_net_init(void) {
     if (err != ESP_OK && err != ESP_ERR_INVALID_STATE) return err;
 
     s_sta_netif = esp_netif_create_default_wifi_sta();
+    esp_netif_set_hostname(s_sta_netif, ""); /* Tell the router no name */
     const esp_timer_create_args_t rt = { .callback = retry_timer_cb, .name = "wf_retry" };
     esp_timer_create(&rt, &s_retry_timer);
     /* Remove any legacy Wi-Fi driver NVS credentials left before RAM-only mode. */
@@ -174,7 +295,10 @@ esp_err_t rlp_net_init(void) {
     esp_event_handler_register(WIFI_EVENT, ESP_EVENT_ANY_ID, net_event_handler, NULL);
     esp_event_handler_register(IP_EVENT, IP_EVENT_STA_GOT_IP, net_event_handler, NULL);
 
-    esp_wifi_set_mode(WIFI_MODE_STA);
+    set_ap_mac();
+    /* Most often the last saved network is joined next: no change is needed then. */
+    const rlp_config_t *conf = rlp_cfg_get();
+    set_sta_mac(conf->saved_net_count > 0U ? conf->saved_nets[conf->saved_net_count - 1U].ssid : NULL);
     /* Modem sleep switches the radio many times a second. The supply dips make the backlight flicker. */
     esp_wifi_set_ps(WIFI_PS_NONE);
     esp_wifi_start();
@@ -211,6 +335,11 @@ esp_err_t rlp_net_start_scan(void) {
     }
     s_status.scanning = true;
     xSemaphoreGive(s_lock);
+    if (s_finding) { /* One is running already: show its result, and look for saved networks later */
+        s_finding = false;
+        schedule_retry();
+        return ESP_OK;
+    }
 
     wifi_scan_config_t sc = { .show_hidden = false };
     esp_err_t err = esp_wifi_scan_start(&sc, false);
@@ -266,6 +395,7 @@ esp_err_t rlp_net_connect(const char *ssid, const char *password, bool save_cred
     s_user_disconnected = true;
     if (s_retry_timer) esp_timer_stop(s_retry_timer);
     s_retry_cnt = 0;
+    s_finding = false;
     esp_wifi_scan_stop();
     xSemaphoreTake(s_lock, portMAX_DELAY);
     s_status.scanning = false;
@@ -274,22 +404,7 @@ esp_err_t rlp_net_connect(const char *ssid, const char *password, bool save_cred
     esp_wifi_disconnect();
     vTaskDelay(pdMS_TO_TICKS(150));
 
-    wifi_config_t wc = {0};
-    snprintf((char *)wc.sta.ssid, sizeof(wc.sta.ssid), "%s", ssid);
-    if (password) {
-        snprintf((char *)wc.sta.password, sizeof(wc.sta.password), "%s", password);
-    }
-    wc.sta.threshold.authmode = (password && password[0]) ? WIFI_AUTH_WPA2_PSK : WIFI_AUTH_OPEN;
-
-    esp_err_t err = esp_wifi_set_config(WIFI_IF_STA, &wc);
-    if (err == ESP_ERR_WIFI_STATE || err == ESP_ERR_WIFI_CONN) {
-        vTaskDelay(pdMS_TO_TICKS(200));
-        err = esp_wifi_set_config(WIFI_IF_STA, &wc);
-    }
-    s_user_disconnected = false;
-    if (err == ESP_OK) {
-        err = esp_wifi_connect();
-    }
+    esp_err_t err = join(ssid, password);
 
     xSemaphoreTake(s_lock, portMAX_DELAY);
     snprintf(s_status.ssid, sizeof(s_status.ssid), "%s", ssid);
@@ -324,9 +439,12 @@ esp_err_t rlp_net_disconnect(void) {
 esp_err_t rlp_net_try_auto_connect(void) {
     const rlp_config_t *cfg = rlp_cfg_get();
     if (cfg->saved_net_count == 0) return ESP_ERR_NOT_FOUND;
-    const rlp_wifi_cred_t *last = &cfg->saved_nets[cfg->saved_net_count - 1];
-    rlp_log_event(RLP_LOG_INFO, "net", "Auto-connecting saved Wi-Fi: %s", last->ssid);
-    return rlp_net_connect(last->ssid, last->password, false);
+    if (!s_status.initialized) return ESP_ERR_INVALID_STATE;
+    rlp_log_event(RLP_LOG_INFO, "net", "Looking for a saved Wi-Fi network");
+    s_user_disconnected = false;
+    esp_err_t err = find_saved();
+    if (err != ESP_OK) schedule_retry();
+    return err;
 }
 
 void rlp_net_get_status(rlp_net_status_t *out) {
@@ -348,26 +466,75 @@ bool rlp_net_is_connected(void) {
     return c;
 }
 
-static esp_err_t load_or_gen_ap_pass(char out[16]) {
+/* ---- hotspot ---- */
+static void random_text(char *out, size_t n) {
     static const char kAlpha[] = "ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnpqrstuvwxyz23456789";
+    for (size_t i = 0; i < n; ++i) out[i] = kAlpha[esp_random() % (sizeof(kAlpha) - 1U)];
+    out[n] = '\0';
+}
+
+static esp_err_t ap_store(const rlp_ap_cfg_t *c) {
     nvs_handle_t h = 0;
-    if (nvs_open("rlp_sec", NVS_READONLY, &h) == ESP_OK) {
-        size_t sz = 16;
-        esp_err_t err = nvs_get_str(h, "ap_pass", out, &sz);
+    esp_err_t err = nvs_open(SEC_NS, NVS_READWRITE, &h);
+    if (err != ESP_OK) return err;
+    err = nvs_set_str(h, "ap_name", c->name);
+    if (err == ESP_OK) err = nvs_set_str(h, "ap_pass", c->pass);
+    if (err == ESP_OK) err = nvs_set_u8(h, "ap_hide", c->hidden ? 1U : 0U);
+    if (err == ESP_OK) err = nvs_commit(h);
+    nvs_close(h);
+    return err;
+}
+
+/* The default name ends in random letters, not in a part of the hardware address. */
+static void default_name(char out[33]) {
+    char r[5];
+    random_text(r, 4);
+    snprintf(out, 33, "%s-%s", RLP_BRAND_NAME, r);
+}
+
+void rlp_net_hotspot_cfg(rlp_ap_cfg_t *out) {
+    memset(out, 0, sizeof(*out));
+    nvs_handle_t h = 0;
+    if (nvs_open(SEC_NS, NVS_READONLY, &h) == ESP_OK) {
+        size_t n = sizeof(out->name);
+        if (nvs_get_str(h, "ap_name", out->name, &n) != ESP_OK) out->name[0] = '\0';
+        n = sizeof(out->pass);
+        if (nvs_get_str(h, "ap_pass", out->pass, &n) != ESP_OK) out->pass[0] = '\0';
+        uint8_t hide = 0;
+        out->hidden = nvs_get_u8(h, "ap_hide", &hide) == ESP_OK && hide == 1U;
         nvs_close(h);
-        if (err == ESP_OK && strlen(out) == 10) return ESP_OK;
     }
-    for (int i = 0; i < 10; ++i) {
-        out[i] = kAlpha[esp_random() % (sizeof(kAlpha) - 1U)];
+    const bool ok = rlp_netl_name_ok(out->name) && rlp_netl_pass_ok(out->pass);
+    if (!rlp_netl_name_ok(out->name)) default_name(out->name);
+    if (!rlp_netl_pass_ok(out->pass)) random_text(out->pass, 10);
+    if (!ok) ap_store(out);
+}
+
+static void ap_restart_cb(void *arg) {
+    (void)arg;
+    if (!s_ap_active) return;
+    rlp_net_hotspot_stop();
+    rlp_net_hotspot_start();
+}
+
+esp_err_t rlp_net_hotspot_set(const char *name, const char *pass, int hidden) {
+    rlp_ap_cfg_t c;
+    rlp_net_hotspot_cfg(&c);
+    if (name && name[0] == '\0') default_name(c.name);
+    else if (name && rlp_netl_name_ok(name)) snprintf(c.name, sizeof(c.name), "%s", name);
+    else if (name) return ESP_ERR_INVALID_ARG;
+    if (pass && pass[0] == '\0') random_text(c.pass, 10);
+    else if (pass && rlp_netl_pass_ok(pass)) snprintf(c.pass, sizeof(c.pass), "%s", pass);
+    else if (pass) return ESP_ERR_INVALID_ARG;
+    if (hidden >= 0) c.hidden = hidden != 0;
+    esp_err_t err = ap_store(&c);
+    if (err != ESP_OK || !s_ap_active) return err;
+    if (!s_ap_timer) {
+        const esp_timer_create_args_t t = { .callback = ap_restart_cb, .name = "ap_new" };
+        esp_timer_create(&t, &s_ap_timer);
     }
-    out[10] = '\0';
-    if (nvs_open("rlp_sec", NVS_READWRITE, &h) == ESP_OK) {
-        esp_err_t err = nvs_set_str(h, "ap_pass", out);
-        if (err == ESP_OK) err = nvs_commit(h);
-        nvs_close(h);
-        return err;
-    }
-    return ESP_OK;
+    esp_timer_stop(s_ap_timer);
+    return esp_timer_start_once(s_ap_timer, 1500000ULL); /* The web page still gets its answer */
 }
 
 esp_err_t rlp_net_hotspot_start(void) {
@@ -392,17 +559,14 @@ esp_err_t rlp_net_hotspot_start(void) {
         if (ne != ESP_OK) rlp_log_event(RLP_LOG_WARN, "net", "Hotspot address: %s", esp_err_to_name(ne));
     }
 
-    uint8_t mac[6] = {0};
-    esp_read_mac(mac, ESP_MAC_WIFI_SOFTAP);
-    char ssid[33];
-    char pass[16];
-    snprintf(ssid, sizeof(ssid), "%s-%02X%02X", RLP_BRAND_NAME, mac[4], mac[5]);
-    load_or_gen_ap_pass(pass);
+    rlp_ap_cfg_t set;
+    rlp_net_hotspot_cfg(&set);
 
     wifi_config_t ap = {0};
-    snprintf((char *)ap.ap.ssid, sizeof(ap.ap.ssid), "%.31s", ssid);
-    ap.ap.ssid_len = (uint8_t)strlen(ssid);
-    snprintf((char *)ap.ap.password, sizeof(ap.ap.password), "%.15s", pass);
+    ap.ap.ssid_len = (uint8_t)strlen(set.name);
+    memcpy(ap.ap.ssid, set.name, ap.ap.ssid_len);
+    memcpy(ap.ap.password, set.pass, strlen(set.pass));
+    ap.ap.ssid_hidden = set.hidden ? 1U : 0U;
     ap.ap.channel = 1;
     ap.ap.max_connection = 2;
     ap.ap.authmode = WIFI_AUTH_WPA2_PSK;
@@ -423,12 +587,12 @@ esp_err_t rlp_net_hotspot_start(void) {
 
     xSemaphoreTake(s_lock, portMAX_DELAY);
     s_ap_active = true;
-    memcpy(s_ap_ssid, ssid, sizeof(s_ap_ssid));
-    memcpy(s_ap_pass, pass, sizeof(s_ap_pass));
+    memcpy(s_ap_ssid, set.name, sizeof(s_ap_ssid));
+    memcpy(s_ap_pass, set.pass, sizeof(s_ap_pass));
     memcpy(s_ap_ip, ip_str, sizeof(s_ap_ip));
     xSemaphoreGive(s_lock);
 
-    rlp_log_event(RLP_LOG_INFO, "net", "Hotspot active: %s IP=%s", ssid, ip_str);
+    rlp_log_event(RLP_LOG_INFO, "net", "Hotspot is on");
     rlp_web_start();
     return ESP_OK;
 }
@@ -447,13 +611,24 @@ void rlp_net_hotspot_stop(void) {
     }
 }
 
-bool rlp_net_hotspot_info(char ssid[33], char pass[16], char ip[16]) {
+void rlp_net_privacy_changed(void) {
+    if (!s_status.initialized) return;
+    const bool ap = s_ap_active;
+    if (ap) rlp_net_hotspot_stop();
+    s_retry_cnt = 0;
+    esp_wifi_stop(); /* A joined network is left, and joined again with the new address */
+    set_ap_mac();
+    esp_wifi_start();
+    if (ap) rlp_net_hotspot_start();
+}
+
+bool rlp_net_hotspot_info(char ssid[33], char pass[RLP_AP_PASS_MAX + 1], char ip[16]) {
     if (!s_lock) return false;
     xSemaphoreTake(s_lock, portMAX_DELAY);
     bool on = s_ap_active;
     if (on) {
         if (ssid) memcpy(ssid, s_ap_ssid, 33);
-        if (pass) memcpy(pass, s_ap_pass, 16);
+        if (pass) memcpy(pass, s_ap_pass, sizeof(s_ap_pass));
         if (ip) memcpy(ip, s_ap_ip, 16);
     }
     xSemaphoreGive(s_lock);

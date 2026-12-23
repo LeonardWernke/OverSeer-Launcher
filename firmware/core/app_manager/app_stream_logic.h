@@ -10,7 +10,13 @@ extern "C" {
 #endif
 
 #define RLP_STR_IMG_MAGIC        0xE9U
-#define RLP_STR_CHIP_ESP32       0x0000U
+/* Chip number in the image header: the chip this launcher is built for */
+#if defined(ESP_PLATFORM)
+#include "sdkconfig.h"
+#define RLP_STR_CHIP ((uint32_t)CONFIG_IDF_FIRMWARE_CHIP_ID)
+#else
+#define RLP_STR_CHIP 0x0000U
+#endif
 #define RLP_STR_APP_DESC_OFF     32U
 #define RLP_STR_APP_DESC_MAGIC   0xABCD5432U
 #define RLP_STR_HDR_MIN_LEN      288U

@@ -1,6 +1,6 @@
 #include "storage/sd_driver.h"
 
-#include "board_cyd_2432s024r.h"
+#include "board.h"
 #include "driver/spi_master.h"
 #include "esp_vfs_fat.h"
 #include "sdmmc_cmd.h"
@@ -22,7 +22,8 @@ esp_err_t rlp_sd_mount(const char *mount_point) {
         .sclk_io_num = RLP_SD_PIN_SCK,
         .quadwp_io_num = -1,
         .quadhd_io_num = -1,
-        .max_transfer_sz = 4096,
+        /* On some boards the display uses the same wires, and this comes first. */
+        .max_transfer_sz = RLP_LCD_WIDTH * 24 * 2 + 16,
     };
     esp_err_t err = spi_bus_initialize(host.slot, &bus_cfg, SPI_DMA_CH_AUTO);
     if (err != ESP_OK && err != ESP_ERR_INVALID_STATE) {

@@ -156,6 +156,17 @@ esp_err_t rlp_crypto_revoke_key(const char *fp_prefix) {
     return err;
 }
 
+esp_err_t rlp_crypto_remove_key(void) {
+    rlp_key_info_t ki;
+    rlp_crypto_get_key_info(&ki);
+    if (!ki.provisioned) return ESP_ERR_NOT_FOUND;
+    /* Refused first: a power loss in between leaves a key that no longer counts. */
+    esp_err_t err = rlp_crypto_revoke_key(ki.fingerprint);
+    if (err != ESP_OK) return err;
+    unlink(RLP_PUBKEY_BAK_PATH);
+    return unlink(RLP_PUBKEY_PATH) == 0 ? ESP_OK : ESP_FAIL;
+}
+
 void rlp_crypto_get_key_info(rlp_key_info_t *out) {
     if (!out) return;
     memset(out, 0, sizeof(*out));

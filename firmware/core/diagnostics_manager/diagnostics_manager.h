@@ -37,5 +37,7 @@ bool rlp_diag_boot_gate_ok(char *out_reason, size_t len);
 void rlp_diag_refresh_metrics(void);
 size_t rlp_diag_export_text(char *out, size_t out_len);
 void rlp_diag_save_snapshot(void);
+/* Deletes the logs, the update history and the last report. */
+void rlp_diag_clear_traces(void);
 const rlp_diag_report_t *rlp_diag_get_report(void);
 const char *rlp_diag_health_str(rlp_health_state_t state);

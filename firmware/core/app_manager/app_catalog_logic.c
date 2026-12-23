@@ -1,5 +1,6 @@
 #include "app_manager/app_catalog_logic.h"
 
+#include "board.h"
 #include <string.h>
 #include "app_manager/app_info_table.h"
 
@@ -353,7 +354,8 @@ const char *rlp_cat_fid_by_name(const char *name) {
 }
 
 bool rlp_cat_swap_board(const char *fid, char *url, size_t cap) {
-    if (!fid || !url || cap == 0U) return false;
+    /* The table knows the file names for the ESP32-2432S024R only. */
+    if (!RLP_HAS_APP_FIX || !fid || !url || cap == 0U) return false;
     const char *from = NULL;
     const char *to = NULL;
     for (size_t i = 0U; i < sizeof(k_app_info) / sizeof(k_app_info[0]); ++i) {
@@ -409,10 +411,15 @@ static bool has_word(const char *s, const char *upper) {
 rlp_cat_board_t rlp_cat_board_of(const char *url) {
     const char *name = url ? strrchr(url, '/') : NULL;
     if (!name) return RLP_CAT_BOARD_UNKNOWN;
-    if (has_word(name, "S024R") || has_word(name, "S024_GUITION") || has_word(name, "W328R")) {
-        return RLP_CAT_BOARD_THIS;
+    static const char *const kThis[] = { RLP_CATALOG_WORDS };
+    for (size_t i = 0U; i < sizeof(kThis) / sizeof(kThis[0]); ++i) {
+        if (kThis[i][0] && has_word(name, kThis[i])) return RLP_CAT_BOARD_THIS;
     }
-    static const char *const kOther[] = { "S028", "S022", "S024C", "S032", "S035", "1USB", "2USB", "2-USB" };
+    /* A category of its own holds only files for this board. */
+    if (!kThis[0][0]) return RLP_CAT_BOARD_UNKNOWN;
+    static const char *const kOther[] = {
+        "S024R", "S024_GUITION", "W328R", "S028", "S022", "S024C", "S032", "S035", "1USB", "2USB", "2-USB",
+    };
     for (size_t i = 0U; i < sizeof(kOther) / sizeof(kOther[0]); ++i) {
         if (has_word(name, kOther[i])) return RLP_CAT_BOARD_OTHER;
     }

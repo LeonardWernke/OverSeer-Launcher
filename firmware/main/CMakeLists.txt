@@ -23,6 +23,7 @@ idf_component_register(
         "../core/app_manager/app_data.c"
         "../core/app_manager/app_prefs.c"
         "../core/network_manager/http_stream.c"
+        "../core/network_manager/network_logic.c"
         "../core/network_manager/network_manager.c"
         "../core/github_manager/github_manager.c"
         "../core/update_manager/version_logic.c"
@@ -45,6 +46,7 @@ idf_component_register(
         "../core/web_ui/web_server.c"
         "../drivers/display/ili9341_driver.c"
         "../drivers/touchscreen/xpt2046_driver.c"
+        "../drivers/touchscreen/cap_touch.c"
         "../drivers/storage/sd_driver.c"
         "../ui/ui_text.c"
         "../ui/boot/eye_render.c"
@@ -90,7 +92,6 @@ target_compile_definitions(${COMPONENT_LIB} PRIVATE
     RLP_FW_BUILD_NUM=200
     RLP_FW_CHANNEL="stable"
     RLP_MIN_BOOTLOADER_MAJOR=1
-    RLP_HW_COMPAT_ID="ESP32-2432S024R"
 )
 
 # Build LVGL for speed. Everything else is built for size.

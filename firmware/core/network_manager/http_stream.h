@@ -33,6 +33,8 @@ typedef struct {
 
 /* Start SNTP once and wait up to wait_ms for a valid wall clock (required by TLS). */
 bool rlp_http_ensure_sntp(uint32_t wait_ms);
+/* Call after RLP_PREF_AUTO_CLOCK has changed. */
+void rlp_http_clock_changed(void);
 
 /* HTTPS-only streaming GET with cert bundle, up to 5 redirects, and Range resume. */
 esp_err_t rlp_http_stream_get(const rlp_http_stream_cfg_t *cfg, rlp_http_stream_res_t *res);

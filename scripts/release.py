@@ -34,8 +34,8 @@ def sha256_file(path: Path) -> str:
 
 def main() -> int:
     ap = argparse.ArgumentParser()
-    ap.add_argument("--version", default="2.0.0")
-    ap.add_argument("--build", type=int, default=200)
+    ap.add_argument("--version", default="2.1.0")
+    ap.add_argument("--build", type=int, default=210)
     ap.add_argument("--channel", choices=["stable", "beta", "dev"], default="stable")
     ap.add_argument("--key", help="Path to offline ECDSA P-256 private PEM (never copied to release/)")
     ap.add_argument("--out-dir", default=str(ROOT / "release"))

@@ -2,9 +2,16 @@
 #include <stdbool.h>
 #include <stddef.h>
 #include <stdint.h>
+#if defined(ESP_PLATFORM)
+#include "sdkconfig.h"
+#endif
 
 #define RLP_SPACE_OFFSET     0x170000U
+#if CONFIG_ESPTOOLPY_FLASHSIZE_16MB
+#define RLP_SPACE_SIZE       0xE90000U /* 14912 KB */
+#else
 #define RLP_SPACE_SIZE       0x290000U /* 2624 KB */
+#endif
 #define RLP_SPACE_MAX_DATA   3U
 #define RLP_SPACE_LABEL_MAX  16U
 #define RLP_SPACE_TABLE_LEN  0xC00U

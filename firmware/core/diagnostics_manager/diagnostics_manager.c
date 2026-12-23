@@ -4,7 +4,7 @@
 #include <stdlib.h>
 #include <string.h>
 #include <time.h>
-#include "board_cyd_2432s024r.h"
+#include "board.h"
 #include "configuration_manager/configuration_manager.h"
 #include "esp_heap_caps.h"
 #include "esp_system.h"
@@ -116,7 +116,7 @@ size_t rlp_diag_export_text(char *out, size_t out_len) {
         "  PubKey: %s  KeyID: %s  Revoked: %s  PendingKey: %s\n"
         "  SecureBoot: OFF(deferred)  FlashEnc: OFF(deferred)\n"
         "[NETWORK]\n"
-        "  WiFi: %s  IP: %s  RSSI: %d  SNTP: %s\n"
+        "  WiFi: %s  RSSI: %d  SNTP: %s\n"
         "[RECOVERY / TXN]\n"
         "  RecReason: %s\n"
         "  LastTxn: %s target=%s sig=%s err=%s\n",
@@ -138,7 +138,7 @@ size_t rlp_diag_export_text(char *out, size_t out_len) {
         ota->alt_slot, ota->alt_img_valid ? ota->alt_version : "empty",
         ki.provisioned ? "YES" : "NO", ki.key_id[0] ? ki.key_id : "-",
         ki.revoked ? "YES" : "NO", ki.pending_approval ? ki.pending_fp : "NO",
-        ns.connected ? ns.ssid : "Offline", ns.connected ? ns.ip : "-", ns.rssi,
+        ns.connected ? "Connected" : "Offline", ns.rssi,
         (time(NULL) > 1700000000) ? "SYNCED" : "UNSYNCED",
         bs->recovery_reason[0] ? bs->recovery_reason : "none",
         rlp_txn_state_str(tx->state), tx->target_version[0] ? tx->target_version : "-",
@@ -158,6 +158,16 @@ void rlp_diag_save_snapshot(void) {
         }
     }
     free(buf);
+}
+
+void rlp_diag_clear_traces(void) {
+    static const char *const kFiles[] = {
+        "/storage/diag_last.txt", "/storage/boot.log", "/storage/update_hist.log",
+    };
+    rlp_log_enable_file(false);
+    for (size_t i = 0; i < sizeof(kFiles) / sizeof(kFiles[0]); ++i) remove(kFiles[i]);
+    rlp_log_clear_ram();
+    rlp_log_enable_file(true);
 }
 
 const rlp_diag_report_t *rlp_diag_get_report(void) { return &s_rep; }

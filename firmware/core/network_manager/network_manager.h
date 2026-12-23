@@ -5,6 +5,7 @@
 #include "esp_err.h"
 
 #define RLP_MAX_WIFI_SCAN 20
+#define RLP_AP_PASS_MAX   63
 
 typedef struct {
     char    ssid[33];
@@ -38,4 +39,19 @@ bool      rlp_net_is_connected(void);
 
 esp_err_t rlp_net_hotspot_start(void);
 void      rlp_net_hotspot_stop(void);
-bool      rlp_net_hotspot_info(char ssid[33], char pass[16], char ip[16]);
+/* The hotspot that is on. False: it is off. */
+bool      rlp_net_hotspot_info(char ssid[33], char pass[RLP_AP_PASS_MAX + 1], char ip[16]);
+
+/* Saved hotspot settings. Makes random ones at the first use. */
+typedef struct {
+    char name[33];
+    char pass[RLP_AP_PASS_MAX + 1];
+    bool hidden; /* The name is not sent out. Devices must type it */
+} rlp_ap_cfg_t;
+void      rlp_net_hotspot_cfg(rlp_ap_cfg_t *out);
+/* name, pass: NULL keeps the old one, "" makes a new random one. hidden: 0, 1, or -1 to keep.
+ * ESP_ERR_INVALID_ARG: name not 1 to 32 bytes or with control characters, password not 8 to 63
+ * ASCII characters. A running hotspot starts again 1.5 s later: its users have to join again. */
+esp_err_t rlp_net_hotspot_set(const char *name, const char *pass, int hidden);
+/* Call after RLP_PREF_PRIVATE_MAC has changed. Joins again with the other address. */
+void      rlp_net_privacy_changed(void);

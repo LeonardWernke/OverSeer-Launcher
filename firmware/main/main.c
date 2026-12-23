@@ -4,7 +4,7 @@
 #include "app_manager/app_prefs.h"
 #include "app_manager/app_space.h"
 #include "app_ui.h"
-#include "board_cyd_2432s024r.h"
+#include "board.h"
 #include "boot/ui_boot.h"
 #include "configuration_manager/configuration_manager.h"
 #include "diagnostics_manager/diagnostics_manager.h"
@@ -137,6 +137,7 @@ void app_main(void) {
     rlp_destruct_init();
     rlp_sys_set_state(RLP_SYS_CONFIG_LOAD);
     rlp_cfg_load();
+    rlp_cfg_clean_old_backup();
     const rlp_config_t *cfg = rlp_cfg_get();
 
     bool lcd_ok = false, touch_ok = false;

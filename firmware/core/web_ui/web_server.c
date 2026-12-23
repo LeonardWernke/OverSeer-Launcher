@@ -9,8 +9,10 @@
 #include <sys/stat.h>
 #include <unistd.h>
 #include "app_manager/app_data.h"
+#include "app_manager/app_prefs.h"
 #include "app_manager/app_space.h"
 #include "app_manager/app_wide.h"
+#include "board.h"
 #include "app_manager/app_install.h"
 #include "app_manager/sd_files.h"
 #include "app_manager/sd_files_logic.h"
@@ -30,6 +32,8 @@
 #include "github_manager/github_manager.h"
 #include "hardware_manager/hardware_manager.h"
 #include "logging_manager/logging_manager.h"
+#include "network_manager/http_stream.h"
+#include "network_manager/network_logic.h"
 #include "network_manager/network_manager.h"
 #include "nvs.h"
 #include "nvs_flash.h"
@@ -46,8 +50,6 @@
 
 #define RLP_MAX_SESSIONS        2
 #define RLP_SESSION_TTL_S       1800
-#define RLP_AUTH_MAX_FAILS      5
-#define RLP_AUTH_LOCK_S         60
 #define RLP_WEB_FS_CHUNK        4096U
 #define RLP_WEB_SAVE_MAX        32768U
 #define RLP_WEB_UPLOAD_MAX      (64U * 1024U * 1024U)
@@ -67,16 +69,15 @@ static httpd_handle_t    s_redir_srv = NULL;
 /* The UI, the installer and a wipe start and stop the servers from different tasks. */
 static SemaphoreHandle_t s_srv_lock = NULL;
 static int64_t           s_srv_fail_us = 0;
-static char              s_admin_pin[8] = "000000";
+static char              s_admin_pin[RLP_WEB_PIN_MAX + 1U] = "000000";
 static bool              s_custom_pin = false;
 static bool              s_pin_ready = false;
 static rlp_web_session_t s_sessions[RLP_MAX_SESSIONS];
 static uint8_t           s_auth_fails = 0;
-static int64_t           s_auth_win_start_us = 0;
 static int64_t           s_auth_lock_until_us = 0;
 
 static void load_or_gen_pin(void) {
-    char saved[8] = {0};
+    char saved[RLP_WEB_PIN_MAX + 1U] = {0};
     if (rlp_sec_get_web_pin(saved, sizeof(saved))) {
         memcpy(s_admin_pin, saved, sizeof(s_admin_pin));
         memset(saved, 0, sizeof(saved));
@@ -89,7 +90,6 @@ static void load_or_gen_pin(void) {
     }
     memset(s_sessions, 0, sizeof(s_sessions));
     s_auth_fails = 0;
-    s_auth_win_start_us = 0;
     s_auth_lock_until_us = 0;
     s_pin_ready = true;
 }
@@ -266,10 +266,16 @@ static esp_err_t h_index(httpd_req_t *req) {
     return httpd_resp_send(req, (const char *)k_web_page_gz, sizeof(k_web_page_gz));
 }
 
+static void send_auth_wait(httpd_req_t *req, uint32_t s) {
+    char m[72];
+    snprintf(m, sizeof(m), "{\"ok\":false,\"msg\":\"Too many wrong PINs. Wait %lu s\"}", (unsigned long)s);
+    send_json(req, m, 429);
+}
+
 static esp_err_t h_auth(httpd_req_t *req) {
     int64_t now = esp_timer_get_time();
     if (now < s_auth_lock_until_us) {
-        send_json(req, "{\"ok\":false,\"msg\":\"Rate-limited - wait 60s\"}", 429);
+        send_auth_wait(req, (uint32_t)((s_auth_lock_until_us - now) / 1000000LL) + 1U);
         return ESP_OK;
     }
     char *body = read_body(req, 128, NULL);
@@ -281,17 +287,14 @@ static esp_err_t h_auth(httpd_req_t *req) {
 
     if (!ct_eq(pin, s_admin_pin)) {
         if (root) cJSON_Delete(root);
-        if (s_auth_win_start_us == 0 || (now - s_auth_win_start_us) > (60LL * 1000000LL)) {
-            s_auth_win_start_us = now;
-            s_auth_fails = 1;
-        } else {
-            s_auth_fails++;
-        }
-        if (s_auth_fails >= RLP_AUTH_MAX_FAILS) {
-            s_auth_lock_until_us = now + (int64_t)RLP_AUTH_LOCK_S * 1000000LL;
-            s_auth_fails = 0;
-            rlp_log_event(RLP_LOG_WARN, "web", "Auth rate-limited (%d failed PINs)", RLP_AUTH_MAX_FAILS);
-            send_json(req, "{\"ok\":false,\"msg\":\"Too many attempts - locked 60s\"}", 429);
+        /* Longer after each further wrong PIN, until a right one or a restart */
+        if (s_auth_fails < UINT8_MAX) s_auth_fails++;
+        const uint32_t wait_s = rlp_netl_lock_s(s_auth_fails);
+        if (wait_s > 0U) {
+            s_auth_lock_until_us = now + (int64_t)wait_s * 1000000LL;
+            rlp_log_event(RLP_LOG_WARN, "web", "Web page locked for %lu s after %u wrong PINs",
+                          (unsigned long)wait_s, (unsigned)s_auth_fails);
+            send_auth_wait(req, wait_s);
         } else {
             send_json(req, "{\"ok\":false,\"msg\":\"Invalid PIN\"}", 401);
         }
@@ -300,7 +303,6 @@ static esp_err_t h_auth(httpd_req_t *req) {
     if (root) cJSON_Delete(root);
 
     s_auth_fails = 0;
-    s_auth_win_start_us = 0;
     int slot = 0;
     for (int i = 0; i < RLP_MAX_SESSIONS; ++i) {
         if (!s_sessions[i].active) { slot = i; break; }
@@ -395,6 +397,14 @@ static esp_err_t h_status(httpd_req_t *req) {
     cJSON_AddBoolToObject(root, "hasPubkey", ki.provisioned);
     cJSON_AddBoolToObject(root, "customPin", s_custom_pin);
     cJSON_AddBoolToObject(root, "allowUnsigned", rlp_sec_get_allow_unsigned_apps());
+    /* The page looks through the app catalog by itself and has to know what fits this board. */
+    static const char *const kWords[] = { RLP_CATALOG_WORDS };
+    cJSON_AddStringToObject(root, "catalog", RLP_CATALOG);
+    cJSON_AddItemToObject(root, "words", cJSON_CreateStringArray(kWords, (int)(sizeof(kWords) / sizeof(kWords[0]))));
+    cJSON_AddNumberToObject(root, "space", RLP_SPACE_SIZE);
+    cJSON_AddBoolToObject(root, "swap", RLP_HAS_APP_FIX != 0);
+    cJSON_AddBoolToObject(root, "privateMac", rlp_pref_get(RLP_PREF_PRIVATE_MAC) != 0U);
+    cJSON_AddBoolToObject(root, "autoClock", rlp_pref_get(RLP_PREF_AUTO_CLOCK) != 0U);
     cJSON_AddBoolToObject(root, "sdOk", st->sd_ok);
 
     cJSON *rp = cJSON_AddObjectToObject(root, "repo");
@@ -544,6 +554,67 @@ static esp_err_t h_wifi_forget(httpd_req_t *req) {
     return ESP_OK;
 }
 
+static esp_err_t h_hotspot_get(httpd_req_t *req) {
+    if (!require_auth(req, false)) return ESP_OK;
+    rlp_ap_cfg_t c;
+    rlp_net_hotspot_cfg(&c);
+    bool on = rlp_net_hotspot_info(NULL, NULL, NULL);
+    cJSON *root = cJSON_CreateObject();
+    cJSON_AddBoolToObject(root, "ok", true);
+    cJSON_AddStringToObject(root, "name", c.name);
+    cJSON_AddStringToObject(root, "pass", c.pass);
+    cJSON_AddBoolToObject(root, "hidden", c.hidden);
+    cJSON_AddBoolToObject(root, "on", on);
+    memset(&c, 0, sizeof(c));
+    char *out = cJSON_PrintUnformatted(root);
+    cJSON_Delete(root);
+    send_json(req, out ? out : "{\"ok\":false}", out ? 200 : 500);
+    if (out) {
+        memset(out, 0, strlen(out));
+        free(out);
+    }
+    return ESP_OK;
+}
+
+static esp_err_t h_hotspot_post(httpd_req_t *req) {
+    if (!require_auth(req, true)) return ESP_OK;
+    size_t blen = 0;
+    char *body = read_body(req, 512, &blen);
+    if (!body) { send_json(req, "{\"ok\":false,\"msg\":\"Bad request\"}", 400); return ESP_OK; }
+    cJSON *root = cJSON_Parse(body);
+    memset(body, 0, blen);
+    free(body);
+    if (!cJSON_IsObject(root)) {
+        if (root) cJSON_Delete(root);
+        send_json(req, "{\"ok\":false,\"msg\":\"Bad request\"}", 400);
+        return ESP_OK;
+    }
+    cJSON *jn = cJSON_GetObjectItem(root, "name");
+    cJSON *jp = cJSON_GetObjectItem(root, "pass");
+    cJSON *jh = cJSON_GetObjectItem(root, "hidden");
+    const char *name = cJSON_IsString(jn) ? jn->valuestring : NULL;
+    const char *pass = cJSON_IsString(jp) ? jp->valuestring : NULL;
+    int hidden = cJSON_IsBool(jh) ? (cJSON_IsTrue(jh) ? 1 : 0) : -1;
+    esp_err_t err = rlp_net_hotspot_set(name, pass, hidden);
+    if (jp && cJSON_IsString(jp) && jp->valuestring) {
+        memset(jp->valuestring, 0, strlen(jp->valuestring));
+    }
+    cJSON_Delete(root);
+    if (err == ESP_ERR_INVALID_ARG) {
+        send_json(req, "{\"ok\":false,\"msg\":\"Name 1-32, password 8-63 characters\"}", 400);
+        return ESP_OK;
+    }
+    if (err != ESP_OK) {
+        send_json(req, "{\"ok\":false,\"msg\":\"Could not save\"}", 500);
+        return ESP_OK;
+    }
+    bool on = rlp_net_hotspot_info(NULL, NULL, NULL);
+    rlp_app_ui_request_refresh();
+    send_json(req, on ? "{\"ok\":true,\"msg\":\"Saved. The hotspot starts again, join it once more\"}"
+                      : "{\"ok\":true,\"msg\":\"Saved\"}", 200);
+    return ESP_OK;
+}
+
 static esp_err_t h_gh_rels(httpd_req_t *req) {
     if (!require_auth(req, false)) return ESP_OK;
     rlp_gh_release_t *rel = (rlp_gh_release_t *)malloc(sizeof(*rel));
@@ -655,7 +726,7 @@ static esp_err_t h_settings(httpd_req_t *req) {
         esp_err_t pe = rlp_sec_set_web_pin(it->valuestring);
         cJSON_Delete(root);
         if (pe == ESP_OK) { rlp_web_reload_pin(); send_json(req, "{\"ok\":true,\"msg\":\"PIN updated\"}", 200); }
-        else send_json(req, "{\"ok\":false,\"msg\":\"Need 6 digits\"}", 400);
+        else send_json(req, "{\"ok\":false,\"msg\":\"Need 6 to 12 digits\"}", 400);
         return ESP_OK;
     }
     if ((it = cJSON_GetObjectItem(root, "clearWebPin")) && cJSON_IsNumber(it) && it->valuedouble != 0) {
@@ -671,9 +742,26 @@ static esp_err_t h_settings(httpd_req_t *req) {
     if ((it = cJSON_GetObjectItem(root, "themeSurface")) && cJSON_IsString(it) && parse_hex_color(it->valuestring, &col)) { cfg->theme_surface = col; save_cfg = true; }
     if ((it = cJSON_GetObjectItem(root, "themeAccent")) && cJSON_IsString(it) && parse_hex_color(it->valuestring, &col))  { cfg->theme_accent = col; save_cfg = true; }
     if ((it = cJSON_GetObjectItem(root, "themeText")) && cJSON_IsString(it) && parse_hex_color(it->valuestring, &col))    { cfg->theme_text = col; save_cfg = true; }
+    bool priv_changed = false;
+    bool refresh_ui = false;
+    if ((it = cJSON_GetObjectItem(root, "privateMac")) && cJSON_IsNumber(it)) {
+        uint32_t want = it->valuedouble ? 1U : 0U;
+        if (rlp_pref_get(RLP_PREF_PRIVATE_MAC) != want) {
+            rlp_pref_set(RLP_PREF_PRIVATE_MAC, want);
+            priv_changed = true;
+        }
+        refresh_ui = true;
+    }
+    if ((it = cJSON_GetObjectItem(root, "autoClock")) && cJSON_IsNumber(it)) {
+        rlp_pref_set(RLP_PREF_AUTO_CLOCK, it->valuedouble ? 1U : 0U);
+        rlp_http_clock_changed();
+        refresh_ui = true;
+    }
     cJSON_Delete(root);
-    if (save_cfg) { rlp_cfg_save(); rlp_app_ui_request_refresh(); }
+    if (save_cfg) { rlp_cfg_save(); refresh_ui = true; }
+    if (refresh_ui) rlp_app_ui_request_refresh();
     send_json(req, "{\"ok\":true}", 200);
+    if (priv_changed) rlp_net_privacy_changed();
     return ESP_OK;
 }
 
@@ -820,6 +908,9 @@ static esp_err_t h_system(httpd_req_t *req) {
         esp_err_t e = rlp_cfg_restore_from_storage();
         if (e == ESP_OK) rlp_app_ui_request_display_sync();
         send_json(req, e == ESP_OK ? "{\"ok\":true,\"msg\":\"Restored\"}" : "{\"ok\":false,\"msg\":\"No backup\"}", e == ESP_OK ? 200 : 400);
+    } else if (strcmp(a, "clear_logs") == 0) {
+        rlp_diag_clear_traces();
+        send_json(req, "{\"ok\":true,\"msg\":\"Logs cleared\"}", 200);
     } else if (strcmp(a, "clear_pat") == 0) {
         rlp_sec_clear_github_token();
         rlp_app_ui_request_refresh();
@@ -1347,6 +1438,16 @@ static bool nvs_blocked_in(const char *part, const char *ns) {
     return !ns || !ns[0] || (strcmp(part, NVS_DEFAULT_PART_NAME) == 0 && is_nvs_ns_blocked(ns));
 }
 
+/* The small printf cannot print 64-bit numbers (CONFIG_NEWLIB_NANO_FORMAT). out: 22 bytes or more */
+static void fmt_u64(char *out, uint64_t v, bool minus) {
+    char d[20];
+    size_t n = 0;
+    do { d[n++] = (char)('0' + v % 10U); v /= 10U; } while (v);
+    if (minus) *out++ = '-';
+    while (n) *out++ = d[--n];
+    *out = '\0';
+}
+
 static esp_err_t h_nvs_get(httpd_req_t *req) {
     if (!require_auth(req, false)) return ESP_OK;
     if (nvs_area_busy(req)) return ESP_OK;
@@ -1408,8 +1509,8 @@ static esp_err_t h_nvs_get(httpd_req_t *req) {
                 else if (info.type == NVS_TYPE_I16) { int16_t v = 0; nvs_get_i16(h, info.key, &v); snprintf(vbuf, sizeof(vbuf), "%d", (int)v); }
                 else if (info.type == NVS_TYPE_U32) { uint32_t v = 0; nvs_get_u32(h, info.key, &v); snprintf(vbuf, sizeof(vbuf), "%" PRIu32, v); }
                 else if (info.type == NVS_TYPE_I32) { int32_t v = 0; nvs_get_i32(h, info.key, &v); snprintf(vbuf, sizeof(vbuf), "%" PRId32, v); }
-                else if (info.type == NVS_TYPE_U64) { uint64_t v = 0; nvs_get_u64(h, info.key, &v); snprintf(vbuf, sizeof(vbuf), "%" PRIu64, v); }
-                else if (info.type == NVS_TYPE_I64) { int64_t v = 0; nvs_get_i64(h, info.key, &v); snprintf(vbuf, sizeof(vbuf), "%" PRId64, v); }
+                else if (info.type == NVS_TYPE_U64) { uint64_t v = 0; nvs_get_u64(h, info.key, &v); fmt_u64(vbuf, v, false); }
+                else if (info.type == NVS_TYPE_I64) { int64_t v = 0; nvs_get_i64(h, info.key, &v); fmt_u64(vbuf, v < 0 ? 0U - (uint64_t)v : (uint64_t)v, v < 0); }
                 else if (info.type == NVS_TYPE_STR) { size_t sz = sizeof(vbuf); if (nvs_get_str(h, info.key, vbuf, &sz) != ESP_OK) snprintf(vbuf, sizeof(vbuf), "(long)"); }
                 else if (info.type == NVS_TYPE_BLOB) { size_t sz = 0; nvs_get_blob(h, info.key, NULL, &sz); snprintf(vbuf, sizeof(vbuf), "(%u B blob)", (unsigned)sz); }
                 cJSON_AddStringToObject(o, "value", vbuf);
@@ -1588,6 +1689,8 @@ static esp_err_t web_start_locked(void) {
         { "/api/wifi/connect",    HTTP_POST, h_wifi_connect, NULL },
         { "/api/wifi/disconnect", HTTP_POST, h_wifi_disc,    NULL },
         { "/api/wifi/forget",     HTTP_POST, h_wifi_forget,  NULL },
+        { "/api/hotspot",         HTTP_GET,  h_hotspot_get,  NULL },
+        { "/api/hotspot",         HTTP_POST, h_hotspot_post, NULL },
         { "/api/gh/releases",     HTTP_GET,  h_gh_rels,      NULL },
         { "/api/gh/action",       HTTP_POST, h_gh_action,    NULL },
         { "/api/settings",        HTTP_POST, h_settings,     NULL },

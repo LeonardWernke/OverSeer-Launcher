@@ -1,8 +1,10 @@
 #include "configuration_manager/configuration_manager.h"
 
 #include <stdio.h>
+#include <stdlib.h>
 #include <string.h>
 #include "logging_manager/logging_manager.h"
+#include "network_manager/network_logic.h"
 #include "nvs.h"
 #include "nvs_flash.h"
 
@@ -138,15 +140,14 @@ esp_err_t rlp_cfg_reset_defaults(void) {
     return rlp_cfg_save_scrubbed();
 }
 
-esp_err_t rlp_cfg_backup_to_storage(void) {
-    rlp_cfg_sanitize(&s_cfg);
+static esp_err_t write_backup(const rlp_config_t *c) {
     /* Atomic write: tmp file -> flush -> rename over live backup */
     FILE *f = fopen(RLP_CFG_TMP_PATH, "wb");
     if (!f) return ESP_FAIL;
-    size_t n = fwrite(&s_cfg, 1, sizeof(s_cfg), f);
+    size_t n = fwrite(c, 1, sizeof(*c), f);
     fflush(f);
     fclose(f);
-    if (n != sizeof(s_cfg)) {
+    if (n != sizeof(*c)) {
         remove(RLP_CFG_TMP_PATH);
         return ESP_FAIL;
     }
@@ -155,20 +156,61 @@ esp_err_t rlp_cfg_backup_to_storage(void) {
         remove(RLP_CFG_TMP_PATH);
         return ESP_FAIL;
     }
-    rlp_log_event(RLP_LOG_INFO, "cfg", "Atomic backup saved to %s", RLP_CFG_BAK_PATH);
     return ESP_OK;
 }
 
-esp_err_t rlp_cfg_restore_from_storage(void) {
+static bool read_backup(rlp_config_t *c) {
     FILE *f = fopen(RLP_CFG_BAK_PATH, "rb");
-    if (!f) return ESP_ERR_NOT_FOUND;
-    rlp_config_t bak;
-    size_t n = fread(&bak, 1, sizeof(bak), f);
+    if (!f) return false;
+    size_t n = fread(c, 1, sizeof(*c), f);
     fclose(f);
-    if (n != sizeof(bak) || !rlp_cfg_validate(&bak)) return ESP_ERR_INVALID_CRC;
-    s_cfg = bak;
-    rlp_log_event(RLP_LOG_INFO, "cfg", "Restored config from backup");
-    return rlp_cfg_save();
+    return n == sizeof(*c) && rlp_cfg_validate(c);
+}
+
+static void drop_networks(rlp_config_t *c) {
+    memset(c->saved_nets, 0, sizeof(c->saved_nets));
+    c->saved_net_count = 0;
+    rlp_cfg_sanitize(c);
+}
+
+/* The backup holds no Wi-Fi networks: a forgotten password must not stay in a file. */
+esp_err_t rlp_cfg_backup_to_storage(void) {
+    rlp_config_t *c = malloc(sizeof(*c));
+    if (!c) return ESP_ERR_NO_MEM;
+    *c = s_cfg;
+    drop_networks(c);
+    esp_err_t err = write_backup(c);
+    free(c);
+    if (err == ESP_OK) rlp_log_event(RLP_LOG_INFO, "cfg", "Settings backed up, without Wi-Fi networks");
+    return err;
+}
+
+/* Keeps the networks that are saved now. */
+esp_err_t rlp_cfg_restore_from_storage(void) {
+    rlp_config_t *c = malloc(sizeof(*c));
+    if (!c) return ESP_ERR_NO_MEM;
+    esp_err_t err = read_backup(c) ? ESP_OK : ESP_ERR_NOT_FOUND;
+    if (err == ESP_OK) {
+        memcpy(c->saved_nets, s_cfg.saved_nets, sizeof(c->saved_nets));
+        c->saved_net_count = s_cfg.saved_net_count;
+        s_cfg = *c;
+        rlp_log_event(RLP_LOG_INFO, "cfg", "Restored config from backup");
+        err = rlp_cfg_save();
+    }
+    memset(c, 0, sizeof(*c));
+    free(c);
+    return err;
+}
+
+void rlp_cfg_clean_old_backup(void) {
+    rlp_config_t *c = malloc(sizeof(*c));
+    if (!c) return;
+    if (read_backup(c) && c->saved_net_count > 0U) {
+        drop_networks(c);
+        write_backup(c);
+        rlp_log_event(RLP_LOG_INFO, "cfg", "Wi-Fi networks removed from the old backup");
+    }
+    free(c);
 }
 
 esp_err_t rlp_sec_set_github_token(const char *token) {
@@ -210,16 +252,8 @@ esp_err_t rlp_sec_clear_github_token(void) {
     return rlp_sec_set_github_token("");
 }
 
-static bool is_valid_6digit_pin(const char *pin) {
-    if (!pin || strlen(pin) != 6) return false;
-    for (int i = 0; i < 6; ++i) {
-        if (pin[i] < '0' || pin[i] > '9') return false;
-    }
-    return true;
-}
-
 esp_err_t rlp_sec_set_web_pin(const char *pin) {
-    if (!is_valid_6digit_pin(pin)) return ESP_ERR_INVALID_ARG;
+    if (!rlp_netl_pin_ok(pin)) return ESP_ERR_INVALID_ARG;
     nvs_handle_t h = 0;
     esp_err_t err = nvs_open(RLP_NVS_SEC_NS, NVS_READWRITE, &h);
     if (err != ESP_OK) return err;
@@ -231,7 +265,7 @@ esp_err_t rlp_sec_set_web_pin(const char *pin) {
 }
 
 bool rlp_sec_has_custom_web_pin(void) {
-    char tmp[8];
+    char tmp[RLP_WEB_PIN_MAX + 1U];
     return rlp_sec_get_web_pin(tmp, sizeof(tmp));
 }
 
@@ -243,7 +277,7 @@ bool rlp_sec_get_web_pin(char *out_buf, size_t out_len) {
     size_t sz = out_len;
     esp_err_t err = nvs_get_str(h, RLP_NVS_KEY_PIN, out_buf, &sz);
     nvs_close(h);
-    if (err == ESP_OK && is_valid_6digit_pin(out_buf)) return true;
+    if (err == ESP_OK && rlp_netl_pin_ok(out_buf)) return true;
     out_buf[0] = '\0';
     return false;
 }

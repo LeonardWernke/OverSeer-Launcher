@@ -2,6 +2,13 @@
 
 #include <stdbool.h>
 #include <stdint.h>
+#include "sdkconfig.h"
+
+#if !CONFIG_IDF_TARGET_ESP32
+/* The switch below is made for the registers of the ESP32. */
+void rlp_flash_boost_start(void) {}
+const char *rlp_flash_boost_str(void) { return "Standard"; }
+#else
 #include "bootloader_flash_config.h"
 #include "esp32/rom/cache.h"
 #include "esp32/rom/spi_flash.h"
@@ -118,3 +125,4 @@ void rlp_flash_boost_start(void) {
 }
 
 const char *rlp_flash_boost_str(void) { return s_mode; }
+#endif

@@ -22,7 +22,7 @@ static void build_valid_header(uint8_t buf[RLP_SD_FW_HEADER_MIN_LEN],
                                const char *name, const char *ver) {
     memset(buf, 0, RLP_SD_FW_HEADER_MIN_LEN);
     buf[0] = RLP_SD_FW_IMG_MAGIC;
-    put_le16(buf + 12U, RLP_SD_FW_CHIP_ESP32);
+    put_le16(buf + 12U, RLP_SD_FW_CHIP);
     put_le32(buf + RLP_SD_FW_APP_DESC_OFFSET, RLP_SD_FW_APP_DESC_MAGIC);
     if (ver) {
         size_t n = strlen(ver);
@@ -320,8 +320,8 @@ static void test_locate_app(void) {
     put_part(buf, 1U, 0x00U, 0x10U, 0x10000U, 0x4000U, "ota_0");
     put_part(buf, 2U, 0x00U, 0x00U, 0x14000U, 0x4000U, "factory");
     put_part_md5(buf, 3U);
-    write_synth_app(buf + 0x10000U, RLP_SD_FW_CHIP_ESP32, 1U, 260U, 0U, 0U, "ota_app", "0.9", sha);
-    uint32_t fac_len = write_synth_app(buf + 0x14000U, RLP_SD_FW_CHIP_ESP32, 2U, 260U, 100U, 0U,
+    write_synth_app(buf + 0x10000U, RLP_SD_FW_CHIP, 1U, 260U, 0U, 0U, "ota_app", "0.9", sha);
+    uint32_t fac_len = write_synth_app(buf + 0x14000U, RLP_SD_FW_CHIP, 2U, 260U, 100U, 0U,
                                        "fac_app", "1.0", sha);
     m.size = cap;
     assert(rlp_sd_fw_locate_app(mem_read, &m, (uint32_t)cap, &info) == RLP_SD_LOC_OK);
@@ -337,7 +337,7 @@ static void test_locate_app(void) {
     memset(buf, 0xFF, cap);
     put_part(buf, 0U, 0x00U, 0x10U, 0x10000U, 0x4000U, "ota_0");
     /* 24 + 8 + 256 = 288; +1 checksum = 289 -> pad 15 -> 304; +32 hash = 336. */
-    uint32_t ota_len = write_synth_app(buf + 0x10000U, RLP_SD_FW_CHIP_ESP32, 1U, 256U, 0U, 1U,
+    uint32_t ota_len = write_synth_app(buf + 0x10000U, RLP_SD_FW_CHIP, 1U, 256U, 0U, 1U,
                                        "ota_only", "3.0", sha);
     assert(ota_len == 336U);
     assert(rlp_sd_fw_locate_app(mem_read, &m, (uint32_t)cap, &info) == RLP_SD_LOC_OK);
@@ -350,7 +350,7 @@ static void test_locate_app(void) {
           24 + 8 + 271 = 303; +1 checksum = 304 (pad 0), +32 hash = 336). */
     memset(buf, 0xFF, cap);
     put_part(buf, 0U, 0x00U, 0x10U, 0x10000U, 0x4000U, "ota_0");
-    uint32_t len_exact = write_synth_app(buf + 0x10000U, RLP_SD_FW_CHIP_ESP32, 1U, 271U, 0U, 1U,
+    uint32_t len_exact = write_synth_app(buf + 0x10000U, RLP_SD_FW_CHIP, 1U, 271U, 0U, 1U,
                                          "exact", "3.1", sha);
     assert(len_exact == 336U);
     assert(rlp_sd_fw_locate_app(mem_read, &m, (uint32_t)cap, &info) == RLP_SD_LOC_OK);
@@ -363,15 +363,15 @@ static void test_locate_app(void) {
     /* 9. Segment length 0xFFFFFFF0 (overflow guard). */
     memset(buf, 0xFF, cap);
     put_part(buf, 0U, 0x00U, 0x10U, 0x10000U, 0x4000U, "ota_0");
-    write_synth_app(buf + 0x10000U, RLP_SD_FW_CHIP_ESP32, 1U, 0xFFFFFFF0U, 0U, 0U,
+    write_synth_app(buf + 0x10000U, RLP_SD_FW_CHIP, 1U, 0xFFFFFFF0U, 0U, 0U,
                     "boom", "1.0", sha);
     m.size = cap;
     assert(rlp_sd_fw_locate_app(mem_read, &m, (uint32_t)cap, &info) == RLP_SD_LOC_DAMAGED);
 
     /* 10. Segment count 0 and 17 rejected. */
-    write_synth_app(buf + 0x10000U, RLP_SD_FW_CHIP_ESP32, 0U, 256U, 0U, 0U, "z", "1", sha);
+    write_synth_app(buf + 0x10000U, RLP_SD_FW_CHIP, 0U, 256U, 0U, 0U, "z", "1", sha);
     assert(rlp_sd_fw_locate_app(mem_read, &m, (uint32_t)cap, &info) == RLP_SD_LOC_DAMAGED);
-    write_synth_app(buf + 0x10000U, RLP_SD_FW_CHIP_ESP32, 17U, 256U, 0U, 0U, "m", "1", sha);
+    write_synth_app(buf + 0x10000U, RLP_SD_FW_CHIP, 17U, 256U, 0U, 0U, "m", "1", sha);
     assert(rlp_sd_fw_locate_app(mem_read, &m, (uint32_t)cap, &info) == RLP_SD_LOC_DAMAGED);
 
     /* 11. Partition table with no app entry -> NO_APP. */
@@ -401,7 +401,7 @@ static void test_locate_app(void) {
     memset(buf, 0xFF, cap);
     put_part(buf, 0U, 0x00U, 0x10U, 0x10000U, 0x4000U, "ota_0");
     put_part(buf, 1U, 0x01U, 0x82U, 0x18000U, 0x4000U, "spiffs");
-    write_synth_app(buf + 0x10000U, RLP_SD_FW_CHIP_ESP32, 1U, 256U, 0U, 0U, "fsapp", "1.0", sha);
+    write_synth_app(buf + 0x10000U, RLP_SD_FW_CHIP, 1U, 256U, 0U, 0U, "fsapp", "1.0", sha);
     assert(rlp_sd_fw_locate_app(mem_read, &m, (uint32_t)cap, &info) == RLP_SD_LOC_OK);
     assert(!info.has_data_fs);
 

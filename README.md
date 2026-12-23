@@ -10,7 +10,7 @@
 
 </div>
 
-OverSeer lives in its own flash slot and keeps one app next to it. **RESET brings you back**, whatever the app does with the screen. It is native ESP-IDF 5.5.3 with LVGL 8.3, made for the **Sunton `ESP32-2432S024R`** (2.4" "CYD", 4 MB flash, no PSRAM).
+OverSeer lives in its own flash slot and keeps one app next to it. **RESET brings you back**, whatever the app does with the screen. It is native ESP-IDF 5.5.3 with LVGL 8.3, made for the **Sunton `ESP32-2432S024R`** (2.4" "CYD", 4 MB flash, no PSRAM). Nine more boards build, but are [not tested yet](HARDWARE_COMPATIBILITY.md).
 
 ![Screens: Home, Get apps, versions, install, Files, Settings, App space, Web access](docs/images/screens.png)
 
@@ -30,6 +30,8 @@ OverSeer lives in its own flash slot and keeps one app next to it. **RESET bring
 | **Keeps your data** | The old app's data goes to the SD card before a new app replaces it, and returns with the app |
 | **Files** | Copy, move, rename and delete on the SD card, on the screen or in the browser |
 | **Web access** | Over your Wi-Fi or the board's own hotspot. Always HTTPS, always with a PIN |
+| **Your hotspot** | Choose its name and password, or hide it |
+| **Privacy** | No account, no tracking, another hardware address in each Wi-Fi network. [What leaves the board](docs/PRIVACY.md) |
 | **Remote access** | Reach the web page from outside through your own private network, without an open router port. [How](docs/REMOTE_ACCESS.md) |
 | **Safe updates** | Launcher updates must be signed with your key. A bad one rolls back by itself |
 | **Recovery** | The bootloader repairs a damaged partition table and stops an app that crashes again and again. A launcher backup is kept on the SD card |

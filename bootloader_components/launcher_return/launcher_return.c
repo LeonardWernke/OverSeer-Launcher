@@ -22,6 +22,7 @@
  */
 #include <stdbool.h>
 #include <string.h>
+#include "sdkconfig.h"
 #include "bootloader_common.h"
 #include "bootloader_config.h"
 #include "bootloader_flash_priv.h"
@@ -42,7 +43,12 @@
 /* Second name: launchers from before the rename */
 static const char *const LAUNCHER_NAMES[] = { "overseer", "rl_phantom_24" };
 
-/* Same content as partitions/partitions_overseer_4mb.csv */
+/* Same content as partitions/partitions_overseer_4mb.csv or partitions_overseer_16mb.csv */
+#if CONFIG_ESPTOOLPY_FLASHSIZE_16MB
+#define APP_SPACE_SIZE 0xE90000
+#else
+#define APP_SPACE_SIZE 0x290000
+#endif
 #define PART(t, s, off, len, name) \
     { .magic = ESP_PARTITION_MAGIC, .type = (t), .subtype = (s), .pos = { (off), (len) }, .label = name }
 static const esp_partition_info_t DEFAULT_TABLE[] = {
@@ -50,7 +56,7 @@ static const esp_partition_info_t DEFAULT_TABLE[] = {
     PART(PART_TYPE_DATA, PART_SUBTYPE_DATA_RF, 0xD000, 0x1000, "phy_init"),
     PART(PART_TYPE_DATA, PART_SUBTYPE_DATA_OTA, 0xE000, 0x2000, "otadata"),
     PART(PART_TYPE_APP, PART_SUBTYPE_OTA_FLAG, 0x10000, 0x150000, "ota_0"),
-    PART(PART_TYPE_APP, PART_SUBTYPE_OTA_FLAG + 1, 0x170000, 0x290000, "ota_1"),
+    PART(PART_TYPE_APP, PART_SUBTYPE_OTA_FLAG + 1, 0x170000, APP_SPACE_SIZE, "ota_1"),
     PART(PART_TYPE_DATA, 0x82, 0x160000, 0x10000, "seerfs"),
 };
 
@@ -69,7 +75,9 @@ static const char *TAG = "rlp_return";
 #define STAY_ADDR      0xD000U
 #define STAY_MARK      0x59415453U
 #define BOOT_PIN       0U
-#define GREEN_LED_PIN  16U /* On at low level */
+#if CONFIG_IDF_TARGET_ESP32
+#define GREEN_LED_PIN  16U /* On at low level. The supported ESP32-S3 boards have no such light */
+#endif
 #define BOOT_WAIT_MS   2000U
 #define BOOT_HELD_MS   40U
 #define BOOT_RELEASE_MS 5000U
@@ -85,15 +93,19 @@ static bool boot_button_pressed(void) {
     esp_rom_gpio_pad_select_gpio(BOOT_PIN);
     PIN_INPUT_ENABLE(IO_MUX_GPIO0_REG);
     esp_rom_gpio_pad_pullup_only(BOOT_PIN);
+#ifdef GREEN_LED_PIN
     esp_rom_gpio_pad_select_gpio(GREEN_LED_PIN);
     REG_WRITE(GPIO_OUT_W1TC_REG, 1U << GREEN_LED_PIN);
     REG_WRITE(GPIO_ENABLE_W1TS_REG, 1U << GREEN_LED_PIN);
+#endif
     uint32_t held = 0;
     for (uint32_t ms = 0; ms < BOOT_WAIT_MS && held < BOOT_HELD_MS; ms += 5U) {
         esp_rom_delay_us(5000);
         held = (REG_READ(GPIO_IN_REG) & (1U << BOOT_PIN)) == 0U ? held + 5U : 0U;
     }
+#ifdef GREEN_LED_PIN
     REG_WRITE(GPIO_ENABLE_W1TC_REG, 1U << GREEN_LED_PIN);
+#endif
     /* The launcher takes a held BOOT button as the wish for Recovery: wait until it is released. */
     for (uint32_t ms = 0; held >= BOOT_HELD_MS && ms < BOOT_RELEASE_MS; ms += 5U) {
         if ((REG_READ(GPIO_IN_REG) & (1U << BOOT_PIN)) != 0U) break;

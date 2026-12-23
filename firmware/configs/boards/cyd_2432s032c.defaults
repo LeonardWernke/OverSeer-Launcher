@@ -1,0 +1,2 @@
+# ESP32-2432S032C (3.2 inch, capacitive touch)
+CONFIG_RLP_BOARD_S032C=y

@@ -2,7 +2,7 @@
 
 #include <stdlib.h>
 #include <string.h>
-#include "board_cyd_2432s024r.h"
+#include "board.h"
 #include "boot/eye_render.h"
 #include "configuration_manager/configuration_manager.h"
 #include "display/ili9341_driver.h"

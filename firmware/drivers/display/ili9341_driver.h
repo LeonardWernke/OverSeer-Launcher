@@ -7,6 +7,8 @@ esp_err_t rlp_lcd_init(uint8_t rotation, uint8_t brightness);
 void      rlp_lcd_set_brightness(uint8_t brightness);
 uint8_t   rlp_lcd_get_brightness(void);
 void      rlp_lcd_set_rotation(uint8_t rotation);
+/** Call after RLP_PREF_LCD_COLORS has changed. Panels of one board type differ. */
+void      rlp_lcd_apply_colors(void);
 void      rlp_lcd_set_sleep(bool sleep_on);
 bool      rlp_lcd_is_sleeping(void);
 /** Full light that stays on over the restart into an app. Apps for the 2.8 inch board switch

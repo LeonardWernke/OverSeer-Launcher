@@ -30,7 +30,7 @@ Any other VPN into your home works as well. If it uses its own host name, start 
 
 ## Keep it safe
 
-- **Do not open a port in the router and do not use `tailscale funnel`.** Both put the page on the public internet, where a 6-digit PIN is the only lock.
+- **Do not open a port in the router and do not use `tailscale funnel`.** Both put the page on the public internet, where a PIN is the only lock.
 - The bridge listens only on `127.0.0.1` and sends nothing when the certificate is a different one.
 - The certificate changes after **Wipe device** or a self-destruct. Then start the bridge with the new fingerprint.
 

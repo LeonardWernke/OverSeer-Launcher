@@ -1,5 +1,6 @@
 #include "app_manager/app_catalog.h"
 
+#include "board.h"
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -226,11 +227,11 @@ esp_err_t rlp_cat_load_list(const char *query, rlp_cat_order_t order, uint8_t pa
     int n;
     if (enc_q[0]) {
         n = snprintf(j->url, sizeof(j->url),
-                     "%s?category=CYD&order_by=%s&page=%u&q=%s",
+                     "%s?category=" RLP_CATALOG "&order_by=%s&page=%u&q=%s",
                      RLP_CAT_API_BASE, ord, srv_page, enc_q);
     } else {
         n = snprintf(j->url, sizeof(j->url),
-                     "%s?category=CYD&order_by=%s&page=%u",
+                     "%s?category=" RLP_CATALOG "&order_by=%s&page=%u",
                      RLP_CAT_API_BASE, ord, srv_page);
     }
     if (n <= 0 || (size_t)n >= sizeof(j->url)) {

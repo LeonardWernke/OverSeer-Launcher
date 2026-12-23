@@ -64,11 +64,15 @@ What it cannot do:
 
 ## Web access
 
-1. **Settings > Web access**: choose **Wi-Fi** or **Hotspot**. The screen shows the address, the PIN and the certificate fingerprint. For the hotspot it also shows the network name and password.
+1. **Settings > Web access**: choose **Wi-Fi** or **Hotspot**. The screen shows the address, the PIN and the certificate fingerprint. For the hotspot it also shows the network name and password. **Edit** changes them, makes a new random password, or hides the name. If the hotspot is on, it starts again and your devices have to join again. The web page has the same settings on its **Wi-Fi** tab.
 2. Open the address. The browser warns because the board made its own certificate. Compare the fingerprint with the screen, then continue.
 3. Enter the PIN. A session lasts 30 minutes. Five wrong PINs lock the login for a minute.
 
 The page can install apps, manage SD files, edit small text files, join Wi-Fi, change settings, and edit NVS values of apps. It cannot turn on unsigned apps, approve an update key, or use **Wipe device**. It can erase the board only if you allowed that at the screen, see [Self-destruct](#self-destruct). While the board downloads, the page is offline; follow the progress on the screen.
+
+### Privacy
+
+**Settings > Privacy** has the made-up hardware address, the clock from the internet, and **Clear logs**. [docs/PRIVACY.md](docs/PRIVACY.md) lists what leaves the board.
 
 ### From outside your home
 
@@ -84,6 +88,7 @@ Set the source under **Advanced > Update source**, then use **Launcher update**.
 
 ## When something is wrong
 
+- **Colors are wrong** (like a photo negative, or red and blue changed over): tap **Settings > Advanced > Screen colors** until they are right.
 - **Touch is off:** hold **BOOT** for 3 seconds while the launcher runs to calibrate.
 - **The launcher does not start well:** hold **BOOT** at power-on for **Recovery**. It offers rollback and the launcher backup from the SD card (`/launcher`).
 - **"SD card needed" after RESET:** a large app is in flash and OverSeer is on the card. Insert the card, or press **BOOT** to start the app again.

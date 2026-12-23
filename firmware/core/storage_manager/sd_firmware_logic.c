@@ -88,7 +88,7 @@ bool rlp_sd_fw_parse_header(const uint8_t *buf, size_t len, rlp_sd_fw_header_t *
 
     if (len < RLP_SD_FW_HEADER_MIN_LEN) return false;
     if (buf[0] != RLP_SD_FW_IMG_MAGIC) return false;
-    if (read_le16(buf + 12U) != RLP_SD_FW_CHIP_ESP32) return false;
+    if (read_le16(buf + 12U) != RLP_SD_FW_CHIP) return false;
 
     const uint8_t *desc = buf + RLP_SD_FW_APP_DESC_OFFSET;
     if (read_le32(desc) != RLP_SD_FW_APP_DESC_MAGIC) return false;
@@ -193,7 +193,7 @@ rlp_sd_fw_locate_err_t rlp_sd_fw_locate_app(rlp_sd_fw_read_fn read_fn,
         return RLP_SD_LOC_OK;
     }
 
-    if (hdr[0] == RLP_SD_FW_IMG_MAGIC && read_le16(hdr + 12U) != RLP_SD_FW_CHIP_ESP32) {
+    if (hdr[0] == RLP_SD_FW_IMG_MAGIC && read_le16(hdr + 12U) != RLP_SD_FW_CHIP) {
         return RLP_SD_LOC_WRONG_CHIP;
     }
 
@@ -262,7 +262,7 @@ rlp_sd_fw_locate_err_t rlp_sd_fw_locate_app(rlp_sd_fw_read_fn read_fn,
     uint32_t max_len = (best_size < file_rem) ? best_size : file_rem;
     if (!read_fn(ctx, best_off, hdr, sizeof(hdr))) return RLP_SD_LOC_DAMAGED;
 
-    if (hdr[0] == RLP_SD_FW_IMG_MAGIC && read_le16(hdr + 12U) != RLP_SD_FW_CHIP_ESP32) {
+    if (hdr[0] == RLP_SD_FW_IMG_MAGIC && read_le16(hdr + 12U) != RLP_SD_FW_CHIP) {
         return RLP_SD_LOC_WRONG_CHIP;
     }
     if (!rlp_sd_fw_parse_header(hdr, sizeof(hdr), &parsed)) {

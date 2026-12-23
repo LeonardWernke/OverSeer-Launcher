@@ -1,0 +1,32 @@
+# Privacy
+
+OverSeer has no account and sends no usage data. This page lists everything that leaves the board.
+
+## On the air
+
+| What | Default | Change it |
+| :--- | :--- | :--- |
+| Hardware (MAC) address | Made up. Each Wi-Fi network sees another one, and always the same one, so the router knows the board again. A board without saved networks uses a random one | **Settings > Privacy > Private address** |
+| Device name for the router | None | |
+| Hotspot name | `OverSeer-` and four random characters, not a part of the hardware address | **Settings > Web access > Edit** |
+| Names of saved networks | Not sent out. The board listens without sending, and joins only a network it hears. Exception: when a network with a hidden name is near and no saved one is found, it asks for the last saved name | |
+
+## To the internet
+
+| Server | When | What it sees |
+| :--- | :--- | :--- |
+| `pool.ntp.org` | When Wi-Fi connects, then about every hour. With **Clock from internet** off: only if a download needs the time and the board has none | Your IP address |
+| `api.launcherhub.net` | When you open **Get apps** or look for app updates | Your IP address, your search, the app, the board type |
+| The server with the app file, often GitHub | When you install or save an app | Your IP address, the file |
+| GitHub | When you look for launcher updates, or by itself if you switched that on | Your IP address, the repository, and your token if you set one |
+
+The board calls itself `OverSeer`, without a version. If you use the app list on the web page, your browser asks LauncherHub itself.
+
+## On the board
+
+- Wi-Fi passwords, the web PIN and the keys are in flash, which is **not encrypted**. Anyone who holds the board can read them.
+- The settings backup holds no Wi-Fi networks. The launcher removes them from backups of older versions at the next start.
+- Logs and the report have no network names and no IP addresses. **Settings > Privacy > Clear logs** deletes them.
+- **Settings > Advanced > Wipe device** erases everything, also the secret that the made-up addresses come from.
+
+Installed apps are separate programs. None of this applies to them while they run.

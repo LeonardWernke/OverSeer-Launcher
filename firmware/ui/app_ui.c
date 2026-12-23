@@ -3,7 +3,7 @@
 #include <stdarg.h>
 #include <stdio.h>
 #include <string.h>
-#include "board_cyd_2432s024r.h"
+#include "board.h"
 #include "boot/ui_boot.h"
 #include "display/ili9341_driver.h"
 #include "esp_system.h"
@@ -40,6 +40,7 @@ rlp_gh_release_t g_ui_rel;
 lv_obj_t *g_hdr_wifi  = NULL;
 lv_obj_t *g_dyn_lbl   = NULL;
 lv_obj_t *g_dyn_sub   = NULL;
+lv_obj_t *g_dyn_sub2  = NULL;
 lv_obj_t *g_dyn_extra = NULL;
 lv_obj_t *g_bl_lbl    = NULL;
 lv_obj_t *g_prog_bar  = NULL;
@@ -305,6 +306,7 @@ void ui_clear_refs(void) {
     g_hdr_wifi = NULL;
     g_dyn_lbl = NULL;
     g_dyn_sub = NULL;
+    g_dyn_sub2 = NULL;
     g_dyn_extra = NULL;
     g_bl_lbl = NULL;
     g_prog_bar = NULL;
@@ -320,7 +322,7 @@ void ui_update_hdr_wifi(void) {
     ui_palette_t p = ui_pal();
     rlp_net_status_t ns;
     rlp_net_get_status(&ns);
-    char ssid[33], pass[16], ip[16];
+    char ssid[33], pass[RLP_AP_PASS_MAX + 1], ip[16];
     char now[12] = "", txt[32];
     struct tm t;
     if (g_view != RLP_VIEW_CLOCK && rlp_clock_now(&t)) {
@@ -1078,6 +1080,8 @@ void ui_open_view(rlp_view_t v) {
         case RLP_VIEW_SETTINGS:       ui_render_settings(); break;
         case RLP_VIEW_WIFI:           ui_render_wifi(); break;
         case RLP_VIEW_WEB_ACCESS:     ui_render_web_access(); break;
+        case RLP_VIEW_HOTSPOT:        ui_render_hotspot(); break;
+        case RLP_VIEW_PRIVACY:        ui_render_privacy(); break;
         case RLP_VIEW_DISPLAY:        ui_render_display(); break;
         case RLP_VIEW_STARTUP:        ui_render_startup(); break;
         case RLP_VIEW_APP_SPACE:      ui_render_app_space(); break;

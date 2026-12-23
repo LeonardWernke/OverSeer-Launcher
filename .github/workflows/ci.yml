@@ -107,7 +107,7 @@ jobs:
             -o /tmp/test_app_stream_logic
           /tmp/test_app_stream_logic
           gcc -std=gnu11 -Wall -Wextra -Werror \
-            -Ifirmware/core \
+            -Ifirmware/core -Ihardware \
             tests/test_app_catalog_logic.c \
             firmware/core/app_manager/app_catalog_logic.c \
             -o /tmp/test_app_catalog_logic
@@ -138,6 +138,12 @@ jobs:
             -o /tmp/test_app_fix_logic
           /tmp/test_app_fix_logic
           gcc -std=gnu11 -Wall -Wextra -Werror \
+            -Ifirmware/core \
+            tests/test_network_logic.c \
+            firmware/core/network_manager/network_logic.c \
+            -o /tmp/test_network_logic
+          /tmp/test_network_logic
+          gcc -std=gnu11 -Wall -Wextra -Werror \
             -Iloader \
             tests/test_loader.c \
             loader/fat_read.c \
@@ -161,7 +167,7 @@ jobs:
         run: python3 scripts/host_tests.py
       - name: Build unsigned release metadata bundle (no private key in CI)
         run: |
-          python3 scripts/release.py --skip-build --version 2.0.0 --build 200 --out-dir release
+          python3 scripts/release.py --skip-build --version 2.1.0 --build 210 --out-dir release
           cat release/SHA256SUMS
       - name: Upload build artifacts
         uses: actions/upload-artifact@v4
@@ -172,3 +178,22 @@ jobs:
             release/manifest.json
             release/SHA256SUMS
             release/RELEASE_NOTES.md
+
+  other-boards:
+    runs-on: ubuntu-latest
+    needs: host-and-c-tests
+    strategy:
+      fail-fast: false
+      matrix:
+        env: [cyd_2432s028r, cyd_2432s028r_2usb, cyd_2432w328c, cyd_2432s032r, cyd_2432s032c, cyd_3248s035r, cyd_3248s035c, es3c28p, tdeck]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Install PlatformIO
+        run: pip install platformio
+      - name: Build
+        run: pio run -e ${{ matrix.env }}
+      - name: Launcher must fit its slot (95 % of 1344 KB)
+        run: test "$(stat -c %s .pio/build/${{ matrix.env }}/firmware.bin)" -le 1307443

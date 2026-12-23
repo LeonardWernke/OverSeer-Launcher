@@ -12,6 +12,9 @@ static const char *const kPrefKeys[RLP_PREF_COUNT] = {
     "time_zone",
     "clock_12h",
     "turn_apps",
+    "private_mac",
+    "auto_clock",
+    "lcd_colors",
 };
 
 static const uint32_t kPrefDefaults[RLP_PREF_COUNT] = {
@@ -22,6 +25,9 @@ static const uint32_t kPrefDefaults[RLP_PREF_COUNT] = {
     0U, /* RLP_PREF_TIME_ZONE */
     0U, /* RLP_PREF_CLOCK_12H */
     0U, /* RLP_PREF_TURN_APPS */
+    1U, /* RLP_PREF_PRIVATE_MAC */
+    1U, /* RLP_PREF_AUTO_CLOCK */
+    0U, /* RLP_PREF_LCD_COLORS */
 };
 
 static uint32_t s_vals[RLP_PREF_COUNT];

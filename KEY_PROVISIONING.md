@@ -39,7 +39,7 @@ Keep at least two **encrypted offline backups** of `release_priv.pem` (for examp
 1. Connect your PC or phone to the same Wi-Fi network as the board.
 2. Open `https://<device-ip>/` (shown on the LCD **Web access** screen and Home footer).
 3. Your browser warns about the self-signed certificate. Compare the browser certificate fingerprint with **`Cert: AB:CD:...`** on the LCD **Web access** screen before continuing.
-4. Enter the 6-digit PIN shown on the LCD (**Settings > Web access**) and click **Unlock**.
+4. Enter the PIN shown on the LCD (**Settings > Web access**) and click **Unlock**.
 5. Open the **Storage** tab, paste the contents of `release_pub.pem` into **Stage ECDSA P-256 Public Key**, and click **Stage Public Key**.
 
 Staging writes `/storage/pending_pub.pem`. It does **not** trust the key yet.
@@ -92,6 +92,7 @@ Use this order:
 What the firmware supports today (`firmware/core/update_manager/crypto_verify.c`):
 
 - **Lost private key:** Old firmware on the board keeps running. You can switch to a new key by generating a new key pair offline, staging its `release_pub.pem`, and tapping **`Approve Key`** on the physical LCD. The board does not require the old key to sign a replacement.
+- **Remove a key without a new one:** **Settings > Launcher update > Remove key**. The board refuses that key from then on, and launcher updates stop until you approve another.
 - **Leaked private key:** Generate a new key pair offline, stage the new public key, and tap **`Approve Key`** on the LCD right away so the leaked key is no longer active.
 
 **What is missing in the code today:**

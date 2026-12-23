@@ -10,7 +10,7 @@
 - **Remaining limits:**
   - The certificate is **self-signed**, so browsers show a security warning.
   - Checking the certificate fingerprint (`Cert: AB:CD:...` on the LCD **Web access** screen) is **manual**.
-  - Admin access relies on a **6-digit PIN** (rate-limited to 5 failures / 60 s in RAM, resets on reboot).
+  - Admin access relies on a **6-digit PIN** (or up to 12 digits; from the fifth wrong one in a row a lock of 60 s that doubles up to an hour; in RAM, resets on reboot).
   - **Flash contents are readable with physical access** (Secure Boot v2 and Flash Encryption are off).
 
 ## Controls Implemented
@@ -28,9 +28,9 @@
    - Approval performs a non-destructive backup swap (`release_pub.pem` -> `release_pub.bak` first); `rlp_crypto_recover_key_files()` restores `release_pub.bak` if power fails mid-swap.
    - Normal OTA firmware updates never modify `/storage/release_pub.pem`.
 3. **Web UI Authorization & Headers:**
-   - Per-boot random 6-digit Admin PIN (`esp_fill_random()`), or optional custom 6-digit PIN in `rlp_sec/web_pin`, displayed only on the physical LCD (**Settings > Web access**). The PIN is **never** printed on serial/UART0, persisted to `boot.log`, or returned by any API.
+   - Per-boot random 6-digit Admin PIN (`esp_fill_random()`), or optional custom PIN of 6 to 12 digits in `rlp_sec/web_pin`, displayed only on the physical LCD (**Settings > Web access**). The PIN is **never** printed on serial/UART0, persisted to `boot.log`, or returned by any API.
    - `POST /api/auth` issues 128-bit random `token` + `csrf` (`1800 s` TTL, max 2 sessions, constant-time compare).
-   - Rate limiter locks `POST /api/auth` for `60 s` (`HTTP 429`) after 5 failed attempts in 60 s (RAM-backed; resets on reboot).
+   - Rate limiter locks `POST /api/auth` (`HTTP 429`) for `60 s` after the fifth wrong PIN in a row, and twice as long after each further one, up to an hour (RAM-backed; resets on reboot).
    - Sensitive `GET`s (`/api/logs`, `/api/diag`, `/api/files`, `/api/wifi`, `/api/gh/releases`) require `X-RLP-Token`; ALL state-changing `POST`s require both `X-RLP-Token` and `X-RLP-CSRF`.
    - `GET /api/status` without a valid session returns `200` with only `{authRequired, locked: true, version, theme}`.
    - HTML responses set `Cache-Control: no-store`, `X-Content-Type-Options: nosniff`, `X-Frame-Options: DENY`, and `Referrer-Policy: no-referrer`.

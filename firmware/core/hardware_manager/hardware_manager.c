@@ -2,7 +2,7 @@
 
 #include <stdio.h>
 #include <string.h>
-#include "board_cyd_2432s024r.h"
+#include "board.h"
 #include "driver/gpio.h"
 #include "driver/i2c_master.h"
 #include "esp_adc/adc_oneshot.h"
@@ -12,7 +12,7 @@
 #include "esp_system.h"
 #include "logging_manager/logging_manager.h"
 
-#define RLP_GPIO_MAX 40
+#define RLP_GPIO_MAX GPIO_NUM_MAX
 
 static rlp_hw_info_t s_info;
 static const char *s_gpio_owners[RLP_GPIO_MAX];
@@ -27,7 +27,7 @@ esp_err_t rlp_hw_init(void) {
     esp_chip_info_t chip = {0};
     esp_chip_info(&chip);
     snprintf(s_info.chip_model, sizeof(s_info.chip_model),
-             (chip.model == CHIP_ESP32) ? "ESP32" : "ESP32-OTHER");
+             (chip.model == CHIP_ESP32) ? "ESP32" : (chip.model == CHIP_ESP32S3) ? "ESP32-S3" : "ESP32-OTHER");
     s_info.chip_revision = chip.revision;
     s_info.cores = chip.cores;
     s_info.cpu_mhz = CONFIG_ESP_DEFAULT_CPU_FREQ_MHZ;
@@ -41,19 +41,33 @@ esp_err_t rlp_hw_init(void) {
     }
     esp_read_mac(s_info.mac, ESP_MAC_WIFI_STA);
 
-    /* Reserve onboard GPIOs used by CYD hardware */
+    static const int kHigh[] = RLP_PINS_HIGH;
+    for (size_t i = 0; i < sizeof(kHigh) / sizeof(kHigh[0]); ++i) {
+        if (kHigh[i] < 0) continue;
+        gpio_set_level(kHigh[i], 1);
+        gpio_set_direction(kHigh[i], GPIO_MODE_OUTPUT);
+    }
+
+    /* Reserve the pins of the parts on the board */
     rlp_hw_gpio_reserve(RLP_LCD_PIN_MISO, "lcd/touch");
     rlp_hw_gpio_reserve(RLP_LCD_PIN_MOSI, "lcd/touch");
     rlp_hw_gpio_reserve(RLP_LCD_PIN_SCLK, "lcd/touch");
     rlp_hw_gpio_reserve(RLP_LCD_PIN_CS, "lcd");
     rlp_hw_gpio_reserve(RLP_LCD_PIN_DC, "lcd");
     rlp_hw_gpio_reserve(RLP_TFT_BL_GPIO, "backlight");
+#if RLP_TOUCH_CAP
+    rlp_hw_gpio_reserve(RLP_TOUCH_PIN_SDA, "touch");
+    rlp_hw_gpio_reserve(RLP_TOUCH_PIN_SCL, "touch");
+    rlp_hw_gpio_reserve(RLP_TOUCH_PIN_RST, "touch");
+    rlp_hw_gpio_reserve(RLP_TOUCH_PIN_INT, "touch");
+#else
     rlp_hw_gpio_reserve(RLP_TOUCH_PIN_CS, "touch");
     rlp_hw_gpio_reserve(RLP_TOUCH_PIN_IRQ, "touch");
-    rlp_hw_gpio_reserve(RLP_SD_PIN_SCK, "sd_vspi");
-    rlp_hw_gpio_reserve(RLP_SD_PIN_MISO, "sd_vspi");
-    rlp_hw_gpio_reserve(RLP_SD_PIN_MOSI, "sd_vspi");
-    rlp_hw_gpio_reserve(RLP_SD_PIN_CS, "sd_vspi");
+#endif
+    rlp_hw_gpio_reserve(RLP_SD_PIN_SCK, "sd");
+    rlp_hw_gpio_reserve(RLP_SD_PIN_MISO, "sd");
+    rlp_hw_gpio_reserve(RLP_SD_PIN_MOSI, "sd");
+    rlp_hw_gpio_reserve(RLP_SD_PIN_CS, "sd");
     rlp_hw_gpio_reserve(RLP_LED_R_GPIO, "rgb_led");
     rlp_hw_gpio_reserve(RLP_LED_G_GPIO, "rgb_led");
     rlp_hw_gpio_reserve(RLP_LED_B_GPIO, "rgb_led");
@@ -71,6 +85,7 @@ esp_err_t rlp_hw_init(void) {
     };
     gpio_config(&btn_cfg);
 
+#if RLP_LED_R_GPIO >= 0
     /* Common-anode RGB LED (HIGH = OFF) */
     gpio_config_t led_cfg = {
         .pin_bit_mask = (1ULL << RLP_LED_R_GPIO) | (1ULL << RLP_LED_G_GPIO) | (1ULL << RLP_LED_B_GPIO),
@@ -81,7 +96,9 @@ esp_err_t rlp_hw_init(void) {
     };
     gpio_config(&led_cfg);
     rlp_hw_set_rgb(false, false, false);
+#endif
 
+#if RLP_LDR_GPIO >= 0
     /* LDR light sensor (GPIO 34 = ADC1_CH6) */
     adc_oneshot_unit_init_cfg_t unit_cfg = {
         .unit_id = ADC_UNIT_1,
@@ -94,6 +111,7 @@ esp_err_t rlp_hw_init(void) {
         };
         adc_oneshot_config_channel(s_adc, ADC_CHANNEL_6, &ch_cfg);
     }
+#endif
 
     rlp_log_event(RLP_LOG_INFO, "hw", "%s rev%u.%u %ucores @%luMHz Flash=%luMB rst=%s",
                   s_info.chip_model, s_info.chip_revision / 100, s_info.chip_revision % 100,
@@ -122,9 +140,13 @@ bool rlp_hw_is_compatible(const char *expected_hw_id, char *out_reason, unsigned
 }
 
 void rlp_hw_set_rgb(bool r, bool g, bool b) {
+#if RLP_LED_R_GPIO >= 0
     gpio_set_level(RLP_LED_R_GPIO, r ? 0 : 1);
     gpio_set_level(RLP_LED_G_GPIO, g ? 0 : 1);
     gpio_set_level(RLP_LED_B_GPIO, b ? 0 : 1);
+#else
+    (void)r; (void)g; (void)b;
+#endif
 }
 
 int rlp_hw_read_ldr_raw(void) {

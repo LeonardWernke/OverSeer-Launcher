@@ -2,7 +2,8 @@
 
 #include <stdlib.h>
 #include <string.h>
-#include "board_cyd_2432s024r.h"
+#include "app_manager/app_prefs.h"
+#include "board.h"
 #include "driver/gpio.h"
 #include "driver/ledc.h"
 #include "driver/spi_master.h"
@@ -17,6 +18,7 @@
 static spi_device_handle_t s_lcd = NULL;
 static uint32_t s_panel_id = 0;
 static uint8_t  s_brightness = 210;
+static uint8_t  s_rotation = 1;
 static bool     s_sleeping = false;
 
 /* Bits in spi_transaction_t.user */
@@ -89,15 +91,24 @@ static uint32_t lcd_probe_id4(void) {
 void rlp_lcd_set_rotation(uint8_t rot) {
     if (!s_lcd) return;
     lcd_lock();
-    uint8_t m = 0x28;
-    switch (rot & 3) {
-        case 0: m = 0x48; break;
-        case 1: m = 0x28; break;
-        case 2: m = 0x88; break;
-        case 3: m = 0xE8; break;
-    }
+    static const uint8_t kMadctl[4] = RLP_LCD_MADCTL;
+    s_rotation = rot & 3U;
+    uint8_t m = kMadctl[s_rotation];
+    if (rlp_pref_get(RLP_PREF_LCD_COLORS) & 2U) m ^= 0x08U; /* Red and blue changed over */
     lcd_cmd_data(0x36, &m, 1);
     lcd_unlock();
+}
+
+static void lcd_send_inversion(void) {
+    lcd_cmd((RLP_LCD_INVERT != 0) != ((rlp_pref_get(RLP_PREF_LCD_COLORS) & 1U) != 0U) ? 0x21 : 0x20);
+}
+
+void rlp_lcd_apply_colors(void) {
+    if (!s_lcd) return;
+    lcd_lock();
+    lcd_send_inversion();
+    lcd_unlock();
+    rlp_lcd_set_rotation(s_rotation);
 }
 
 /*
@@ -106,7 +117,20 @@ void rlp_lcd_set_rotation(uint8_t rot) {
  * Values: TFT_eSPI "ILI9341_2" setup, with the refresh rate raised to 100 Hz.
  * Format: command, length, data...
  */
-#if !RLP_PANEL_ST7789
+#if RLP_PANEL_ST7796
+static const uint8_t k_panel_init[] = { /* TFT_eSPI, ST7796 */
+    0xF0, 1, 0xC3, 0xF0, 1, 0x96, /* Open the extra commands */
+    0xB4, 1, 0x01,
+    0xB6, 3, 0x80, 0x02, 0x3B,
+    0xE8, 8, 0x40, 0x8A, 0x00, 0x00, 0x29, 0x19, 0xA5, 0x33,
+    0xC1, 1, 0x06,
+    0xC2, 1, 0xA7,
+    0xC5, 1, 0x18,
+    0xE0, 14, 0xF0, 0x09, 0x0B, 0x06, 0x04, 0x15, 0x2F, 0x54, 0x42, 0x3C, 0x17, 0x14, 0x18, 0x1B,
+    0xE1, 14, 0xE0, 0x09, 0x0B, 0x06, 0x04, 0x03, 0x2B, 0x43, 0x42, 0x3B, 0x16, 0x14, 0x17, 0x1B,
+    0xF0, 1, 0x3C, 0xF0, 1, 0x69,
+};
+#elif !RLP_PANEL_ST7789
 static const uint8_t k_panel_init[] = {
     0xCF, 3, 0x00, 0xC1, 0x30,
     0xED, 4, 0x64, 0x03, 0x12, 0x81,
@@ -125,7 +149,9 @@ static const uint8_t k_panel_init[] = {
     0xE0, 15, 0x0F, 0x2A, 0x28, 0x08, 0x0E, 0x08, 0x54, 0xA9, 0x43, 0x0A, 0x0F, 0x00, 0x00, 0x00, 0x00,
     0xE1, 15, 0x00, 0x15, 0x17, 0x07, 0x11, 0x06, 0x2B, 0x56, 0x3C, 0x05, 0x10, 0x0F, 0x3F, 0x3F, 0x0F,
 };
+#endif
 
+#if !RLP_PANEL_ST7789
 static void lcd_send_panel_init(void) {
     for (size_t i = 0; i + 1U < sizeof(k_panel_init); i += 2U + k_panel_init[i + 1U]) {
         uint8_t buf[15]; /* DMA cannot read from flash */
@@ -182,11 +208,7 @@ esp_err_t rlp_lcd_init(uint8_t rotation, uint8_t brightness) {
     vTaskDelay(pdMS_TO_TICKS(120));
     uint8_t pixfmt = 0x55;
     lcd_cmd_data(0x3A, &pixfmt, 1);
-#if RLP_PANEL_ST7789
-    lcd_cmd(0x21);
-#else
-    lcd_cmd(0x20);
-#endif
+    lcd_send_inversion();
     rlp_lcd_set_rotation(rotation);
     lcd_cmd(0x29);
     vTaskDelay(pdMS_TO_TICKS(20));

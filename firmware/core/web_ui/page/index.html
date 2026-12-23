@@ -96,7 +96,7 @@ dialog::backdrop{background:#000a}dialog .bs{justify-content:flex-end;margin-top
 <div id="eye" class="eye" aria-hidden="true"><pre></pre><pre></pre><pre></pre></div>
 <form id="login" class="c" hidden>
 <label class="f"><span>PIN from the board: Settings &gt; Web access</span>
-<input id="pin" type="password" inputmode="numeric" maxlength="6" autocomplete="off" required></label>
+<input id="pin" type="password" inputmode="numeric" maxlength="12" autocomplete="off" required></label>
 <button class="b a" id="unlock">Unlock</button>
 <p id="lmsg" class="er" role="alert"></p>
 </form>
@@ -153,6 +153,12 @@ dialog::backdrop{background:#000a}dialog .bs{justify-content:flex-end;margin-top
 <label class="f"><span>Password</span><input id="wpass" type="password" maxlength="64" autocomplete="off"></label>
 <button class="b a">Join</button></form>
 <div class="c"><h2>Saved networks</h2><div id="wsaved"></div></div>
+<form class="c" id="hsform"><h2>Hotspot</h2>
+<label class="f"><span>Name</span><input id="hsn" maxlength="32" required autocomplete="off"></label>
+<label class="f"><span>Password</span><input id="hsp" type="text" maxlength="63" required autocomplete="off"></label>
+<label class="k"><input id="hsh" type="checkbox">Hide the name</label>
+<p class="mu">Hidden names must be typed on each device.</p>
+<div class="bs"><button class="b a" id="hssave">Save</button><button class="b" type="button" id="hsnew">New password</button></div></form>
 </section>
 
 <section id="t-settings" hidden>
@@ -166,8 +172,13 @@ dialog::backdrop{background:#000a}dialog .bs{justify-content:flex-end;margin-top
 <button class="b a" id="csave">Save</button></div>
 <div class="c"><h2>Web access</h2>
 <p class="mu" id="pinfo"></p>
-<label class="f"><span>New PIN, 6 digits</span><input id="npin" type="password" inputmode="numeric" maxlength="6" autocomplete="off"></label>
+<label class="f"><span>New PIN, 6 to 12 digits</span><input id="npin" type="password" inputmode="numeric" maxlength="12" autocomplete="off"></label>
 <div class="bs"><button class="b a" id="psave">Save PIN</button><button class="b" id="prand">Use a random PIN</button><button class="b" id="weboff">Turn off web access</button></div></div>
+<div class="c"><h2>Privacy</h2>
+<label class="k"><input id="pmac" type="checkbox">Private Wi-Fi address</label>
+<p class="mu">Another hardware address in each network. The router may give the board a new IP address.</p>
+<label class="k"><input id="aclk" type="checkbox">Clock from the internet</label>
+<div class="bs"><button class="b a" id="prsave">Save</button><button class="b" id="clogs">Clear logs</button></div></div>
 </section>
 
 <section id="t-system" hidden>
@@ -196,7 +207,7 @@ dialog::backdrop{background:#000a}dialog .bs{justify-content:flex-end;margin-top
 <label class="f"><span>Type</span><select id="ntype"><option>str<option>u8<option>i8<option>u16<option>i16<option>u32<option>i32</select></label></div>
 <label class="f"><span>Value</span><input id="nval" autocomplete="off"></label><button class="b a" id="nset">Set</button></details>
 <details class="c"><summary>Backup and repair</summary>
-<p class="mu">The settings backup is kept on the board.</p>
+<p class="mu">The settings backup is kept on the board. Wi-Fi networks are not in the backup.</p>
 <div class="bs"><button class="b" id="bsave">Back up settings</button><button class="b" id="brest">Restore settings</button></div>
 <h3>Repair</h3><div class="bs"><button class="b" id="safe">Safe mode</button><button class="b" id="roll">Previous launcher</button><button class="b r" id="reset">Reset settings</button></div></details>
 </section>
@@ -252,7 +263,7 @@ document.querySelectorAll("#tabs button").forEach(b=>b.onclick=()=>{go(b.dataset
 
 /* ---- status ---- */
 function theme(t){const s=document.documentElement.style;for(const[k,v]of[["--bg",t.bg],["--sf",t.surface],["--ac",t.accent],["--tx",t.text]])s.setProperty(k,v);const lit=c=>{const n=parseInt(c.slice(1),16);return(n>>16)*.3+(n>>8&255)*.59+(n&255)*.11>120};s.setProperty("--on",lit(t.accent)?"#081018":"#fff");s.colorScheme=lit(t.surface)?"light":"dark"}
-function fill(d){$("br").value=d.brightness;bright();$("bigm").checked=!!d.bigMode;$("auto").checked=!!d.repo.autoCheck;$("cbg").value=d.theme.bg;$("csf").value=d.theme.surface;$("cac").value=d.theme.accent;$("ctx").value=d.theme.text;$("go").value=d.repo.owner;$("gr").value=d.repo.repo;$("gb").value=d.repo.branch;$("gc").value=d.repo.channel;filled=true}
+function fill(d){$("br").value=d.brightness;bright();$("bigm").checked=!!d.bigMode;$("auto").checked=!!d.repo.autoCheck;$("pmac").checked=!!d.privateMac;$("aclk").checked=!!d.autoClock;$("cbg").value=d.theme.bg;$("csf").value=d.theme.surface;$("cac").value=d.theme.accent;$("ctx").value=d.theme.text;$("go").value=d.repo.owner;$("gr").value=d.repo.repo;$("gb").value=d.repo.branch;$("gc").value=d.repo.channel;filled=true}
 function stats(d){const g=$("stat"),rows=[["Health",d.health],["Launcher","v"+d.version+" (build "+d.build+")"],["Launcher slot",d.otaUsedPct+"% of "+size(d.otaSizeBytes)],["Free memory",size(d.heap)+", lowest "+size(d.minHeap)],["Running for",span(d.uptime)],["Starts",d.bootCount+(d.fails?", "+d.fails+" failed":"")],["SD card",d.sdOk?"Ready":"Not found"],["Unsigned apps",d.allowUnsigned?"On":"Off"]];g.replaceChildren(...rows.map(r=>{const e=el("div");e.append(el("small","",r[0]),r[1]);return e}))}
 async function poll(){const d=await api("/api/status");if(d.down)return;if(d.theme)theme(d.theme);if(d.locked){signOut("Your session ended. Enter the PIN again.");view();return}last=d;if(!filled)fill(d);
 text("net",d.wifiConnected?d.ip+" "+signal(d.rssi):"Hotspot");if(d.safeMode)text("net","Safe mode");
@@ -294,21 +305,23 @@ document.querySelectorAll("#src button").forEach(b=>b.onclick=()=>source(b.datas
 function source(s){src=s;document.querySelectorAll("#src button").forEach(b=>b.setAttribute("aria-selected",b.dataset.s==s));show("s-list",s=="list");show("s-own",s!="list");show("s-file",s=="file");show("s-url",s=="url");if(s=="list"&&!apps.length&&ss.getItem("rt"))list();text("igo",s=="url"&&$("isave").checked?"Save":"Install");gate(false)}
 $("isave").onchange=()=>{const s=$("isave").checked;$("istart").disabled=$("iskip").disabled=s;source("url")};
 /* ---- app list: this page reads it straight from LauncherHub ---- */
-const HUB="https://api.launcherhub.net/firmwares",SPACE=0x290000,room=()=>inst&&inst.space||SPACE,INFO={/*APP_INFO*/};
+const HUB="https://api.launcherhub.net/firmwares",space=()=>last&&last.space||0x290000,room=()=>inst&&inst.space||space(),INFO={/*APP_INFO*/};
 let apps=[],pick=null,vers=[],turn=0;
 async function hub(q){const r=await fetch(HUB+q,{signal:AbortSignal.timeout(20000),referrerPolicy:"no-referrer",credentials:"omit"});if(!r.ok)throw 0;return r.json()}
 const str=x=>typeof x=="string"?x:"",num=x=>x>0?+x:0,about=a=>INFO[a.fid]?INFO[a.fid][0]:"No description yet.";
-async function list(){const t=++turn;text("cmsg","Loading...");show("cretry",false);try{let got=[],all=1;for(let n=1;got.length<all&&n<6;n++){const j=await hub("?category=CYD&order_by="+$("co").value+"&page="+n);if(!Array.isArray(j.items)||!j.items.length)break;got=got.concat(j.items);all=j.total}
+async function list(){const t=++turn;text("cmsg","Loading...");show("cretry",false);try{let got=[],all=1;for(let n=1;got.length<all&&n<6;n++){const j=await hub("?category="+encodeURIComponent(last&&last.catalog||"CYD")+"&order_by="+$("co").value+"&page="+n);if(!Array.isArray(j.items)||!j.items.length)break;got=got.concat(j.items);all=j.total}
 if(t!=turn)return;apps=got.filter(a=>str(a.fid)&&str(a.name));draw()}catch(e){if(t==turn){text("cmsg","The list did not load. This device needs an internet connection.");show("cretry",true)}}}
 const day=v=>str(v.published_at).slice(0,10);
 /* The list often names only the file for the 2.8 inch board. The projects publish one for this board next to it. */
-async function builds(a){const j=await hub("?fid="+encodeURIComponent(a.fid)),i=INFO[a.fid]||[];return(j.versions||[]).filter(v=>/^https:\/\//.test(str(v.file))&&v.file.length<230).map(v=>{const n=v.file.lastIndexOf("/")+1;return i[2]?{...v,file:v.file.slice(0,n)+v.file.slice(n).replace(i[2],i[3])}:v})}
+async function builds(a){const j=await hub("?fid="+encodeURIComponent(a.fid)),i=INFO[a.fid]||[];return(j.versions||[]).filter(v=>/^https:\/\//.test(str(v.file))&&v.file.length<230).map(v=>{const n=v.file.lastIndexOf("/")+1;return i[2]&&last&&last.swap?{...v,file:v.file.slice(0,n)+v.file.slice(n).replace(i[2],i[3])}:v})}
 function draw(){const q=$("cq").value.trim().toLowerCase(),l=apps.filter(a=>(a.name+" "+str(a.author)+" "+about(a)).toLowerCase().includes(q));text("cmsg",l.length+(l.length==1?" app":" apps"));
 $("clist").replaceChildren(...l.map(a=>{const r=el("div","i"),n=el("button","n");n.append(el("b","",a.name),el("small","",about(a)),el("small","","by "+(str(a.author)||"unknown")));n.onclick=()=>detail(a);r.append(n);return r}))}
 async function detail(a){pick=a;vers=[];show("cl",false);show("cd",true);text("cname",a.name);text("cabout",about(a));text("cby","by "+(str(a.author)||"unknown"));const g=INFO[a.fid]&&INFO[a.fid][1];show("clink",!!g);if(g)$("clink").href="https://github.com/"+g;$("cver").replaceChildren(new Option("Loading..."));fit();$("cback").focus();
 try{const j=await builds(a);if(pick!=a)return;vers=j;$("cver").replaceChildren(...vers.map((v,i)=>new Option((str(v.version)||"Version")+"  "+day(v)+(inst&&inst.fid==a.fid&&inst.version==str(v.version).slice(0,23)&&inst.date==day(v)?"  (installed)":""),i)))}catch(e){if(pick==a)toast("The versions did not load",true)}
 if(!vers.length&&pick==a)$("cver").replaceChildren(new Option("No version found"));if(pick==a)fit()}
-function ver(v=vers[$("cver").value]){if(!v)return null;const app=num(v.as)||num(v.Fs),data=num(v.ss)+num(v.fs)+num(v.fs2),f=v.file.split("/").pop();return{url:v.file,bytes:num(v.Fs),big:app>room(),bare:app<=room()&&app+data>room(),large:app+data>SPACE,mine:/S024R|S024_guition|W328R/i.test(f),other:/S028|S022|S024C|S032|S035|1USB|2-?USB/i.test(f)}}
+function ver(v=vers[$("cver").value]){if(!v)return null;const app=num(v.as)||num(v.Fs),data=num(v.ss)+num(v.fs)+num(v.fs2),f=v.file.split("/").pop();return{url:v.file,bytes:num(v.Fs),big:app>room(),bare:app<=room()&&app+data>room(),large:app+data>space(),...forBoard(f)}}
+/* Words in file names. A category of its own holds only files for this board: no words then. */
+function forBoard(f){const w=(last&&last.words||[]).filter(x=>x),u=f.toUpperCase(),mine=w.some(x=>u.includes(x));return{mine,other:w.length>0&&!mine&&/S024R|S024_GUITION|W328R|S028|S022|S024C|S032|S035|1USB|2-?USB/.test(u)}}
 function fit(){const v=ver(),stop=jobOn||working||!v;$("cgo").disabled=stop||v.big||!unsigned;$("csd").disabled=stop;text("cfit",!v?"":size(v.bytes)+(v.big?". Too big for this board.":v.bare?". Installs without its data files: the app may not save settings.":v.large?". Fits. Uses the SD card, so it starts about 10 seconds later.":". Fits."));
 show("cboard",!!v&&!v.mine);if(v)text("cboard",v.other?"Made for another board model. The picture should work, but touch probably does not.":"The file does not say which board it is for. Touch may not work.")}
 const get=(flags,good)=>fetchApp(pick,vers[$("cver").value],flags,good);
@@ -347,7 +360,10 @@ async function wifi(){const j=await api("/api/wifi");if(j.down)return;const pick
 $("wlist").replaceChildren(...(j.aps||[]).filter(a=>a.ssid).map(a=>{const r=el("div","i"),n=el("div","n",a.ssid);n.append(el("small","",signal(a.rssi)+" "+a.rssi+" dBm"+(a.open?", no password":"")));r.append(n,btn("Choose",()=>pick(a.ssid)));return r}));
 if(!$("wlist").firstChild)$("wlist").append(el("p","mu","Tap Scan to look for networks."));
 $("wsaved").replaceChildren(...(j.saved||[]).map(s=>{const r=el("div","i");r.append(el("div","n",s),btn("Forget",async()=>{if(await ask("Forget "+s+"?","The saved password is deleted.",{ok:"Forget",danger:1})){await act("/api/wifi/forget",{ssid:s},"Forgotten");wifi()}}));return r}));
-if(!$("wsaved").firstChild)$("wsaved").append(el("p","mu","None"))}
+if(!$("wsaved").firstChild)$("wsaved").append(el("p","mu","None"));hotspot()}
+async function hotspot(){const j=await api("/api/hotspot");if(j.down||!j.ok)return;$("hsn").value=j.name||"";$("hsp").value=j.pass||"";$("hsh").checked=!!j.hidden}
+$("hsform").onsubmit=e=>{e.preventDefault();busy($("hssave"),async()=>{const j=await act("/api/hotspot",{name:$("hsn").value,pass:$("hsp").value,hidden:$("hsh").checked});if(j.ok)hotspot()})};
+on("hsnew",async()=>{if(!await ask("New hotspot password?","If the hotspot is on, join it again with the new password.",{ok:"New password"}))return;const j=await act("/api/hotspot",{pass:""});if(j.ok)hotspot()});
 on("wscan",async()=>{const j=await act("/api/wifi/scan",{},"Scanning...");if(j.ok){await new Promise(r=>setTimeout(r,3500));await wifi()}});
 $("wform").onsubmit=async e=>{e.preventDefault();if(last&&last.wifiConnected&&!await ask("Join "+$("wssid").value+"?","The board leaves its current network. This page may stop working; the board shows the new address.",{ok:"Join"}))return;const j=await act("/api/wifi/connect",{ssid:$("wssid").value,password:$("wpass").value},"Joining...");if(j.ok)$("wpass").value=""};
 on("wdisc",async()=>{if(await ask("Disconnect from Wi-Fi?","This page stops working until the board is online again.",{ok:"Disconnect",danger:1}))await act("/api/wifi/disconnect",{},"Disconnected")});
@@ -358,9 +374,11 @@ async function set(b,m){const j=await act("/api/settings",b,m||"Saved");if(j.ok)
 on("ssave",()=>set({brightness:+$("br").value,bigMode:+$("bigm").checked,autoCheck:+$("auto").checked}));
 on("ssleep",()=>act("/api/settings",{discrete:1},"Screen off. Touch it to wake it."));
 on("csave",()=>set({themeBg:$("cbg").value,themeSurface:$("csf").value,themeAccent:$("cac").value,themeText:$("ctx").value}));
-on("psave",async()=>{const v=$("npin").value.trim();if(!/^\d{6}$/.test(v)){toast("The PIN needs 6 digits",true);return}const j=await act("/api/settings",{webPin:v});if(j.ok){$("npin").value="";signOut("PIN changed. Enter the new PIN.")}});
+on("psave",async()=>{const v=$("npin").value.trim();if(!/^\d{6,12}$/.test(v)){toast("The PIN needs 6 to 12 digits",true);return}const j=await act("/api/settings",{webPin:v});if(j.ok){$("npin").value="";signOut("PIN changed. Enter the new PIN.")}});
 on("prand",async()=>{const j=await act("/api/settings",{clearWebPin:1});if(j.ok)signOut("The board shows the new PIN.")});
 on("weboff",async()=>{if(await ask("Turn off web access?","You can turn it on again only at the board.",{ok:"Turn off",danger:1}))await act("/api/settings",{webUi:0},"Web access is off")});
+on("prsave",()=>set({privateMac:+$("pmac").checked,autoClock:+$("aclk").checked}));
+on("clogs",async()=>{if(await ask("Clear logs?","Deletes the logs, update history and last report.",{ok:"Clear",danger:1}))await sys("clear_logs","Logs cleared")});
 
 /* ---- system ---- */
 async function sys(a,m){return act("/api/system",{action:a},m)}
