@@ -208,6 +208,70 @@ static void test_is_newer(void) {
     assert(!rlp_cat_is_newer("2026-01-01", NULL));
 }
 
+static void test_picks_and_direct_url(void) {
+    rlp_cat_l_item_t items[20];
+    uint16_t total = 0U;
+    size_t n = rlp_cat_picks(NULL, items, 0U, 20U, &total);
+    assert(total == 8U && n == 8U);
+
+    /* Entries with url first, then by name. */
+    assert(strcmp(items[0].fid, "OScydguard") == 0);
+    assert(strcmp(items[0].name, "CYD Guard") == 0);
+    assert(strcmp(items[0].author, "netvader") == 0);
+    assert(strcmp(items[1].fid, "OShangbc") == 0);
+    assert(strcmp(items[1].name, "H@N Game Boy") == 0);
+    assert(strcmp(items[1].author, "hackatnight") == 0);
+    assert(strcmp(items[2].fid, "OSsquachwatch") == 0);
+    assert(strcmp(items[2].name, "SquachWatch") == 0);
+    assert(strcmp(items[2].author, "skizzophrenic") == 0);
+
+    /* Entries with swap after, sorted by name. */
+    assert(strcmp(items[3].name, "Bruce") == 0 && items[3].author[0] == '\0');
+    assert(strcmp(items[4].name, "Launcher") == 0);
+    assert(strcmp(items[5].name, "Marauder") == 0);
+    assert(strcmp(items[6].name, "Tactility") == 0);
+    assert(strcmp(items[7].name, "UniGeek") == 0);
+
+    /* Paging */
+    n = rlp_cat_picks("", items, 2U, 3U, &total);
+    assert(total == 8U && n == 3U);
+    assert(strcmp(items[0].name, "SquachWatch") == 0);
+    assert(strcmp(items[1].name, "Bruce") == 0);
+    assert(strcmp(items[2].name, "Launcher") == 0);
+    n = rlp_cat_picks("", items, 8U, 5U, &total);
+    assert(total == 8U && n == 0U);
+    n = rlp_cat_picks("", NULL, 0U, 5U, &total);
+    assert(total == 8U && n == 0U);
+
+    /* Case-insensitive query on name and about, with whitespace trim. */
+    n = rlp_cat_picks("  game boy ", items, 0U, 10U, &total);
+    assert(total == 1U && n == 1U && strcmp(items[0].fid, "OShangbc") == 0);
+    n = rlp_cat_picks("SMART GLASSES", items, 0U, 10U, &total);
+    assert(total == 1U && n == 1U && strcmp(items[0].fid, "OSsquachwatch") == 0);
+    n = rlp_cat_picks("bluetooth", items, 0U, 10U, &total);
+    assert(total == 4U && n == 4U);
+    n = rlp_cat_picks("no-such-app-xyz", items, 0U, 10U, &total);
+    assert(total == 0U && n == 0U);
+    n = rlp_cat_picks("   ", items, 0U, 20U, &total);
+    assert(total == 8U && n == 8U);
+
+    /* Direct URL lookup (binary search) and synthetic latest version. */
+    const char *u = rlp_cat_direct_url("OSsquachwatch");
+    assert(u != NULL && strstr(u, "rlphantom-r-firmware.bin") != NULL);
+    assert(rlp_cat_direct_url("CFW277d2ed1aff59c89fd5437fef8b91") == NULL);
+    assert(rlp_cat_direct_url("doesnotexist") == NULL);
+    assert(rlp_cat_direct_url(NULL) == NULL);
+
+    rlp_cat_l_version_t v;
+    assert(rlp_cat_direct_version("OScydguard", &v));
+    assert(strcmp(v.version, "latest") == 0);
+    assert(v.date[0] == '\0');
+    assert(strstr(v.url, "cyd-guard-firmware.bin") != NULL);
+    assert(v.file_size == 0U && v.app_size == 0U && v.data_size == 0U);
+    assert(!rlp_cat_direct_version("CFW277d2ed1aff59c89fd5437fef8b91", &v));
+    assert(!rlp_cat_direct_version("OScydguard", NULL));
+}
+
 int main(void) {
     test_list_split_every_byte();
     test_versions_split_every_byte();
@@ -215,6 +279,7 @@ int main(void) {
     test_about_and_board();
     test_swap_and_fid_by_name();
     test_is_newer();
+    test_picks_and_direct_url();
     printf("ALL APP CATALOG LOGIC TESTS PASSED!\n");
     return 0;
 }

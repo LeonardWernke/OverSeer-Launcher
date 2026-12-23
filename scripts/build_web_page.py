@@ -36,6 +36,15 @@ def read_apps() -> list:
             if (not isinstance(sw, list) or len(sw) != 2 or
                     not all(isinstance(s, str) and re.fullmatch(r"[A-Za-z0-9_.-]{4,40}", s) for s in sw)):
                 raise SystemExit(f"apps.json: bad swap: {a['name']}")
+        if "url" in a:
+            u = a["url"]
+            if (not isinstance(u, str) or not u.startswith("https://") or
+                    len(u) >= 230 or not u.endswith(".bin")):
+                raise SystemExit(f"apps.json: bad url: {a['name']}")
+        if "author" in a:
+            au = a["author"]
+            if not isinstance(au, str) or not 0 < len(au) < 24:
+                raise SystemExit(f"apps.json: bad author: {a['name']}")
     return sorted(apps, key=lambda a: a["fid"])
 
 
@@ -44,12 +53,14 @@ def app_table() -> str:
         sw = a.get("swap")
         fr = json.dumps(sw[0]) if sw else "NULL"
         to = json.dumps(sw[1]) if sw else "NULL"
+        url = json.dumps(a["url"]) if "url" in a else "NULL"
+        author = json.dumps(a["author"]) if "author" in a else "NULL"
         return (f"    {{ {json.dumps(a['fid'])}, {json.dumps(a['name'])}, "
-                f"{json.dumps(a['about'])}, {fr}, {to} }},\n")
+                f"{json.dumps(a['about'])}, {fr}, {to}, {url}, {author} }},\n")
     rows = "".join(row(a) for a in read_apps())
     return ("#pragma once\n/* Made by scripts/build_web_page.py from catalog/apps.json. Do not edit. */\n\n"
             "static const struct { const char *fid; const char *name; const char *about; "
-            "const char *from; const char *to; } k_app_info[] = {\n" + rows + "};\n")
+            "const char *from; const char *to; const char *url; const char *author; } k_app_info[] = {\n" + rows + "};\n")
 
 
 def read_page() -> bytes:
@@ -57,7 +68,14 @@ def read_page() -> bytes:
     mark = b"{/*APP_INFO*/}"
     if page.count(mark) != 1:
         raise SystemExit("The page must have exactly one APP_INFO mark")
-    info = {a["fid"]: [a["about"], a["project"].removeprefix("https://github.com/"), *a.get("swap", [])] for a in read_apps()}
+    def row(a: dict) -> list:
+        r = [a["about"], a["project"].removeprefix("https://github.com/"), *a.get("swap", [])]
+        if "url" in a or "author" in a or "swap" in a:
+            if len(r) == 2:
+                r += ["", ""]
+            r += [a.get("url", ""), a.get("author", ""), a["name"]]
+        return r
+    info = {a["fid"]: row(a) for a in read_apps()}
     return page.replace(mark, json.dumps(info, separators=(",", ":")).replace("<", "\\u003c").encode("ascii"))
 
 

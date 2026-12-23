@@ -15,6 +15,7 @@ typedef enum {
     RLP_PREF_PRIVATE_MAC,    /* 1 = made-up hardware address, another one in each Wi-Fi network (default 1) */
     RLP_PREF_AUTO_CLOCK,     /* 1 = get the time from the internet when Wi-Fi connects (default 1) */
     RLP_PREF_LCD_COLORS,     /* Bit 0: invert the colours, bit 1: change over red and blue (default 0) */
+    RLP_PREF_UPRIGHT,        /* 1 = picture upright, 240 wide (default 0) */
     RLP_PREF_COUNT
 } rlp_pref_t;
 

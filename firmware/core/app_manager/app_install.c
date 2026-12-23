@@ -11,6 +11,7 @@
 #include "app_manager/app_space.h"
 #include "app_manager/app_stream_logic.h"
 #include "app_manager/app_wide.h"
+#include "app_manager/app_cal_logic.h"
 #include "app_manager/sd_files_logic.h"
 #include "configuration_manager/configuration_manager.h"
 #include "board.h"
@@ -588,6 +589,55 @@ bool rlp_inst_app_origin(rlp_inst_origin_t *out) {
     return out->fid[0] != '\0';
 }
 
+#if RLP_HAS_APP_FIX
+typedef struct { const esp_partition_t *reg; uint32_t base; uint8_t *page; } cal_flash_t;
+
+static bool cal_read(void *user, uint32_t off, void *buf, size_t len) {
+    const cal_flash_t *f = user;
+    return esp_partition_read(f->reg, f->base + off, buf, len) == ESP_OK;
+}
+
+/* Small changes in a page that is in use: read it, erase it, write it back */
+static bool cal_write(void *user, uint32_t off, const void *buf, size_t len) {
+    const cal_flash_t *f = user;
+    const uint8_t *src = buf;
+    while (len > 0U) {
+        const uint32_t at = off % 4096U, page = f->base + off - at;
+        const size_t n = len < 4096U - at ? len : 4096U - at;
+        if (esp_partition_read(f->reg, page, f->page, 4096U) != ESP_OK) return false;
+        if (memcmp(f->page + at, src, n) != 0) {
+            memcpy(f->page + at, src, n);
+            if (esp_partition_erase_range(f->reg, page, 4096U) != ESP_OK ||
+                esp_partition_write(f->reg, page, f->page, 4096U) != ESP_OK) return false;
+        }
+        off += (uint32_t)n;
+        src += n;
+        len -= n;
+    }
+    return true;
+}
+
+/* Not fatal: without it the app works, but taps near the edges miss. */
+static void give_calibration(const inst_ctx_t *c) {
+    const rlp_config_t *cfg = rlp_cfg_get();
+    if (c->has_sig || c->is_launcher || strcmp(c->app_desc_name, "Tactility") != 0 ||
+        strncmp(c->app_version, "0.7.", 4) != 0 || !cfg->touch_cal_valid || !cfg->touch_swap_xy) return;
+    char text[96];
+    const size_t len = rlp_cal_text(cfg->touch_cal, text, sizeof(text));
+    cal_flash_t f = { .reg = rlp_space_region(), .page = malloc(4096U) };
+    rlp_cal_err_t err = RLP_CAL_NOT_FAT;
+    for (uint8_t i = 0; f.reg && f.page && len > 0U && err == RLP_CAL_NOT_FAT && i < c->plan.count; ++i) {
+        if (c->plan.data[i].subtype != ESP_PARTITION_SUBTYPE_DATA_FAT) continue;
+        f.base = c->plan.data[i].offset;
+        const rlp_cal_io_t io = { cal_read, cal_write, &f, c->plan.data[i].size };
+        err = rlp_cal_add(&io, text, len);
+    }
+    free(f.page);
+    rlp_log_event(err == RLP_CAL_OK || err == RLP_CAL_EXISTS ? RLP_LOG_INFO : RLP_LOG_WARN, "inst",
+                  "Touch calibration for the app: %d", (int)err);
+}
+#endif
+
 static bool cb_done(void *user, uint32_t app_len, const uint32_t data_len[RLP_SPACE_MAX_DATA]) {
     (void)data_len;
     inst_ctx_t *c = (inst_ctx_t *)user;
@@ -795,6 +845,10 @@ static bool cb_done(void *user, uint32_t app_len, const uint32_t data_len[RLP_SP
             }
         }
     }
+
+#if RLP_HAS_APP_FIX
+    give_calibration(c);
+#endif
 
     const char *sig_tag = (dec == RLP_SD_ALLOW_SIGNED) ? "SIGNED" : "UNSIGNED";
     if (restored) {

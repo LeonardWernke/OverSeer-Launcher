@@ -1,5 +1,18 @@
 # CHANGELOG
 
+## [Unreleased]
+### Added
+- **Upright picture:** **Settings > Display > Upright** turns OverSeer to 240x320. Every screen has a layout for it, lists show one row more, and the touch calibration stays valid.
+- **Picks:** the first list in **Get apps** on the `ESP32-2432S024R`, on the screen and on the web page. It holds only apps with a build for this board: SquachWatch, CYD Guard and H@N Game Boy straight from their projects, and five from LauncherHub.
+- **Apps from any `https://` address in the list:** entries in `catalog/apps.json` can name a file directly (`url`, `author`).
+
+### Fixed
+- **Tactility 0.7:** touch works. The picture was upside down compared to the touch panel, and the app had no calibration. OverSeer now turns it and writes your touch calibration into its settings during the install.
+- Long names in setting rows get the space that a short value leaves.
+
+### Changed
+- Apps without a version date show **Reinstall** instead of an update.
+
 ## [2.1.1] — 2026-12-22 OverSeer
 ### Changed
 - **Update source:** a board without a repository uses this one. It still installs only releases signed with a key you approved at the screen.

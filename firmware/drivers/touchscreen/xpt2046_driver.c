@@ -11,6 +11,7 @@
 #include "esp_timer.h"
 #include "freertos/FreeRTOS.h"
 #include "freertos/task.h"
+#include "display/ili9341_driver.h"
 #include "logging_manager/logging_manager.h"
 #include "lvgl.h"
 
@@ -222,12 +223,20 @@ bool rlp_touch_read(int16_t *out_x, int16_t *out_y) {
     if (y < 0) y = 0;
     if (y >= RLP_LCD_HEIGHT) y = RLP_LCD_HEIGHT - 1;
 
-    if (out_x) *out_x = (int16_t)x;
-    if (out_y) *out_y = (int16_t)y;
+    /* The calibration is always for the landscape picture. Upright is that turned by 90 degrees. */
+    const bool up = rlp_lcd_is_upright();
+    if (out_x) *out_x = (int16_t)(up ? (RLP_LCD_HEIGHT - 1) - y : x);
+    if (out_y) *out_y = (int16_t)(up ? x : y);
     return true;
 }
 
+/* cx and cy are landscape positions, see rlp_touch_read(). */
 static void draw_cal_screen(int step, int cx, int cy, bool captured, const char *hint) {
+    if (rlp_lcd_is_upright()) {
+        const int lx = cx;
+        cx = (RLP_LCD_HEIGHT - 1) - cy;
+        cy = lx;
+    }
     const rlp_config_t *cfg = rlp_cfg_get();
     uint32_t c_bg = cfg ? cfg->theme_bg     : RLP_DEFAULT_THEME_BG;
     uint32_t c_ac = cfg ? cfg->theme_accent : RLP_DEFAULT_THEME_ACCENT;

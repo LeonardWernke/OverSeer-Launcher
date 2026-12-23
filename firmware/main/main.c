@@ -81,8 +81,8 @@ static void init_lvgl(uint8_t rot, uint8_t bright, bool *lcd_ok, bool *touch_ok)
     lv_disp_draw_buf_init(&s_draw_buf, s_buf1, s_buf2, RLP_LCD_WIDTH * LVGL_BUF_LINES);
 
     lv_disp_drv_init(&s_disp_drv);
-    s_disp_drv.hor_res = RLP_LCD_WIDTH;
-    s_disp_drv.ver_res = RLP_LCD_HEIGHT;
+    s_disp_drv.hor_res = (lv_coord_t)rlp_lcd_width();
+    s_disp_drv.ver_res = (lv_coord_t)rlp_lcd_height();
     s_disp_drv.flush_cb = lv_flush_cb;
     s_disp_drv.draw_buf = &s_draw_buf;
     lv_disp_drv_register(&s_disp_drv);

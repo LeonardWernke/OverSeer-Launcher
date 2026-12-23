@@ -17,6 +17,8 @@ static void sha_free(rlp_fix_sha_t *s) { (void)s; }
 #define TURN_BITS   0x60U /* GS and SS: direction of the rows and of the columns */
 #define IMG_HDR     24U
 #define HASH_LEN    32U
+#define APP_VERSION 0x30U /* Texts in the description at the start of an app */
+#define APP_NAME    0x50U
 #define SCAN_LEN    22U   /* Longest rule */
 
 static void put(rlp_fix_t *f, uint8_t *p, uint8_t v) {
@@ -93,8 +95,15 @@ static bool emit(rlp_fix_t *f, uint32_t n) {
     return true;
 }
 
+/* Tactility 0.7 for the 2432S024R draws its picture turned by 180 degrees against its own touch, so
+ * every tap lands in the opposite corner. Its picture is always turned: then both match. */
+static bool needs_turn(const uint8_t *app) {
+    return memcmp(app + APP_VERSION, "0.7.", 4) == 0 && memcmp(app + APP_NAME, "Tactility", 10) == 0;
+}
+
 /* A changed byte must not be matched and changed again: the scan never goes back. */
 static void scan(rlp_fix_t *f, uint32_t len) {
+    if (f->out_off == 0U && f->scanned == 0U && len >= APP_NAME + 10U && needs_turn(f->buf)) f->turn = true;
     for (; f->scanned + SCAN_LEN <= len; ++f->scanned) apply_rules(f, f->buf + f->scanned);
 }
 

@@ -143,7 +143,7 @@ bool ui_is_big(void) {
 
 lv_coord_t ui_btn_h(void)    { return ui_is_big() ? 44 : 40; }
 lv_coord_t ui_hdr_h(void)    { return ui_is_big() ? 44 : 40; }
-uint8_t    ui_per_page(void) { return ui_is_big() ? UI_PER_BIG : UI_PER_STD; }
+uint8_t    ui_per_page(void) { return (uint8_t)((ui_is_big() ? UI_PER_BIG : UI_PER_STD) + (ui_is_tall() ? 1U : 0U)); }
 
 lv_coord_t ui_disp_w(void) {
     lv_coord_t w = lv_disp_get_hor_res(NULL);
@@ -154,6 +154,8 @@ lv_coord_t ui_disp_h(void) {
     lv_coord_t h = lv_disp_get_ver_res(NULL);
     return h > 0 ? h : RLP_LCD_HEIGHT;
 }
+
+bool ui_is_tall(void) { return ui_disp_h() > ui_disp_w(); }
 
 uint32_t ui_mix_rgb(uint32_t a, uint32_t b, uint8_t pct_b) {
     uint32_t ar = (a >> 16) & 0xFFU, ag = (a >> 8) & 0xFFU, ab = a & 0xFFU;
@@ -232,6 +234,11 @@ void ui_set_san_fmt(lv_obj_t *lbl, const char *fmt, ...) {
     va_end(ap);
     rlp_ui_text_sanitize(g_ui_san, sizeof(g_ui_san), g_ui_fmt);
     set_text_if_new(lbl, g_ui_san);
+}
+
+void ui_note(lv_obj_t *lbl) {
+    lv_label_set_long_mode(lbl, LV_LABEL_LONG_DOT);
+    lv_obj_set_height(lbl, (ui_is_tall() ? 2 : 1) * lv_font_get_line_height(&lv_font_montserrat_12));
 }
 
 void ui_one_line(lv_obj_t *lbl, const lv_font_t *font) {
@@ -565,7 +572,7 @@ lv_obj_t *ui_row_btn(lv_obj_t *par, lv_coord_t x, lv_coord_t y,
         tx = sq_sz + 14;
     }
 
-    lv_coord_t tag_w = r->tag[0] ? 74 : 0;
+    lv_coord_t tag_w = r->tag[0] ? (ui_is_tall() ? 62 : 74) : 0;
     if (r->tag[0]) {
         uint32_t tbg = r->danger_tag ? UI_DANGER_BG : (r->accent_tag ? p.accent : p.bg);
         uint32_t tfg = r->danger_tag ? UI_DANGER_FG : (r->accent_tag ? p.accent_fg : p.muted);
@@ -607,11 +614,18 @@ lv_obj_t *ui_value_row(lv_obj_t *par, lv_coord_t x, lv_coord_t y,
     lv_obj_set_style_pad_all(b, 0, 0);
     if (cb) lv_obj_add_event_cb(b, cb, LV_EVENT_CLICKED, ud);
 
-    lv_obj_t *l1 = ui_label(b, 10, 0, w / 2 + 12, &lv_font_montserrat_14, p.text, name);
+    /* The name must stay the first child: ui_confirm_tap() writes into it. */
+    lv_obj_t *l1 = ui_label(b, 10, 0, 0, &lv_font_montserrat_14, p.text, name);
+    lv_obj_t *l2 = ui_label(b, 0, 0, 0, &lv_font_montserrat_12, p.muted, val ? val : "");
+    const char *vt = lv_label_get_text(l2);
+    lv_coord_t vw = lv_txt_get_width(vt, strlen(vt), &lv_font_montserrat_12, 0, LV_TEXT_FLAG_NONE) + 2;
+    if (vw > w / 2 - 20) vw = w / 2 - 20;
+    lv_obj_set_width(l2, vw);
+
+    lv_obj_set_width(l1, w - vw - 26);
     ui_one_line(l1, &lv_font_montserrat_14);
     lv_obj_align(l1, LV_ALIGN_LEFT_MID, 10, 0);
 
-    lv_obj_t *l2 = ui_label(b, 0, 0, w / 2 - 20, &lv_font_montserrat_12, p.muted, val ? val : "");
     ui_one_line(l2, &lv_font_montserrat_12);
     lv_obj_set_style_text_align(l2, LV_TEXT_ALIGN_RIGHT, 0);
     lv_obj_align(l2, LV_ALIGN_RIGHT_MID, -10, 0);
@@ -626,7 +640,8 @@ void ui_pager(lv_obj_t *par, lv_coord_t y, lv_coord_t w,
     ui_palette_t p = ui_pal();
     lv_coord_t bh = ui_btn_h();
     if (n_pages == 0U) n_pages = 1U;
-    lv_coord_t pw = 62, nw = 62, gw = 40;
+    const bool tall = ui_is_tall();
+    lv_coord_t pw = tall ? 52 : 62, nw = pw, gw = tall ? 30 : 40;
     lv_coord_t ew = extra_txt ? (w - pw - nw - gw - 3 * UI_GAP) : 0;
     if (!extra_txt) {
         pw = 92;
@@ -711,15 +726,15 @@ void ui_progress_card(lv_obj_t *par, lv_coord_t w, lv_coord_t h,
     if (btn_txt && on_btn) {
         lv_coord_t bh = ui_btn_h();
         lv_coord_t bw = 136;
-        lv_coord_t by = h - 16 - bh - (hint ? 18 : 0);
+        lv_coord_t by = h - 16 - bh - (hint ? (ui_is_tall() ? 34 : 18) : 0);
         if (btn_danger) ui_btn_danger(c, (iw - bw) / 2, by, bw, bh, btn_txt, on_btn, NULL);
         else ui_btn_accent(c, (iw - bw) / 2, by, bw, bh, btn_txt, on_btn, NULL);
     }
 
     if (hint) {
-        lv_obj_t *hl = ui_label(c, 0, h - 30, iw, &lv_font_montserrat_12, p.muted, hint);
+        lv_obj_t *hl = ui_label(c, 0, h - (ui_is_tall() ? 46 : 30), iw, &lv_font_montserrat_12, p.muted, hint);
         lv_obj_set_style_text_align(hl, LV_TEXT_ALIGN_CENTER, 0);
-        ui_one_line(hl, &lv_font_montserrat_12);
+        ui_note(hl);
     }
 }
 
@@ -790,6 +805,7 @@ lv_obj_t *ui_frame(const char *title, rlp_view_t back_to, bool show_back,
     lv_coord_t sw = ui_disp_w();
     lv_coord_t sh = ui_disp_h();
     lv_coord_t hh = ui_hdr_h();
+    const bool tall = ui_is_tall();
 
     lv_obj_t *scr = lv_scr_act();
     lv_obj_clean(scr);
@@ -806,23 +822,25 @@ lv_obj_t *ui_frame(const char *title, rlp_view_t back_to, bool show_back,
 
     lv_coord_t tx = UI_PAD;
     if (show_back) {
-        lv_coord_t bw = ui_is_big() ? 72 : 68;
+        lv_coord_t bw = tall ? 40 : ui_is_big() ? 72 : 68;
         lv_obj_t *bk = ui_btn(hdr, 0, 0, bw, hh, p.surface, p.text,
-                              LV_SYMBOL_LEFT " Back", on_back, NULL);
+                              tall ? LV_SYMBOL_LEFT : LV_SYMBOL_LEFT " Back", on_back, NULL);
         lv_obj_set_style_border_width(bk, 0, 0);
         lv_obj_set_style_radius(bk, 0, 0);
         tx = bw + 4;
     }
 
     /* ASCII accent in front of the title: the eye on Home, a marker elsewhere. */
-    const char *mark = show_back ? "//" : "(o)";
-    lv_coord_t mark_w = (lv_coord_t)(strlen(mark) * 8U);
-    lv_obj_t *mk = ui_label(hdr, 0, 0, mark_w, &lv_font_unscii_8, p.accent, mark);
-    lv_obj_align(mk, LV_ALIGN_LEFT_MID, tx, 0);
-    tx += mark_w + (show_back ? 5 : 8);
+    if (!show_back || !tall) {
+        const char *mark = show_back ? "//" : "(o)";
+        lv_coord_t mark_w = (lv_coord_t)(strlen(mark) * 8U);
+        lv_obj_t *mk = ui_label(hdr, 0, 0, mark_w, &lv_font_unscii_8, p.accent, mark);
+        lv_obj_align(mk, LV_ALIGN_LEFT_MID, tx, 0);
+        tx += mark_w + (show_back ? 5 : 8);
+    }
 
-    lv_coord_t wifi_w = 82;
-    lv_coord_t tw = sw - tx - wifi_w - 8;
+    lv_coord_t wifi_w = tall ? 74 : 82;
+    lv_coord_t tw = sw - tx - wifi_w - (tall ? 4 : 8);
     const lv_font_t *tf = show_back ? &lv_font_montserrat_14 : &lv_font_montserrat_20;
     lv_obj_t *tl = ui_label(hdr, tx, 0, tw, tf, p.text, title ? title : RLP_BRAND_NAME);
     ui_one_line(tl, tf);
@@ -1106,6 +1124,12 @@ void ui_open_view(rlp_view_t v) {
 void ui_apply_display_cfg(void) {
     const rlp_config_t *cfg = rlp_cfg_get();
     rlp_lcd_set_rotation(cfg->rotation);
+    lv_disp_t *disp = lv_disp_get_default();
+    if (disp && disp->driver->hor_res != rlp_lcd_width()) {
+        disp->driver->hor_res = (lv_coord_t)rlp_lcd_width();
+        disp->driver->ver_res = (lv_coord_t)rlp_lcd_height();
+        lv_disp_drv_update(disp, disp->driver);
+    }
     rlp_touch_set_transform(cfg->touch_cal, cfg->touch_invert_x != 0U,
                             cfg->touch_invert_y != 0U, cfg->touch_swap_xy != 0U);
 }

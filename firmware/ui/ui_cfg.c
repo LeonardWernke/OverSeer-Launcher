@@ -66,7 +66,7 @@ static char      s_sd_first[RLP_DEAD_CODE_MAX + 2U];
 static const uint8_t k_dead_days[6] = { 0U, 1U, 3U, 7U, 14U, 30U };
 
 /* Single-page Wi-Fi scan buffer */
-static rlp_wifi_ap_t s_wifi_page[UI_PER_STD];
+static rlp_wifi_ap_t s_wifi_page[UI_PER_MAX];
 static size_t        s_wifi_page_cnt = 0;
 static size_t        s_wifi_total    = 0;
 
@@ -91,7 +91,7 @@ static void load_wifi_page(void) {
     size_t nap = rlp_net_get_scan_results(tmp, RLP_MAX_WIFI_SCAN);
     const rlp_config_t *cfg = rlp_cfg_get();
     s_wifi_total = nap + cfg->saved_net_count;
-    uint8_t per = ui_is_big() ? 1U : 2U;
+    uint8_t per = (uint8_t)((ui_is_big() ? 1U : 2U) + (ui_is_tall() ? 1U : 0U));
     uint16_t n_pages = s_wifi_total > 0U ? (uint16_t)((s_wifi_total + per - 1U) / per) : 1U;
     if (s_wifi_pg >= n_pages) s_wifi_pg = 0;
     size_t first = (size_t)s_wifi_pg * per;
@@ -298,7 +298,7 @@ static void on_wifi_forget(lv_event_t *e) {
 static void on_wifi_prev(lv_event_t *e) { (void)e; if (s_wifi_pg > 0U) s_wifi_pg--; ui_open_view(RLP_VIEW_WIFI); }
 static void on_wifi_next(lv_event_t *e) {
     (void)e;
-    uint8_t per = ui_is_big() ? 1U : 2U;
+    uint8_t per = (uint8_t)((ui_is_big() ? 1U : 2U) + (ui_is_tall() ? 1U : 0U));
     uint16_t n_pages = s_wifi_total > 0U ? (uint16_t)((s_wifi_total + per - 1U) / per) : 1U;
     if (s_wifi_pg + 1U < n_pages) s_wifi_pg++;
     ui_open_view(RLP_VIEW_WIFI);
@@ -327,7 +327,7 @@ void ui_render_wifi(void) {
                : "Offline. Tap Scan.");
     y += 16;
 
-    uint8_t per = ui_is_big() ? 1U : 2U;
+    uint8_t per = (uint8_t)((ui_is_big() ? 1U : 2U) + (ui_is_tall() ? 1U : 0U));
     size_t first = (size_t)s_wifi_pg * per;
     const rlp_config_t *cfg = rlp_cfg_get();
     size_t nap_total = (s_wifi_total >= cfg->saved_net_count)
@@ -433,7 +433,8 @@ void ui_render_web_access(void) {
     ui_one_line(g_dyn_sub, &lv_font_montserrat_12);
     g_dyn_sub2 = ui_label(card, 0, 53, iw, &lv_font_montserrat_12, p.muted, "");
     ui_one_line(g_dyn_sub2, &lv_font_montserrat_12);
-    g_dyn_extra = ui_label(card, 0, ey + (bh - 15) / 2, iw - ew - UI_GAP,
+    const bool tall = ui_is_tall();
+    g_dyn_extra = ui_label(card, 0, tall ? ey - 20 : ey + (bh - 15) / 2, tall ? iw : iw - ew - UI_GAP,
                            &lv_font_montserrat_12, p.muted, "");
     ui_one_line(g_dyn_extra, &lv_font_montserrat_12);
     ui_btn_surface(card, iw - ew, ey, ew, bh, "Edit",
@@ -512,7 +513,7 @@ void ui_render_hotspot(void) {
 
     lv_obj_t *note = ui_label(body, 0, 18 + bh + 6, cw, &lv_font_montserrat_12, p.muted,
                               "Hidden names must be typed on each device.");
-    ui_one_line(note, &lv_font_montserrat_12);
+    ui_note(note);
 
     lv_coord_t by = ch - bh - 4;
     lv_coord_t ry = by - bh - UI_GAP;
@@ -609,6 +610,13 @@ static void on_flip_180(lv_event_t *e) {
     ui_open_view(RLP_VIEW_DISPLAY);
 }
 
+static void on_upright(lv_event_t *e) {
+    (void)e;
+    rlp_pref_set(RLP_PREF_UPRIGHT, rlp_pref_get(RLP_PREF_UPRIGHT) ? 0U : 1U);
+    ui_apply_display_cfg();
+    ui_open_view(RLP_VIEW_DISPLAY);
+}
+
 static void on_big_toggle(lv_event_t *e) {
     (void)e;
     rlp_config_t *cfg = rlp_cfg_get();
@@ -657,17 +665,21 @@ void ui_render_display(void) {
 
     lv_coord_t bh = ui_btn_h();
     lv_coord_t hw = (cw - UI_GAP) / 2;
-    lv_coord_t y = 52;
+    const lv_coord_t gap = ui_is_big() ? 4 : UI_GAP;
+    lv_coord_t y = ui_is_big() ? 50 : 52;
     char sbuf[24];
     if (cfg->sleep_timeout_s > 0U) snprintf(sbuf, sizeof(sbuf), "Sleep: %u s", (unsigned)cfg->sleep_timeout_s);
     else snprintf(sbuf, sizeof(sbuf), "Sleep: Off");
     ui_btn_surface(body, 0, y, hw, bh, sbuf, on_sleep_cycle, NULL);
     ui_btn_surface(body, hw + UI_GAP, y, hw, bh, cfg->rotation == 3U ? "Flip: 180" : "Flip: Off",
                    on_flip_180, NULL);
-    y += bh + UI_GAP;
+    y += bh + gap;
     ui_btn_surface(body, 0, y, hw, bh, cfg->ui_big_mode ? "Buttons: Big" : "Buttons: Std",
                    on_big_toggle, NULL);
     ui_btn_surface(body, hw + UI_GAP, y, hw, bh, p.name, on_preset_cycle, NULL);
+    y += bh + gap;
+    ui_btn_surface(body, 0, y, cw, bh, rlp_pref_get(RLP_PREF_UPRIGHT) ? "Upright: On" : "Upright: Off",
+                   on_upright, NULL);
 }
 
 /* =========================================================================
@@ -891,7 +903,7 @@ void ui_render_app_space(void) {
         ui_btn_accent(body, hw + UI_GAP, y, hw, bh, "Data size", ui_on_nav, (void *)(uintptr_t)RLP_VIEW_DATA_SIZE);
     } else {
         ui_btn_danger(body, 0, y, hw, bh, "Remove app", on_space_remove_app, NULL);
-        lv_obj_t *bb = ui_btn_surface(body, hw + UI_GAP, y, hw, bh, "Restore launcher", on_space_bkp_restore, NULL);
+        lv_obj_t *bb = ui_btn_surface(body, hw + UI_GAP, y, hw, bh, ui_is_tall() ? "Restore" : "Restore launcher", on_space_bkp_restore, NULL);
         if (!rlp_launcher_bkp_has_any()) ui_disable_btn(bb);
         y += bh + UI_GAP;
         ui_btn_surface(body, 0, y, cw, bh,
@@ -1039,7 +1051,8 @@ void ui_render_update(void) {
     lv_coord_t y = ch - 2 * bh - UI_GAP - 4;
     if (ki.provisioned) {
         lv_coord_t ky = y - bh - UI_GAP;
-        lv_obj_t *kl = ui_label(body, 0, ky + (bh - 15) / 2, hw,
+        const bool tall = ui_is_tall();
+        lv_obj_t *kl = ui_label(body, 0, tall ? ky - 20 : ky + (bh - 15) / 2, tall ? cw : hw,
                                 &lv_font_montserrat_12, p.muted, "");
         ui_one_line(kl, &lv_font_montserrat_12);
         ui_set_san_fmt(kl, "ID: %s", ki.key_id);
@@ -1509,7 +1522,7 @@ void ui_render_destruct(void) {
         lv_obj_t *info = ui_label(body, 0, big ? 1 : 2, cw, &lv_font_montserrat_12, p.muted,
                                   "Erases settings, Wi-Fi, keys, the app and its data. The code is never shown. Keep it.");
         lv_label_set_long_mode(info, LV_LABEL_LONG_WRAP);
-        lv_coord_t iy = big ? 33 : 35;
+        lv_coord_t iy = (big ? 33 : 35) + (ui_is_tall() ? 14 : 0);
         g_ta_a = ui_input(body, 0, iy, cw - 70, ih, "6-12 digits", "", true);
         lv_textarea_set_password_mode(g_ta_a, true);
         lv_textarea_set_max_length(g_ta_a, RLP_DEAD_CODE_MAX);
@@ -1568,14 +1581,15 @@ void ui_render_destruct(void) {
             snprintf(lock_buf, sizeof(lock_buf), "Locked: wait %lu s", (unsigned long)dst.locked_s);
             sub = lock_buf;
         }
-        ui_one_line(ui_label(body, 0, 4, cw, &lv_font_montserrat_12,
-                             dst.locked_s > 0U ? p.accent : p.muted, sub), &lv_font_montserrat_12);
-        g_ta_a = ui_input(body, 0, 24, cw - 74, ih, "Code", "", true);
+        ui_note(ui_label(body, 0, 4, cw, &lv_font_montserrat_12,
+                         dst.locked_s > 0U ? p.accent : p.muted, sub));
+        const lv_coord_t iy = ui_is_tall() ? 38 : 24;
+        g_ta_a = ui_input(body, 0, iy, cw - 74, ih, "Code", "", true);
         lv_textarea_set_password_mode(g_ta_a, true);
         lv_textarea_set_max_length(g_ta_a, RLP_DEAD_CODE_MAX);
         lv_textarea_set_accepted_chars(g_ta_a, "0123456789");
-        if (danger) ui_btn_danger(body, cw - 68, 24, 68, ih, btn_txt, on_sd_code_submit, NULL);
-        else ui_btn_accent(body, cw - 68, 24, 68, ih, btn_txt, on_sd_code_submit, NULL);
+        if (danger) ui_btn_danger(body, cw - 68, iy, 68, ih, btn_txt, on_sd_code_submit, NULL);
+        else ui_btn_accent(body, cw - 68, iy, 68, ih, btn_txt, on_sd_code_submit, NULL);
         g_kb = ui_attach_kb(true, on_sd_code_submit, on_sd_kb_cancel);
         lv_keyboard_set_textarea(g_kb, g_ta_a);
         return;
@@ -1598,22 +1612,20 @@ void ui_render_destruct(void) {
                          (dst.warn || dst.locked_s > 0U) ? p.accent : p.text, st_line),
                 &lv_font_montserrat_12);
     if (!dst.clock_set) {
-        ui_one_line(ui_label(body, 0, 17, cw, &lv_font_montserrat_12, p.muted,
-                             "Clock not set: only time switched on counts"),
-                    &lv_font_montserrat_12);
+        ui_note(ui_label(body, 0, 17, cw, &lv_font_montserrat_12, p.muted,
+                         "Clock not set: only time switched on counts"));
     }
 
     lv_coord_t rh = 40;
     lv_coord_t gap = big ? 4 : 6;
-    lv_coord_t y = big ? 34 : 36;
+    lv_coord_t y = (big ? 34 : 36) + (ui_is_tall() ? 14 : 0);
     if (s_sd_pg == 0U) {
         ui_value_row(body, 0, y, cw, rh, "Web page may erase",
                      dst.remote ? "On" : "Off", on_sd_remote_tap, NULL);
         ui_value_row(body, 0, y + rh + gap, cw, rh, "Red herring",
                      dst.decoy ? "On" : "Off", on_sd_decoy_tap, NULL);
-        ui_one_line(ui_label(body, 0, y + 2 * rh + gap + 5, cw, &lv_font_montserrat_12, p.muted,
-                             "While erasing, the screen shows an update."),
-                    &lv_font_montserrat_12);
+        ui_note(ui_label(body, 0, y + 2 * rh + gap + 5, cw, &lv_font_montserrat_12, p.muted,
+                         "While erasing, the screen shows an update."));
     } else if (s_sd_pg == 1U) {
         char dbuf[20];
         if (dst.days == 0U) snprintf(dbuf, sizeof(dbuf), "Off");
@@ -1805,7 +1817,7 @@ void ui_render_cfg_backup(void) {
     ui_btn_surface(body, 0, 24 + 2 * bh, cw, bh, "Restore from backup", on_cfg_restore, NULL);
     lv_obj_t *note = ui_label(body, 0, 32 + 3 * bh, cw, &lv_font_montserrat_12, p.muted,
                               "Wi-Fi networks are not in the backup.");
-    ui_one_line(note, &lv_font_montserrat_12);
+    ui_note(note);
 }
 
 /* =========================================================================

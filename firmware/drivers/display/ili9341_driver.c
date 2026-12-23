@@ -19,6 +19,7 @@ static spi_device_handle_t s_lcd = NULL;
 static uint32_t s_panel_id = 0;
 static uint8_t  s_brightness = 210;
 static uint8_t  s_rotation = 1;
+static bool     s_upright = false;
 static bool     s_sleeping = false;
 
 /* Bits in spi_transaction_t.user */
@@ -93,11 +94,16 @@ void rlp_lcd_set_rotation(uint8_t rot) {
     lcd_lock();
     static const uint8_t kMadctl[4] = RLP_LCD_MADCTL;
     s_rotation = rot & 3U;
-    uint8_t m = kMadctl[s_rotation];
+    s_upright = rlp_pref_get(RLP_PREF_UPRIGHT) != 0U;
+    uint8_t m = kMadctl[(s_rotation - (s_upright ? 1U : 0U)) & 3U];
     if (rlp_pref_get(RLP_PREF_LCD_COLORS) & 2U) m ^= 0x08U; /* Red and blue changed over */
     lcd_cmd_data(0x36, &m, 1);
     lcd_unlock();
 }
+
+bool rlp_lcd_is_upright(void) { return s_upright; }
+int  rlp_lcd_width(void)      { return s_upright ? RLP_LCD_HEIGHT : RLP_LCD_WIDTH; }
+int  rlp_lcd_height(void)     { return s_upright ? RLP_LCD_WIDTH : RLP_LCD_HEIGHT; }
 
 static void lcd_send_inversion(void) {
     lcd_cmd((RLP_LCD_INVERT != 0) != ((rlp_pref_get(RLP_PREF_LCD_COLORS) & 1U) != 0U) ? 0x21 : 0x20);
@@ -327,8 +333,8 @@ void rlp_lcd_fill_rect(int x, int y, int w, int h, uint16_t rgb565_be) {
     if (w <= 0 || h <= 0) return;
     if (x < 0) { w += x; x = 0; }
     if (y < 0) { h += y; y = 0; }
-    if (x + w > RLP_LCD_WIDTH) w = RLP_LCD_WIDTH - x;
-    if (y + h > RLP_LCD_HEIGHT) h = RLP_LCD_HEIGHT - y;
+    if (x + w > rlp_lcd_width()) w = rlp_lcd_width() - x;
+    if (y + h > rlp_lcd_height()) h = rlp_lcd_height() - y;
     if (w <= 0 || h <= 0) return;
 
     /* Used only by the test pattern, so do not reserve this memory permanently. */
@@ -347,7 +353,7 @@ void rlp_lcd_fill_rect(int x, int y, int w, int h, uint16_t rgb565_be) {
 }
 
 void rlp_lcd_fill_screen(uint16_t rgb565_be) {
-    rlp_lcd_fill_rect(0, 0, RLP_LCD_WIDTH, RLP_LCD_HEIGHT, rgb565_be);
+    rlp_lcd_fill_rect(0, 0, rlp_lcd_width(), rlp_lcd_height(), rgb565_be);
 }
 
 void rlp_lcd_draw_crosshair(int cx, int cy, uint16_t rgb565_be) {
@@ -359,10 +365,11 @@ void rlp_lcd_draw_crosshair(int cx, int cy, uint16_t rgb565_be) {
 void rlp_lcd_draw_test_pattern(void) {
     /* Big-endian RGB565 bars: Red, Green, Blue, Cyan, Yellow, White */
     const uint16_t bars[6] = { 0x00F8, 0xE007, 0x1F00, 0xFF07, 0xE0FF, 0xFFFF };
-    int bw = RLP_LCD_WIDTH / 6;
+    const int sw = rlp_lcd_width();
+    int bw = sw / 6;
     for (int i = 0; i < 6; ++i) {
         int x = i * bw;
-        int w = (i == 5) ? (RLP_LCD_WIDTH - x) : bw;
-        rlp_lcd_fill_rect(x, 0, w, RLP_LCD_HEIGHT, bars[i]);
+        int w = (i == 5) ? (sw - x) : bw;
+        rlp_lcd_fill_rect(x, 0, w, rlp_lcd_height(), bars[i]);
     }
 }

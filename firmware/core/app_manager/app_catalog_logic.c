@@ -4,6 +4,8 @@
 #include <string.h>
 #include "app_manager/app_info_table.h"
 
+#define RLP_APP_INFO_COUNT (sizeof(k_app_info) / sizeof(k_app_info[0]))
+
 static bool is_ws(uint8_t c) {
     return c == ' ' || c == '\t' || c == '\r' || c == '\n';
 }
@@ -337,17 +339,116 @@ rlp_cat_parse_err_t rlp_cat_parser_finish(rlp_cat_parser_t *p) {
     return RLP_CAT_PARSE_OK;
 }
 
-const char *rlp_cat_about(const char *fid) {
-    if (!fid) return NULL;
-    for (size_t i = 0U; i < sizeof(k_app_info) / sizeof(k_app_info[0]); ++i) {
-        if (strcmp(k_app_info[i].fid, fid) == 0) return k_app_info[i].about;
+static size_t find_app_info(const char *fid) {
+    size_t lo = 0U, hi = RLP_APP_INFO_COUNT;
+    if (!fid || !fid[0]) return RLP_APP_INFO_COUNT;
+    while (lo < hi) {
+        size_t mid = lo + (hi - lo) / 2U;
+        int cmp = strcmp(k_app_info[mid].fid, fid);
+        if (cmp == 0) return mid;
+        if (cmp < 0) lo = mid + 1U;
+        else hi = mid;
     }
-    return NULL;
+    return RLP_APP_INFO_COUNT;
+}
+
+static char ascii_lower(char c) {
+    return (c >= 'A' && c <= 'Z') ? (char)(c - 'A' + 'a') : c;
+}
+
+static int cmp_ci(const char *a, const char *b) {
+    while (*a && *b) {
+        int d = (int)(unsigned char)ascii_lower(*a) - (int)(unsigned char)ascii_lower(*b);
+        if (d != 0) return d;
+        a++;
+        b++;
+    }
+    return (int)(unsigned char)ascii_lower(*a) - (int)(unsigned char)ascii_lower(*b);
+}
+
+static bool ci_contains(const char *hay, const char *needle, size_t nlen) {
+    if (!hay || nlen == 0U) return false;
+    for (const char *p = hay; *p; ++p) {
+        size_t i = 0U;
+        while (i < nlen && p[i] && ascii_lower(p[i]) == ascii_lower(needle[i])) i++;
+        if (i == nlen) return true;
+    }
+    return false;
+}
+
+const char *rlp_cat_about(const char *fid) {
+    size_t idx = find_app_info(fid);
+    return (idx < RLP_APP_INFO_COUNT) ? k_app_info[idx].about : NULL;
+}
+
+const char *rlp_cat_direct_url(const char *fid) {
+    size_t idx = find_app_info(fid);
+    return (idx < RLP_APP_INFO_COUNT) ? k_app_info[idx].url : NULL;
+}
+
+static bool pick_comes_before(size_t a, size_t b) {
+    bool a_url = (k_app_info[a].url != NULL);
+    bool b_url = (k_app_info[b].url != NULL);
+    if (a_url != b_url) return a_url;
+    int d = cmp_ci(k_app_info[a].name, k_app_info[b].name);
+    if (d != 0) return d < 0;
+    return strcmp(k_app_info[a].fid, k_app_info[b].fid) < 0;
+}
+
+size_t rlp_cat_picks(const char *query, rlp_cat_l_item_t *out, size_t skip, size_t max, uint16_t *total) {
+    const char *q = query ? query : "";
+    while (*q == ' ' || *q == '\t') q++;
+    size_t qlen = strlen(q);
+    while (qlen > 0U && (q[qlen - 1U] == ' ' || q[qlen - 1U] == '\t')) qlen--;
+
+    uint16_t idxs[RLP_APP_INFO_COUNT];
+    size_t count = 0U;
+    for (size_t i = 0U; i < RLP_APP_INFO_COUNT; ++i) {
+        bool is_pick = (k_app_info[i].url != NULL) || (k_app_info[i].from != NULL && k_app_info[i].to != NULL);
+        if (!is_pick) continue;
+        if (qlen > 0U &&
+            !ci_contains(k_app_info[i].name, q, qlen) &&
+            !ci_contains(k_app_info[i].about, q, qlen)) {
+            continue;
+        }
+        size_t pos = count;
+        while (pos > 0U && pick_comes_before(i, idxs[pos - 1U])) {
+            idxs[pos] = idxs[pos - 1U];
+            pos--;
+        }
+        idxs[pos] = (uint16_t)i;
+        count++;
+    }
+
+    if (total) *total = (count > 65535U) ? 65535U : (uint16_t)count;
+    if (!out || max == 0U || skip >= count) return 0U;
+    size_t n = count - skip;
+    if (n > max) n = max;
+    for (size_t i = 0U; i < n; ++i) {
+        const size_t idx = idxs[skip + i];
+        memset(&out[i], 0, sizeof(out[i]));
+        copy_field(out[i].fid, sizeof(out[i].fid), k_app_info[idx].fid);
+        copy_field(out[i].name, sizeof(out[i].name), k_app_info[idx].name);
+        if (k_app_info[idx].author) {
+            copy_field(out[i].author, sizeof(out[i].author), k_app_info[idx].author);
+        }
+    }
+    return n;
+}
+
+bool rlp_cat_direct_version(const char *fid, rlp_cat_l_version_t *out) {
+    const char *url = rlp_cat_direct_url(fid);
+    if (!url || !out) return false;
+    if (strlen(url) >= sizeof(out->url)) return false;
+    memset(out, 0, sizeof(*out));
+    copy_field(out->version, sizeof(out->version), "latest");
+    copy_field(out->url, sizeof(out->url), url);
+    return true;
 }
 
 const char *rlp_cat_fid_by_name(const char *name) {
     if (!name || !name[0]) return NULL;
-    for (size_t i = 0U; i < sizeof(k_app_info) / sizeof(k_app_info[0]); ++i) {
+    for (size_t i = 0U; i < RLP_APP_INFO_COUNT; ++i) {
         if (strcmp(k_app_info[i].name, name) == 0) return k_app_info[i].fid;
     }
     return NULL;
@@ -356,15 +457,10 @@ const char *rlp_cat_fid_by_name(const char *name) {
 bool rlp_cat_swap_board(const char *fid, char *url, size_t cap) {
     /* The table knows the file names for the ESP32-2432S024R only. */
     if (!RLP_HAS_APP_FIX || !fid || !url || cap == 0U) return false;
-    const char *from = NULL;
-    const char *to = NULL;
-    for (size_t i = 0U; i < sizeof(k_app_info) / sizeof(k_app_info[0]); ++i) {
-        if (strcmp(k_app_info[i].fid, fid) == 0) {
-            from = k_app_info[i].from;
-            to = k_app_info[i].to;
-            break;
-        }
-    }
+    size_t idx = find_app_info(fid);
+    if (idx >= RLP_APP_INFO_COUNT) return false;
+    const char *from = k_app_info[idx].from;
+    const char *to = k_app_info[idx].to;
     if (!from || !to) return false;
     char *slash = strrchr(url, '/');
     char *seg = slash ? (slash + 1) : url;

@@ -13,24 +13,28 @@
 #include "web_ui/web_server.h"
 
 /* Single-page caches only (never buffer full catalog or directory listings statically). */
-static rlp_sd_fw_entry_t s_apps_page[UI_PER_STD];
+static rlp_sd_fw_entry_t s_apps_page[UI_PER_MAX];
 static size_t            s_apps_page_cnt = 0;
 static size_t            s_apps_total    = 0;
 static uint16_t          s_apps_pg       = 0;
 static rlp_sd_fw_entry_t s_sel_app;
 static bool              s_apps_dirty    = true;
 
-static rlp_cat_item_t    s_cat_page[UI_PER_STD];
+static rlp_cat_item_t    s_cat_page[UI_PER_MAX];
 static size_t            s_cat_page_cnt  = 0;
 static uint16_t          s_cat_total     = 0;
 static uint8_t           s_cat_api_pg    = 1U;
 static uint8_t           s_cat_sub_pg    = 0U;
+#if RLP_HAS_APP_FIX
+static rlp_cat_order_t   s_cat_order     = RLP_CAT_PICKS;
+#else
 static rlp_cat_order_t   s_cat_order     = RLP_CAT_BY_DOWNLOADS;
+#endif
 static char              s_cat_query[48];
 static bool              s_cat_searching = false;
 static rlp_cat_state_t   s_cat_prev_st   = RLP_CAT_IDLE;
 static rlp_cat_item_t    s_sel_cat;
-static rlp_cat_version_t s_ver_page[UI_PER_STD];
+static rlp_cat_version_t s_ver_page[UI_PER_MAX];
 static size_t            s_ver_cnt       = 0;
 static uint8_t           s_ver_pg        = 0;
 static uint8_t           s_ver_sel       = 0;
@@ -50,7 +54,7 @@ static char              s_mgr_fid[40];
 static bool              s_mgr_has_origin  = false;
 
 static char              s_fm_dir[RLP_FM_PATH_MAX + 1U] = "/sdcard";
-static rlp_fm_entry_t    s_fm_page[UI_PER_STD];
+static rlp_fm_entry_t    s_fm_page[UI_PER_MAX];
 static size_t            s_fm_page_cnt   = 0;
 static size_t            s_fm_total      = 0;
 static uint16_t          s_fm_pg         = 0;
@@ -158,16 +162,24 @@ static void load_fm_page(void) {
     }
 }
 
+static void load_cat_slice(void) {
+    uint8_t per = ui_per_page();
+    s_cat_page_cnt = rlp_cat_items(s_cat_page, (size_t)s_cat_sub_pg * per, per, &s_cat_total);
+}
+
 static void load_cat_list_req(void) {
+#if RLP_HAS_APP_FIX
+    if (s_cat_order == RLP_CAT_PICKS) {
+        s_cat_prev_st = RLP_CAT_READY;
+        rlp_cat_load_list(s_cat_query, s_cat_order, s_cat_api_pg);
+        load_cat_slice();
+        return;
+    }
+#endif
     if (!rlp_net_is_connected()) return;
     s_cat_prev_st = RLP_CAT_LOADING;
     s_cat_page_cnt = 0;
     rlp_cat_load_list(s_cat_query, s_cat_order, s_cat_api_pg);
-}
-
-static void load_cat_slice(void) {
-    uint8_t per = ui_per_page();
-    s_cat_page_cnt = rlp_cat_items(s_cat_page, (size_t)s_cat_sub_pg * per, per, &s_cat_total);
 }
 
 static void load_ver_slice(void) {
@@ -282,8 +294,13 @@ void ui_apps_on_enter(rlp_view_t v, rlp_view_t prev) {
             s_cat_prev_st = RLP_CAT_READY;
             load_ver_slice();
         } else {
-            s_cat_prev_st = RLP_CAT_LOADING;
             rlp_cat_load_versions(s_sel_cat.fid);
+            if (rlp_cat_state(NULL, 0) == RLP_CAT_READY) {
+                s_cat_prev_st = RLP_CAT_READY;
+                load_ver_slice();
+            } else {
+                s_cat_prev_st = RLP_CAT_LOADING;
+            }
         }
     } else if (v == RLP_VIEW_APP_MANAGE && prev != RLP_VIEW_APP_MANAGE) {
         resolve_manage_app();
@@ -291,7 +308,7 @@ void ui_apps_on_enter(rlp_view_t v, rlp_view_t prev) {
             rlp_cat_state(NULL, 0) == RLP_CAT_READY) {
             s_cat_prev_st = RLP_CAT_READY;
         } else if (s_mgr_fid[0] != '\0' && rlp_net_is_connected()) {
-            if (rlp_cat_load_versions(s_mgr_fid) == ESP_OK) s_cat_prev_st = RLP_CAT_LOADING;
+            if (rlp_cat_load_versions(s_mgr_fid) == ESP_OK) s_cat_prev_st = rlp_cat_state(NULL, 0);
             else s_cat_prev_st = RLP_CAT_FAILED;
         } else {
             s_cat_prev_st = RLP_CAT_IDLE;
@@ -470,10 +487,11 @@ void ui_render_home(void) {
         char msg[88];
         snprintf(msg, sizeof(msg), "Starts %s in %u s", g_ui_app_name, (unsigned)g_autostart_left);
         lv_obj_t *ml = ui_label(c, 0, 60, iw, &lv_font_montserrat_14, p.text, msg);
-        ui_one_line(ml, &lv_font_montserrat_14);
+        if (ui_is_tall()) lv_label_set_long_mode(ml, LV_LABEL_LONG_WRAP);
+        else ui_one_line(ml, &lv_font_montserrat_14);
         lv_obj_set_style_text_align(ml, LV_TEXT_ALIGN_CENTER, 0);
 
-        ui_btn_accent(c, 8, 92, iw - 16, 56, "Stay here", on_autostart_stay, NULL);
+        ui_btn_accent(c, 8, ui_is_tall() ? 124 : 92, iw - 16, 56, "Stay here", on_autostart_stay, NULL);
 
         lv_obj_t *ht = ui_label(c, 0, ch - 46, iw, &lv_font_montserrat_12, p.muted,
                                 "Tap anywhere to cancel");
@@ -481,17 +499,19 @@ void ui_render_home(void) {
         return;
     }
 
-    lv_coord_t hero_h = big ? 64 : 72;
+    /* Upright: the button goes below the name, not beside it. */
+    const bool tall = ui_is_tall();
+    lv_coord_t hero_h = tall ? 118 : big ? 64 : 72;
     lv_obj_t *hero = ui_panel(body, 0, 4, cw, hero_h, &p);
     lv_coord_t iw = cw - 16;
 
     if (has_app) {
         sync_app_upd_cache();
-        lv_coord_t sbw = big ? 92 : 84;
-        lv_coord_t tap_w = iw - sbw - 6;
+        lv_coord_t sbw = tall ? iw : big ? 92 : 84;
+        lv_coord_t tap_w = tall ? iw : iw - sbw - 6;
 
         lv_obj_t *tap = lv_btn_create(hero);
-        lv_obj_set_size(tap, tap_w, hero_h - 16);
+        lv_obj_set_size(tap, tap_w, tall ? 48 : hero_h - 16);
         lv_obj_set_pos(tap, 0, 0);
         lv_obj_set_style_bg_opa(tap, LV_OPA_TRANSP, 0);
         lv_obj_set_style_bg_color(tap, lv_color_hex(ui_mix_rgb(p.surface, p.accent, 18)), LV_STATE_PRESSED);
@@ -517,17 +537,17 @@ void ui_render_home(void) {
 
         lv_obj_t *sb = ui_btn_accent(hero, iw - sbw, 0, sbw, big ? 44 : 48,
                                      LV_SYMBOL_PLAY " Start", on_home_start, NULL);
-        lv_obj_align(sb, LV_ALIGN_RIGHT_MID, 0, 0);
+        lv_obj_align(sb, tall ? LV_ALIGN_BOTTOM_MID : LV_ALIGN_RIGHT_MID, 0, 0);
     } else {
         memset(&s_app_upd, 0, sizeof(s_app_upd));
-        lv_coord_t gbw = 104;
-        lv_coord_t tw = iw - gbw - 8;
+        lv_coord_t gbw = tall ? iw : 104;
+        lv_coord_t tw = tall ? iw : iw - gbw - 8;
         lv_obj_t *em = ui_label(hero, 0, 0, tw, &lv_font_montserrat_14, p.text, "No app installed yet");
         lv_label_set_long_mode(em, LV_LABEL_LONG_WRAP);
-        lv_obj_align(em, LV_ALIGN_LEFT_MID, 0, 0);
+        lv_obj_align(em, LV_ALIGN_LEFT_MID, 0, tall ? -26 : 0);
         lv_obj_t *gb = ui_btn_accent(hero, iw - gbw, 0, gbw, big ? 44 : 48,
                                      "Get apps", ui_on_nav, (void *)(uintptr_t)RLP_VIEW_GET_APPS);
-        lv_obj_align(gb, LV_ALIGN_RIGHT_MID, 0, 0);
+        lv_obj_align(gb, tall ? LV_ALIGN_BOTTOM_MID : LV_ALIGN_RIGHT_MID, 0, 0);
     }
 
     const struct { const char *lbl; rlp_view_t v; } tiles[4] = {
@@ -587,7 +607,7 @@ void ui_render_home(void) {
     }
 
     lv_obj_t *fl = ui_label(body, 0, foot_y, cw, &lv_font_montserrat_12, foot_col, foot_txt);
-    ui_one_line(fl, &lv_font_montserrat_12);
+    ui_note(fl);
     lv_obj_set_style_text_align(fl, LV_TEXT_ALIGN_CENTER, 0);
     if (foot_cb) {
         lv_obj_add_flag(fl, LV_OBJ_FLAG_CLICKABLE);
@@ -796,6 +816,9 @@ void ui_render_app_detail(void) {
  * GET APPS (rlp_cat_*)
  * ========================================================================= */
 static const char *order_word(rlp_cat_order_t o) {
+#if RLP_HAS_APP_FIX
+    if (o == RLP_CAT_PICKS) return "Picks";
+#endif
     if (o == RLP_CAT_BY_NAME) return "Name";
     if (o == RLP_CAT_BY_DATE) return "New";
     return "Popular";
@@ -803,7 +826,11 @@ static const char *order_word(rlp_cat_order_t o) {
 
 static void on_cat_order(lv_event_t *e) {
     (void)e;
+#if RLP_HAS_APP_FIX
+    s_cat_order = (rlp_cat_order_t)(((int)s_cat_order + 1) % 4);
+#else
     s_cat_order = (rlp_cat_order_t)(((int)s_cat_order + 1) % 3);
+#endif
     s_cat_api_pg = 1U;
     s_cat_sub_pg = 0U;
     load_cat_list_req();
@@ -920,8 +947,11 @@ void ui_render_get_apps(void) {
     uint32_t cur_page = ((uint32_t)(s_cat_api_pg - 1U) * RLP_CAT_PAGE_ITEMS) / per + s_cat_sub_pg;
 
     /* Required single notice line on list */
-    lv_obj_t *note = ui_label(body, 0, 0, cw - 42, &lv_font_montserrat_12, p.muted,
-                              "From LauncherHub, not checked");
+    const char *note_txt = ui_is_tall() ? "LauncherHub, not checked" : "From LauncherHub, not checked";
+#if RLP_HAS_APP_FIX
+    if (s_cat_order == RLP_CAT_PICKS) note_txt = "For this board, not checked";
+#endif
+    lv_obj_t *note = ui_label(body, 0, 0, cw - 42, &lv_font_montserrat_12, p.muted, note_txt);
     ui_one_line(note, &lv_font_montserrat_12);
     char pgbuf[24];
     snprintf(pgbuf, sizeof(pgbuf), "%u/%u", (unsigned)(cur_page + 1U), (unsigned)total_pages);
@@ -960,7 +990,8 @@ void ui_render_get_apps(void) {
     }
 
     /* Bottom bar: Prev | Order | Next | Search */
-    lv_coord_t pw = 56, nw = 56, ow = 92, sw = cw - pw - nw - ow - 3 * UI_GAP;
+    const bool tall = ui_is_tall();
+    lv_coord_t pw = tall ? 42 : 56, nw = pw, ow = tall ? 64 : 92, sw = cw - pw - nw - ow - 3 * UI_GAP;
     lv_obj_t *pb = ui_btn_surface(body, 0, nav_y, pw, bh, "Prev", on_cat_prev, NULL);
     if (cur_page == 0U) ui_disable_btn(pb);
     ui_btn_surface(body, pw + UI_GAP, nav_y, ow, bh, order_word(s_cat_order), on_cat_order, NULL);
@@ -1070,8 +1101,9 @@ void ui_render_get_app_detail(void) {
     const char *about = rlp_cat_about(s_sel_cat.fid);
     lv_obj_t *al = ui_label(body, 0, 0, cw, &lv_font_montserrat_12, p.text, about ? about : "No description yet.");
     lv_label_set_long_mode(al, LV_LABEL_LONG_DOT);
-    lv_obj_set_height(al, 2 * lv_font_get_line_height(&lv_font_montserrat_12) + 2);
-    lv_coord_t y = 2 * lv_font_get_line_height(&lv_font_montserrat_12) + 4;
+    const lv_coord_t al_h = (ui_is_tall() ? 3 : 2) * lv_font_get_line_height(&lv_font_montserrat_12) + 2;
+    lv_obj_set_height(al, al_h);
+    lv_coord_t y = al_h + 2;
     char by[40] = "";
     if (s_sel_cat.author[0]) snprintf(by, sizeof(by), "by %.23s", s_sel_cat.author);
     lv_obj_t *bl = ui_label(body, 0, y, cw, &lv_font_montserrat_12, p.muted, by);
@@ -1087,13 +1119,18 @@ void ui_render_get_app_detail(void) {
                        strcmp(org.fid, s_sel_cat.fid) == 0 &&
                        strcmp(org.version, v->version) == 0 &&
                        strcmp(org.date, v->date) == 0;
-        char sz[16];
-        fmt_bytes(sz, sizeof(sz), v->file_size);
         ui_row_t r;
         memset(&r, 0, sizeof(r));
         snprintf(r.title, sizeof(r.title), "%.23s", v->version[0] ? v->version : "Version");
-        snprintf(r.sub, sizeof(r.sub), "%s  %s", sz, v->date);
-        snprintf(r.tag, sizeof(r.tag), "%s", is_inst ? "Installed" : (too_big ? "Too big" : "Fits"));
+        if (v->file_size > 0U) {
+            char sz[16];
+            fmt_bytes(sz, sizeof(sz), v->file_size);
+            if (v->date[0]) snprintf(r.sub, sizeof(r.sub), "%s  %s", sz, v->date);
+            else snprintf(r.sub, sizeof(r.sub), "%s", sz);
+        } else {
+            snprintf(r.sub, sizeof(r.sub), "%s", v->date);
+        }
+        snprintf(r.tag, sizeof(r.tag), "%s", is_inst ? "Installed" : too_big ? "Too big" : v->file_size ? "Fits" : "");
         r.accent_tag = is_inst || !too_big;
         r.danger_tag = !is_inst && too_big;
         ui_row_btn(body, 0, y, cw, bh, &r, on_ver_pick, (void *)(uintptr_t)i);
@@ -1103,7 +1140,7 @@ void ui_render_get_app_detail(void) {
     const rlp_cat_version_t *sel = &s_ver_page[s_ver_sel];
     bool no_data = false, too_big = false;
     const char *fit = ver_fit_word(sel, &no_data, &too_big);
-    rlp_cat_board_t board = rlp_cat_board_of(sel->url);
+    rlp_cat_board_t board = rlp_cat_direct_url(s_sel_cat.fid) ? RLP_CAT_BOARD_THIS : rlp_cat_board_of(sel->url);
     char note[72];
     snprintf(note, sizeof(note), "%s", too_big ? fit
              : no_data ? fit
@@ -1111,7 +1148,7 @@ void ui_render_get_app_detail(void) {
              : board == RLP_CAT_BOARD_OTHER ? "For another board: touch may not work" : fit);
     lv_obj_t *fl = ui_label(body, 0, y, cw, &lv_font_montserrat_12,
                             too_big || board == RLP_CAT_BOARD_OTHER ? p.text : p.muted, note);
-    ui_one_line(fl, &lv_font_montserrat_12);
+    ui_note(fl);
 
     lv_coord_t act_y = ch - bh - 4;
     lv_coord_t bw = (cw - 2 * UI_GAP) / 3;
@@ -1133,7 +1170,8 @@ static void on_manage_update(lv_event_t *e) {
         if (find_newest_version(&best, NULL, NULL, true)) {
             rlp_inst_origin_t org;
             bool has_org = rlp_inst_app_origin(&org) && org.fid[0] != '\0';
-            if (!has_org || rlp_cat_is_newer(org.date, best.date)) {
+            bool is_latest = (best.date[0] == '\0' && strcmp(best.version, "latest") == 0);
+            if (!has_org || is_latest || rlp_cat_is_newer(org.date, best.date)) {
                 /* The exact name: the app's settings are kept for it. */
                 char name[RLP_INST_NAME_MAX + 1U];
                 if (rlp_inst_app_name(name, sizeof(name))) start_listed_install(s_mgr_fid, name, &best);
@@ -1188,8 +1226,12 @@ void ui_render_app_manage(void) {
     bool has_org = rlp_inst_app_origin(&org) && org.fid[0] != '\0';
     char line1[72];
     if (has_org) {
-        snprintf(line1, sizeof(line1), "Version %.23s of %.10s",
-                 org.version, org.date);
+        if (org.date[0]) {
+            snprintf(line1, sizeof(line1), "Version %.23s of %.10s",
+                     org.version, org.date);
+        } else {
+            snprintf(line1, sizeof(line1), "Version %.23s", org.version);
+        }
     } else {
         snprintf(line1, sizeof(line1), "Version not known");
     }
@@ -1226,6 +1268,12 @@ void ui_render_app_manage(void) {
                     snprintf(s_app_upd.version, sizeof(s_app_upd.version), "%.23s", best.version);
                     snprintf(s_app_upd.date, sizeof(s_app_upd.date), "%.10s", best.date);
                     s_app_upd.available = true;
+                } else if (best.date[0] == '\0' && strcmp(best.version, "latest") == 0) {
+                    snprintf(line2, sizeof(line2), "No version date: cannot check");
+                    upd_lbl = "Reinstall";
+                    if (strcmp(s_app_upd.fid, org.fid) == 0) {
+                        memset(&s_app_upd, 0, sizeof(s_app_upd));
+                    }
                 } else {
                     snprintf(line2, sizeof(line2), "Up to date");
                     if (strcmp(s_app_upd.fid, org.fid) == 0) {
@@ -1233,8 +1281,12 @@ void ui_render_app_manage(void) {
                     }
                 }
             } else {
-                snprintf(line2, sizeof(line2), "Newest: %.23s (%.10s)",
-                         best.version, best.date);
+                if (best.date[0]) {
+                    snprintf(line2, sizeof(line2), "Newest: %.23s (%.10s)",
+                             best.version, best.date);
+                } else {
+                    snprintf(line2, sizeof(line2), "Latest release available");
+                }
                 line2_col = p.accent;
                 upd_lbl = "Install newest";
             }
@@ -1247,13 +1299,14 @@ void ui_render_app_manage(void) {
         snprintf(line2, sizeof(line2), "Update check failed");
     }
 
-    ui_one_line(ui_label(body, 0, 24, cw, &lv_font_montserrat_12, line2_col, line2),
-                &lv_font_montserrat_12);
+    ui_note(ui_label(body, 0, 24, cw, &lv_font_montserrat_12, line2_col, line2));
 
-    lv_coord_t y = 46;
+    lv_coord_t y = ui_is_tall() ? 60 : 46;
     ui_btn_accent(body, 0, y, hw, bh, LV_SYMBOL_PLAY " Start", on_home_start, NULL);
     lv_obj_t *ub = upd_lbl
-        ? ui_btn_accent(body, hw + UI_GAP, y, hw, bh, upd_lbl, on_manage_update, NULL)
+        ? (strcmp(upd_lbl, "Reinstall") == 0
+               ? ui_btn_surface(body, hw + UI_GAP, y, hw, bh, upd_lbl, on_manage_update, NULL)
+               : ui_btn_accent(body, hw + UI_GAP, y, hw, bh, upd_lbl, on_manage_update, NULL))
         : ui_btn_surface(body, hw + UI_GAP, y, hw, bh, "Check again", on_manage_update, NULL);
     if (!in_list || checking) ui_disable_btn(ub);
 
@@ -1443,17 +1496,19 @@ void ui_render_files(void) {
 
     if (s_clip_active) {
         /* The target folder can be anywhere: keep moving around possible. */
-        lv_coord_t uw = 42, sw = 50, xw = 62, vw = cw - uw - 2 * sw - xw - 4 * UI_GAP;
+        const bool tall = ui_is_tall();
+        lv_coord_t uw = tall ? 30 : 42, sw = tall ? 42 : 50, xw = tall ? 30 : 62, vw = cw - uw - 2 * sw - xw - 4 * UI_GAP;
         lv_obj_t *ub = ui_btn_surface(body, 0, nav_y, uw, bh, "Up", on_fm_up, NULL);
         if (strcmp(s_fm_dir, "/sdcard") == 0) ui_disable_btn(ub);
         lv_obj_t *pb = ui_btn_surface(body, uw + UI_GAP, nav_y, sw, bh, "Prev", on_fm_prev, NULL);
         if (s_fm_pg == 0U) ui_disable_btn(pb);
         lv_obj_t *nb = ui_btn_surface(body, uw + sw + 2 * UI_GAP, nav_y, sw, bh, "Next", on_fm_next, NULL);
         if (s_fm_pg + 1U >= n_pages) ui_disable_btn(nb);
-        ui_btn_surface(body, cw - vw - UI_GAP - xw, nav_y, xw, bh, "Cancel", on_fm_clip_cancel, NULL);
+        ui_btn_surface(body, cw - vw - UI_GAP - xw, nav_y, xw, bh, tall ? LV_SYMBOL_CLOSE : "Cancel", on_fm_clip_cancel, NULL);
         ui_btn_accent(body, cw - vw, nav_y, vw, bh, "Paste", on_fm_paste, NULL);
     } else {
-        lv_coord_t uw = 46, pw = 54, nw = 54, gw = 38, fw = cw - uw - pw - nw - gw - 4 * UI_GAP;
+        const bool tall = ui_is_tall();
+        lv_coord_t uw = tall ? 30 : 46, pw = tall ? 42 : 54, nw = pw, gw = tall ? 26 : 38, fw = cw - uw - pw - nw - gw - 4 * UI_GAP;
         lv_obj_t *ub = ui_btn_surface(body, 0, nav_y, uw, bh, "Up", on_fm_up, NULL);
         if (strcmp(s_fm_dir, "/sdcard") == 0) ui_disable_btn(ub);
         lv_obj_t *pb = ui_btn_surface(body, uw + UI_GAP, nav_y, pw, bh, "Prev", on_fm_prev, NULL);
@@ -1489,7 +1544,7 @@ static void on_fs_copy(lv_event_t *e) {
     }
     s_clip_active = true;
     s_clip_move = false;
-    ui_show_toast("Open the target folder, then tap Paste");
+    ui_show_toast("Open target folder, tap Paste");
     ui_open_view(RLP_VIEW_FILES);
 }
 
@@ -1501,7 +1556,7 @@ static void on_fs_move(lv_event_t *e) {
     }
     s_clip_active = true;
     s_clip_move = true;
-    ui_show_toast("Open the target folder, then tap Paste");
+    ui_show_toast("Open target folder, tap Paste");
     ui_open_view(RLP_VIEW_FILES);
 }
 

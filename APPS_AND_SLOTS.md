@@ -6,6 +6,7 @@ One app is installed at a time, next to the launcher. **Home** starts it. **RESE
 
 | From | Where | Notes |
 | :--- | :--- | :--- |
+| Picks | **Get apps**, or the web page | Default order on `ESP32-2432S024R`: apps with a build for this board, from their projects or from LauncherHub. Nobody checks them |
 | LauncherHub list | **Get apps**, or the web page | Search, sort, read the description, pick a version. **Install** writes it to flash, **Save** keeps the file on the card |
 | SD card | **My apps** or **Files** | `.bin` files in `/firmware`; from **Files** any folder works |
 | Address | Web page, **Apps** tab | `https://` only |
@@ -25,7 +26,7 @@ Plain app images and full-flash images are accepted. From a full-flash image the
 
 Tap the app on **Home**, or use the **Apps** tab of the web page.
 
-- **Version and update check:** for apps from the LauncherHub list. OverSeer looks once after each start, and whenever you open the screen. It never installs an update by itself.
+- **Version and update check:** for apps from the LauncherHub list. OverSeer looks once after each start, and whenever you open the screen. It never installs an update by itself. Apps that come straight from their project have no version date: they show **Reinstall** instead.
 - **Versions:** install an older or newer one.
 - **App data:** save, restore, clear or resize.
 - **Remove:** deletes the app, its data and its settings from the board. Copies on the SD card stay.
@@ -76,6 +77,7 @@ Most apps in the list are built for the 2.8 inch `2432S028R`. This board has the
 - **Light:** OverSeer keeps it on at full brightness while an app runs, so the picture is visible. An app cannot dim the screen.
 - **Touch:** works only in apps built for the `2432S024R`. The board name is usually in the file name, and Get apps shows it. In other apps touch does nothing, or the app reads a constant touch in one corner. The launcher cannot repair that, because the wiring is fixed inside the app.
 - **Builds for this board:** the list names only the 2.8 inch file for Bruce, Launcher, Marauder, Tactility and UniGeek, but their projects also publish one for this board. OverSeer downloads that one instead. The file names are in `catalog/apps.json` (`swap`).
+- **Picks (`url` and `author`):** on the `ESP32-2432S024R`, **Picks** is the first and default order of **Get apps**. It lists entries in `catalog/apps.json` with a direct `url` first (single version `latest`, no date or file size), then entries with `swap` from LauncherHub, sorted by name. Other boards do not show **Picks**.
 - **Turned pictures:** the installer corrects one known mistake and can turn apps by 180 degrees, see the [manual](USER_MANUAL.md#apps-on-their-side-or-upside-down). It changes a few bytes and writes the checksum and hash of the image new. Signed apps stay as they are.
 - **Touch calibration:** some apps have their own, for example **Calibrate Touch** in Launcher. It is kept with the settings of the app.
 - **Colors:** files with `inverted` or `2USB` in the name can show wrong colors.

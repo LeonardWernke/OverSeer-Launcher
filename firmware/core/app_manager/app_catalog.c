@@ -116,8 +116,11 @@ static void cat_task(void *arg) {
             continue;
         }
         if (s_discard) {
-            new_state = RLP_CAT_IDLE;
-            msg[0] = '\0';
+            s_running = false;
+            s_discard = false;
+            xSemaphoreGive(s_lock);
+            free_cat_job(j);
+            break;
         }
         if (new_state == RLP_CAT_READY) {
             if (!j->is_versions) {
@@ -204,8 +207,43 @@ static esp_err_t start_cat_job(cat_job_t *j) {
 }
 
 esp_err_t rlp_cat_load_list(const char *query, rlp_cat_order_t order, uint8_t page) {
-    if (!rlp_net_is_connected()) return ESP_ERR_INVALID_STATE;
     if (page == 0) page = 1;
+#if RLP_HAS_APP_FIX
+    if (order == RLP_CAT_PICKS) {
+        rlp_cat_l_item_t *buf = (rlp_cat_l_item_t *)calloc(RLP_CAT_PAGE_ITEMS, sizeof(*buf));
+        if (!buf) return ESP_ERR_NO_MEM;
+        uint16_t total = 0U;
+        size_t skip = (size_t)(page - 1U) * RLP_CAT_PAGE_ITEMS;
+        size_t n = rlp_cat_picks(query, buf, skip, RLP_CAT_PAGE_ITEMS, &total);
+        rlp_cat_item_t *out = (rlp_cat_item_t *)calloc(n ? n : 1U, sizeof(*out));
+        if (!out) {
+            free(buf);
+            return ESP_ERR_NO_MEM;
+        }
+        for (size_t i = 0U; i < n; ++i) {
+            memcpy(out[i].fid, buf[i].fid, sizeof(out[i].fid));
+            memcpy(out[i].name, buf[i].name, sizeof(out[i].name));
+            memcpy(out[i].author, buf[i].author, sizeof(out[i].author));
+        }
+        free(buf);
+
+        ensure_lock();
+        xSemaphoreTake(s_lock, portMAX_DELAY);
+        cat_job_t *dropped = s_next_job;
+        s_next_job = NULL;
+        if (s_running) s_discard = true;
+        free(s_items);
+        s_items = out;
+        s_item_count = n;
+        s_total = total;
+        s_state = RLP_CAT_READY;
+        s_msg[0] = '\0';
+        xSemaphoreGive(s_lock);
+        free_cat_job(dropped);
+        return ESP_OK;
+    }
+#endif
+    if (!rlp_net_is_connected()) return ESP_ERR_INVALID_STATE;
     const unsigned srv_page = (page - 1U) / RLP_CAT_PER_SRV + 1U;
     const unsigned skip = ((page - 1U) % RLP_CAT_PER_SRV) * RLP_CAT_PAGE_ITEMS;
     const char *ord = (order == RLP_CAT_BY_NAME) ? "name"
@@ -245,6 +283,33 @@ esp_err_t rlp_cat_load_list(const char *query, rlp_cat_order_t order, uint8_t pa
 
 esp_err_t rlp_cat_load_versions(const char *fid) {
     if (!fid || !fid[0]) return ESP_ERR_INVALID_ARG;
+#if RLP_HAS_APP_FIX
+    rlp_cat_l_version_t lv;
+    if (rlp_cat_direct_version(fid, &lv)) {
+        rlp_cat_version_t *out = (rlp_cat_version_t *)calloc(1U, sizeof(*out));
+        if (!out) return ESP_ERR_NO_MEM;
+        memcpy(out->version, lv.version, sizeof(out->version));
+        memcpy(out->date, lv.date, sizeof(out->date));
+        memcpy(out->url, lv.url, sizeof(out->url));
+        out->file_size = lv.file_size;
+        out->app_size = lv.app_size;
+        out->data_size = lv.data_size;
+
+        ensure_lock();
+        xSemaphoreTake(s_lock, portMAX_DELAY);
+        cat_job_t *dropped = s_next_job;
+        s_next_job = NULL;
+        if (s_running) s_discard = true;
+        free(s_versions);
+        s_versions = out;
+        s_ver_count = 1U;
+        s_state = RLP_CAT_READY;
+        s_msg[0] = '\0';
+        xSemaphoreGive(s_lock);
+        free_cat_job(dropped);
+        return ESP_OK;
+    }
+#endif
     if (!rlp_net_is_connected()) return ESP_ERR_INVALID_STATE;
 
     char enc_fid[128];

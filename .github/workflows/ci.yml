@@ -138,6 +138,12 @@ jobs:
           /tmp/test_app_fix_logic
           gcc -std=gnu11 -Wall -Wextra -Werror \
             -Ifirmware/core \
+            tests/test_app_cal_logic.c \
+            firmware/core/app_manager/app_cal_logic.c \
+            -o /tmp/test_app_cal_logic
+          /tmp/test_app_cal_logic
+          gcc -std=gnu11 -Wall -Wextra -Werror \
+            -Ifirmware/core \
             tests/test_network_logic.c \
             firmware/core/network_manager/network_logic.c \
             -o /tmp/test_network_logic

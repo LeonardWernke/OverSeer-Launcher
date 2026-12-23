@@ -6,7 +6,11 @@
 esp_err_t rlp_lcd_init(uint8_t rotation, uint8_t brightness);
 void      rlp_lcd_set_brightness(uint8_t brightness);
 uint8_t   rlp_lcd_get_brightness(void);
+/** rotation is 1 or 3 (landscape). RLP_PREF_UPRIGHT turns the picture by 90 degrees from there. */
 void      rlp_lcd_set_rotation(uint8_t rotation);
+bool      rlp_lcd_is_upright(void);
+int       rlp_lcd_width(void);
+int       rlp_lcd_height(void);
 /** Call after RLP_PREF_LCD_COLORS has changed. Panels of one board type differ. */
 void      rlp_lcd_apply_colors(void);
 void      rlp_lcd_set_sleep(bool sleep_on);

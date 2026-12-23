@@ -117,7 +117,7 @@ dialog::backdrop{background:#000a}dialog .bs{justify-content:flex-end;margin-top
 <div id="s-list"><div id="cl"><div class="two"><label class="f"><span>Search</span><input id="cq" type="search" autocomplete="off"></label>
 <label class="f"><span>Order</span><select id="co"><option value="downloads">Popular<option value="date">New<option value="name">Name</select></label></div>
 <p class="mu" id="cmsg"></p><button class="b" id="cretry" hidden>Try again</button><div id="clist"></div>
-<p class="mu">The list comes from LauncherHub. Nobody checks these apps: install only what you trust.</p></div>
+<p class="mu" id="cnote">The list comes from LauncherHub. Nobody checks these apps: install only what you trust.</p></div>
 <div id="cd" hidden><button class="b sm" id="cback">Back to the list</button><p class="big" id="cname" style="margin-top:12px"></p><p id="cabout"></p>
 <p class="mu"><span id="cby"></span> <a id="clink" target="_blank" rel="noopener noreferrer">Project page</a></p>
 <p class="note" id="cboard"></p>
@@ -266,7 +266,7 @@ function theme(t){const s=document.documentElement.style;for(const[k,v]of[["--bg
 function fill(d){$("br").value=d.brightness;bright();$("bigm").checked=!!d.bigMode;$("auto").checked=!!d.repo.autoCheck;$("pmac").checked=!!d.privateMac;$("aclk").checked=!!d.autoClock;$("cbg").value=d.theme.bg;$("csf").value=d.theme.surface;$("cac").value=d.theme.accent;$("ctx").value=d.theme.text;$("go").value=d.repo.owner;$("gr").value=d.repo.repo;$("gb").value=d.repo.branch;$("gc").value=d.repo.channel;filled=true}
 function stats(d){const g=$("stat"),rows=[["Health",d.health],["Launcher","v"+d.version+" (build "+d.build+")"],["Launcher slot",d.otaUsedPct+"% of "+size(d.otaSizeBytes)],["Free memory",size(d.heap)+", lowest "+size(d.minHeap)],["Running for",span(d.uptime)],["Starts",d.bootCount+(d.fails?", "+d.fails+" failed":"")],["SD card",d.sdOk?"Ready":"Not found"],["Unsigned apps",d.allowUnsigned?"On":"Off"]];g.replaceChildren(...rows.map(r=>{const e=el("div");e.append(el("small","",r[0]),r[1]);return e}))}
 async function poll(){const d=await api("/api/status");if(d.down)return;if(d.theme)theme(d.theme);if(d.locked){signOut("Your session ended. Enter the PIN again.");view();return}last=d;if(!filled)fill(d);
-text("net",d.wifiConnected?d.ip+" "+signal(d.rssi):"Hotspot");if(d.safeMode)text("net","Safe mode");
+text("net",d.wifiConnected?d.ip+" "+signal(d.rssi):"Hotspot");if(d.safeMode)text("net","Safe mode");syncPicks();
 text("wnow",d.wifiConnected?d.ssid:"Not connected");text("winfo",d.wifiConnected?"Address "+d.ip+"  Signal "+signal(d.rssi)+" "+d.rssi+" dBm":"You are using the board's hotspot.");show("wdisc",d.wifiConnected);
 text("pinfo",d.customPin?"You chose the PIN.":"The board makes a new random PIN at each start.");
 text("kinfo",d.hasPubkey?"A trusted key is set. A new key replaces it after you approve it at the board.":"No trusted key. Launcher updates need one. Send it here, then approve it at the board.");
@@ -294,10 +294,13 @@ on("drest",async()=>{if(await ask("Restore the saved data?","It replaces the dat
 on("dclr",async()=>{if(await ask("Clear the app data?","The app stays, but loses its files and settings.",{ok:"Clear",danger:1})){await act("/api/app/action",{action:"data_clear"});await app()}});
 /* Version of the installed app, and the check for a newer one. Apps of older launcher versions have no record: the name helps. */
 let inst=null,upd={};
+const isLatest=v=>!!v&&str(v.version)=="latest"&&!day(v);
 function fresh(job){const n=inst.appName,a=!n?null:inst.fid?{fid:inst.fid,name:n}:apps.find(x=>x.name==n),key=a?a.fid+inst.version+inst.date:"";
-if(key!=upd.key){upd={key,a};if(a)newest(upd)}const v=upd.v,newer=v&&(!inst.date||day(v)>inst.date);
-text("aver",!n?"":(inst.fid?"Version "+(inst.version||"?")+" of "+(inst.date||"?"):"Version not known")+(!a?". Not from the app list: no update check.":v?newer?(inst.fid?". Version ":". Newest is ")+(str(v.version)||"?")+" of "+day(v)+(inst.fid?" is ready.":"."):". Up to date.":upd.bad?". The update check failed.":". Checking for updates..."));
-show("aupd",!!newer&&!job);text("aupd",inst.fid?"Update":"Install the newest");$("aupd").disabled=!unsigned||working||!newer||ver(v).big;show("avers",!!a&&!job)}
+if(key!=upd.key){upd={key,a};if(a)newest(upd)}const v=upd.v,rol=isLatest(v),newer=v&&!rol&&(!inst.date||day(v)>inst.date);
+const base=!n?"":inst.fid?"Version "+(inst.version||"?")+(inst.date?" of "+inst.date:""):"Version not known";
+const tail=!a?". Not from the app list: no update check.":v?rol?". No version date: cannot check for updates.":newer?(inst.fid?". Version ":". Newest is ")+(str(v.version)||"?")+(day(v)?" of "+day(v):"")+(inst.fid?" is ready.":"."):". Up to date.":upd.bad?". The update check failed.":". Checking for updates...";
+text("aver",base+tail);const ab=!!v&&!job&&(newer||rol);
+show("aupd",ab);text("aupd",rol?"Reinstall":inst.fid?"Update":"Install the newest");$("aupd").className="b"+(newer?" a":"");$("aupd").disabled=!unsigned||working||!ab||ver(v).big;show("avers",!!a&&!job)}
 async function newest(u){try{const l=await builds(u.a);u.v=l.reduce((m,v)=>!m||day(v)>day(m)?v:m,null);u.bad=!u.v}catch(e){u.bad=true}if(u==upd&&inst)fresh(jobOn)}
 on("aupd",async()=>{const v=upd.v;if(await ask("Install version "+(str(v.version)||"?")+"?",inst.fid?"The app keeps its settings if it can still read them.":"This replaces the installed app.",{ok:"Install"}))await fetchApp(upd.a,v,ver(v).bare?2:0,"Download started")});
 on("avers",()=>{source("list");detail(upd.a);$("cd").scrollIntoView()});
@@ -306,23 +309,26 @@ function source(s){src=s;document.querySelectorAll("#src button").forEach(b=>b.s
 $("isave").onchange=()=>{const s=$("isave").checked;$("istart").disabled=$("iskip").disabled=s;source("url")};
 /* ---- app list: this page reads it straight from LauncherHub ---- */
 const HUB="https://api.launcherhub.net/firmwares",space=()=>last&&last.space||0x290000,room=()=>inst&&inst.space||space(),INFO={/*APP_INFO*/};
-let apps=[],pick=null,vers=[],turn=0;
+let apps=[],pick=null,vers=[],turn=0,picksOn=false;
+function syncPicks(){const can=!!(last&&last.swap);if(can==picksOn)return;picksOn=can;const s=$("co");if(can){s.prepend(new Option("Picks","picks"));s.value="picks";if(turn)list()}else{const o=s.querySelector('option[value="picks"]');if(o)o.remove()}}
+const picksList=()=>Object.entries(INFO).filter(([,v])=>v[4]||v[2]).map(([fid,v])=>({fid,name:v[6],author:v[5]||""})).sort((a,b)=>(INFO[a.fid][4]?0:1)-(INFO[b.fid][4]?0:1)||a.name.toLowerCase().localeCompare(b.name.toLowerCase()));
 async function hub(q){const r=await fetch(HUB+q,{signal:AbortSignal.timeout(20000),referrerPolicy:"no-referrer",credentials:"omit"});if(!r.ok)throw 0;return r.json()}
 const str=x=>typeof x=="string"?x:"",num=x=>x>0?+x:0,about=a=>INFO[a.fid]?INFO[a.fid][0]:"No description yet.";
-async function list(){const t=++turn;text("cmsg","Loading...");show("cretry",false);try{let got=[],all=1;for(let n=1;got.length<all&&n<6;n++){const j=await hub("?category="+encodeURIComponent(last&&last.catalog||"CYD")+"&order_by="+$("co").value+"&page="+n);if(!Array.isArray(j.items)||!j.items.length)break;got=got.concat(j.items);all=j.total}
+async function list(){const t=++turn,co=$("co").value;text("cnote",co=="picks"?"Builds for this board, not checked":"The list comes from LauncherHub. Nobody checks these apps: install only what you trust.");if(co=="picks"){show("cretry",false);apps=picksList();draw();return}
+text("cmsg","Loading...");show("cretry",false);try{let got=[],all=1;for(let n=1;got.length<all&&n<6;n++){const j=await hub("?category="+encodeURIComponent(last&&last.catalog||"CYD")+"&order_by="+co+"&page="+n);if(!Array.isArray(j.items)||!j.items.length)break;got=got.concat(j.items);all=j.total}
 if(t!=turn)return;apps=got.filter(a=>str(a.fid)&&str(a.name));draw()}catch(e){if(t==turn){text("cmsg","The list did not load. This device needs an internet connection.");show("cretry",true)}}}
 const day=v=>str(v.published_at).slice(0,10);
 /* The list often names only the file for the 2.8 inch board. The projects publish one for this board next to it. */
-async function builds(a){const j=await hub("?fid="+encodeURIComponent(a.fid)),i=INFO[a.fid]||[];return(j.versions||[]).filter(v=>/^https:\/\//.test(str(v.file))&&v.file.length<230).map(v=>{const n=v.file.lastIndexOf("/")+1;return i[2]&&last&&last.swap?{...v,file:v.file.slice(0,n)+v.file.slice(n).replace(i[2],i[3])}:v})}
+async function builds(a){const i=INFO[a.fid]||[];if(i[4])return[{version:"latest",published_at:"",file:i[4],Fs:0,as:0,ss:0,fs:0,fs2:0}];const j=await hub("?fid="+encodeURIComponent(a.fid));return(j.versions||[]).filter(v=>/^https:\/\//.test(str(v.file))&&v.file.length<230).map(v=>{const n=v.file.lastIndexOf("/")+1;return i[2]&&last&&last.swap?{...v,file:v.file.slice(0,n)+v.file.slice(n).replace(i[2],i[3])}:v})}
 function draw(){const q=$("cq").value.trim().toLowerCase(),l=apps.filter(a=>(a.name+" "+str(a.author)+" "+about(a)).toLowerCase().includes(q));text("cmsg",l.length+(l.length==1?" app":" apps"));
-$("clist").replaceChildren(...l.map(a=>{const r=el("div","i"),n=el("button","n");n.append(el("b","",a.name),el("small","",about(a)),el("small","","by "+(str(a.author)||"unknown")));n.onclick=()=>detail(a);r.append(n);return r}))}
-async function detail(a){pick=a;vers=[];show("cl",false);show("cd",true);text("cname",a.name);text("cabout",about(a));text("cby","by "+(str(a.author)||"unknown"));const g=INFO[a.fid]&&INFO[a.fid][1];show("clink",!!g);if(g)$("clink").href="https://github.com/"+g;$("cver").replaceChildren(new Option("Loading..."));fit();$("cback").focus();
-try{const j=await builds(a);if(pick!=a)return;vers=j;$("cver").replaceChildren(...vers.map((v,i)=>new Option((str(v.version)||"Version")+"  "+day(v)+(inst&&inst.fid==a.fid&&inst.version==str(v.version).slice(0,23)&&inst.date==day(v)?"  (installed)":""),i)))}catch(e){if(pick==a)toast("The versions did not load",true)}
+$("clist").replaceChildren(...l.map(a=>{const r=el("div","i"),n=el("button","n");n.append(el("b","",a.name),el("small","",about(a)));if(str(a.author))n.append(el("small","","by "+a.author));n.onclick=()=>detail(a);r.append(n);return r}))}
+async function detail(a){pick=a;vers=[];show("cl",false);show("cd",true);text("cname",a.name);text("cabout",about(a));text("cby",str(a.author)?"by "+a.author:"");const g=INFO[a.fid]&&INFO[a.fid][1];show("clink",!!g);if(g)$("clink").href="https://github.com/"+g;$("cver").replaceChildren(new Option("Loading..."));fit();$("cback").focus();
+try{const j=await builds(a);if(pick!=a)return;vers=j;$("cver").replaceChildren(...vers.map((v,i)=>new Option((str(v.version)||"Version")+(day(v)?"  "+day(v):"")+(inst&&inst.fid==a.fid&&inst.version==str(v.version).slice(0,23)&&inst.date==day(v)?"  (installed)":""),i)))}catch(e){if(pick==a)toast("The versions did not load",true)}
 if(!vers.length&&pick==a)$("cver").replaceChildren(new Option("No version found"));if(pick==a)fit()}
-function ver(v=vers[$("cver").value]){if(!v)return null;const app=num(v.as)||num(v.Fs),data=num(v.ss)+num(v.fs)+num(v.fs2),f=v.file.split("/").pop();return{url:v.file,bytes:num(v.Fs),big:app>room(),bare:app<=room()&&app+data>room(),large:app+data>space(),...forBoard(f)}}
+function ver(v=vers[$("cver").value]){if(!v)return null;const app=num(v.as)||num(v.Fs),data=num(v.ss)+num(v.fs)+num(v.fs2),f=v.file.split("/").pop();return{url:v.file,bytes:num(v.Fs),big:app>room(),bare:app<=room()&&app+data>room(),large:app+data>space(),...(pick&&INFO[pick.fid]&&INFO[pick.fid][4]==v.file?{mine:true,other:false}:forBoard(f))}}
 /* Words in file names. A category of its own holds only files for this board: no words then. */
 function forBoard(f){const w=(last&&last.words||[]).filter(x=>x),u=f.toUpperCase(),mine=w.some(x=>u.includes(x));return{mine,other:w.length>0&&!mine&&/S024R|S024_GUITION|W328R|S028|S022|S024C|S032|S035|1USB|2-?USB/.test(u)}}
-function fit(){const v=ver(),stop=jobOn||working||!v;$("cgo").disabled=stop||v.big||!unsigned;$("csd").disabled=stop;text("cfit",!v?"":size(v.bytes)+(v.big?". Too big for this board.":v.bare?". Installs without its data files: the app may not save settings.":v.large?". Fits. Uses the SD card, so it starts about 10 seconds later.":". Fits."));
+function fit(){const v=ver(),stop=jobOn||working||!v;$("cgo").disabled=stop||v.big||!unsigned;$("csd").disabled=stop;const ft=!v?"":v.big?"Too big for this board.":v.bare?"Installs without its data files: the app may not save settings.":v.large?"Fits. Uses the SD card, so it starts about 10 seconds later.":"Fits.";text("cfit",!v?"":(v.bytes>0?size(v.bytes)+". ":"")+ft);
 show("cboard",!!v&&!v.mine);if(v)text("cboard",v.other?"Made for another board model. The picture should work, but touch probably does not.":"The file does not say which board it is for. Touch may not work.")}
 const get=(flags,good)=>fetchApp(pick,vers[$("cver").value],flags,good);
 async function fetchApp(a,v,flags,good){if(!a||!v)return;const j=await act("/api/app/url",{url:v.file,name:a.name.slice(0,63),flags,fid:a.fid,version:str(v.version),date:day(v)},good);if(j.ok)text("imsg","This page goes offline during the download. The board shows the progress.")}

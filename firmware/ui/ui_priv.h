@@ -21,6 +21,7 @@
 #define UI_PAD        8
 #define UI_PER_STD    3U
 #define UI_PER_BIG    2U
+#define UI_PER_MAX    4U    /* Upright screens show one row more */
 #define UI_DANGER_BG  0x991B1BU
 #define UI_DANGER_FG  0xFFFFFFU
 #define UI_WHITE      0xFFFFFFU
@@ -100,6 +101,7 @@ bool                ui_is_big(void);
 lv_coord_t          ui_btn_h(void);
 lv_coord_t          ui_hdr_h(void);
 uint8_t             ui_per_page(void);
+bool                ui_is_tall(void); /* Upright: 240 wide */
 lv_coord_t          ui_disp_w(void);
 lv_coord_t          ui_disp_h(void);
 uint32_t            ui_mix_rgb(uint32_t a, uint32_t b, uint8_t pct_b);
@@ -112,6 +114,7 @@ void                ui_set_san(lv_obj_t *lbl, const char *txt);
 void                ui_set_san_fmt(lv_obj_t *lbl, const char *fmt, ...)
                         __attribute__((format(printf, 2, 3)));
 void                ui_one_line(lv_obj_t *lbl, const lv_font_t *font);
+void                ui_note(lv_obj_t *lbl); /* Small text: one line, two lines upright */
 void                ui_open_view(rlp_view_t v);
 void                ui_show_toast(const char *msg);
 void                ui_disarm_confirm(void);

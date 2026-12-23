@@ -121,6 +121,23 @@ int main(int argc, char **argv) {
 
     static uint8_t in[16384], buf[16384];
     out_t o = { buf, 0, sizeof(buf) };
+    /* Tactility 0.7 is turned without being asked, other versions and apps are not */
+    const struct { const char *ver, *name; uint8_t turned; } who[] = {
+        { "0.7.0", "Tactility", 1 }, { "0.8.0", "Tactility", 0 }, { "0.7.0", "Tactility2", 0 }, { "0.7.0", "other", 0 },
+    };
+    for (size_t k = 0; k < sizeof(who) / sizeof(who[0]); ++k) {
+        for (uint32_t step = 1; step <= 4096U; step *= 8U) {
+            uint8_t head[256] = { 0 };
+            strcpy((char *)head, who[k].ver);
+            strcpy((char *)head + 0x20, who[k].name);
+            memcpy(head + 0x80, TAB_IDF, sizeof(TAB_IDF));
+            const uint32_t len = make(in, 4000U, head, sizeof(head), 0x30U - 32U);
+            bool ok;
+            run(in, len, false, step, &f, &o);
+            assert(f.turned == who[k].turned && !f.damaged && o.len == len);
+            assert(check_image(buf, &ok) == len && ok);
+        }
+    }
     const struct { const uint8_t *c; uint32_t n; uint8_t sized, turned; } t[] = {
         { SIZE, sizeof(SIZE), 1, 0 }, { SIZE_NO_SWAP, sizeof(SIZE_NO_SWAP), 0, 0 },
         { TAB_GFX, sizeof(TAB_GFX), 0, 1 }, { TAB_LGFX, sizeof(TAB_LGFX), 0, 1 },

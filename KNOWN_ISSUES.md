@@ -12,4 +12,7 @@
 9. **Large apps and display fixes** work only on the `ESP32-2432S024R`.
 10. **Private address:** a router that lets in only known hardware addresses, or gives a fixed IP address by it, sees a new device. Switch it off for such networks, or add the new address in the router. A network with a hidden name still makes the board call that name.
 11. **Slow Wi-Fi join after a restart:** a router with WPA3 can refuse the board for a moment, because it still counts it as connected. The board tries again by itself. In tests this took up to 14 seconds after the start, sometimes longer with a weak signal.
-12. **Tactility 0.7:** touch does not work and the app can end in a restart loop. Hold or press **RESET** to come back.
+12. **Tactility:** 0.7.0 is the last version for boards without extra memory (PSRAM), so also for this one. OverSeer corrects its picture and gives it your touch calibration during the install. Install it again if it was installed with 2.1.1 or older. A reported restart loop did not appear again in our tests.
+13. **Upright picture:** only OverSeer itself turns. Installed apps draw as their authors made them, and the loader for large apps always draws wide.
+14. **Slight flicker:** if it also shows inside apps, OverSeer is not the cause: apps run alone and with full, steady light. Try another USB cable or charger first.
+15. **Picks:** SquachWatch, CYD Guard and H@N Game Boy have a build for this board, but nobody here has run them on it yet.

@@ -101,6 +101,16 @@ rlp_cat_parse_err_t rlp_cat_parser_finish(rlp_cat_parser_t *p);
 /* Short description from catalog/apps.json, or NULL for an app that is not described there. */
 const char *rlp_cat_about(const char *fid);
 
+/* Direct .bin URL from catalog/apps.json, or NULL if absent or unknown. */
+const char *rlp_cat_direct_url(const char *fid);
+
+/* Lists Picks (entries with url or swap) from catalog/apps.json: url entries first, then by name.
+ * query filters case-insensitively on name and about. Sets *total when non-NULL. */
+size_t rlp_cat_picks(const char *query, rlp_cat_l_item_t *out, size_t skip, size_t max, uint16_t *total);
+
+/* Fills *out with the single synthetic "latest" version for a fid with a direct url. */
+bool rlp_cat_direct_version(const char *fid, rlp_cat_l_version_t *out);
+
 /* Exact name lookup in catalog/apps.json. Returns NULL if unknown. */
 const char *rlp_cat_fid_by_name(const char *name);
 
