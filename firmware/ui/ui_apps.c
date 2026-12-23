@@ -193,7 +193,8 @@ static void load_ver_slice(void) {
 }
 
 static bool is_cat_view(rlp_view_t v) {
-    return v == RLP_VIEW_GET_APPS || v == RLP_VIEW_GET_APP_DETAIL || v == RLP_VIEW_APP_MANAGE;
+    return v == RLP_VIEW_GET_APPS || v == RLP_VIEW_GET_APP_DETAIL ||
+           v == RLP_VIEW_GET_APP_INFO || v == RLP_VIEW_APP_MANAGE;
 }
 
 static void sync_app_upd_cache(void) {
@@ -289,7 +290,8 @@ void ui_apps_on_enter(rlp_view_t v, rlp_view_t prev) {
                 load_cat_list_req();
             }
         }
-    } else if (v == RLP_VIEW_GET_APP_DETAIL && prev != RLP_VIEW_GET_APP_DETAIL) {
+    } else if (v == RLP_VIEW_GET_APP_DETAIL && prev != RLP_VIEW_GET_APP_DETAIL &&
+               prev != RLP_VIEW_GET_APP_INFO) {
         s_ver_pg = 0;
         s_ver_sel = 0;
         s_ver_cnt = 0;
@@ -1023,28 +1025,10 @@ static const char *ver_fit_word(const rlp_cat_version_t *v, bool *out_no_data, b
     return "Fits";
 }
 
-static void on_ver_pick(lv_event_t *e) {
-    size_t idx = (size_t)(uintptr_t)lv_event_get_user_data(e);
-    if (idx >= s_ver_cnt) return;
-    s_ver_sel = (uint8_t)idx;
-    ui_open_view(RLP_VIEW_GET_APP_DETAIL);
-}
-
-static void on_ver_cycle(lv_event_t *e) {
-    (void)e;
-    uint8_t per = 1U;
-    uint8_t next = (uint8_t)(s_ver_pg + 1U);
-    if ((size_t)next * per >= RLP_CAT_MAX_VERSIONS) {
-        s_ver_pg = 0;
-        load_ver_slice();
-    } else {
-        s_ver_pg = next;
-        load_ver_slice();
-        if (s_ver_cnt == 0U) {
-            s_ver_pg = 0;
-            load_ver_slice();
-        }
-    }
+static void on_ver_step(lv_event_t *e) {
+    if (s_ver_total < 2U) return;
+    s_ver_pg = (uint8_t)((s_ver_pg + (size_t)(uintptr_t)lv_event_get_user_data(e)) % s_ver_total);
+    load_ver_slice();
     ui_open_view(RLP_VIEW_GET_APP_DETAIL);
 }
 
@@ -1115,6 +1099,11 @@ void ui_render_get_app_detail(void) {
     y += lv_font_get_line_height(&lv_font_montserrat_12) + 4;
     rlp_inst_origin_t org;
     bool have_org = rlp_inst_app_origin(&org);
+    /* The arrows change the version: beside it, or upright below it. */
+    const bool tall = ui_is_tall();
+    const bool many = s_ver_total > 1U;
+    const lv_coord_t aw = tall ? 56 : 36;
+    const lv_coord_t vx = many && !tall ? aw + UI_GAP : 0;
     for (size_t i = 0; i < s_ver_cnt; ++i) {
         const rlp_cat_version_t *v = &s_ver_page[i];
         bool no_data = false, too_big = false;
@@ -1126,7 +1115,7 @@ void ui_render_get_app_detail(void) {
         ui_row_t r;
         memset(&r, 0, sizeof(r));
         const char *vn = v->version[0] ? v->version : "Version";
-        if (s_ver_total > 1U) {
+        if (many && !tall) {
             snprintf(r.title, sizeof(r.title), "%.23s  (%u/%u)", vn, (unsigned)(s_ver_pg + 1U), (unsigned)s_ver_total);
         } else {
             snprintf(r.title, sizeof(r.title), "%.23s", vn);
@@ -1142,8 +1131,19 @@ void ui_render_get_app_detail(void) {
         snprintf(r.tag, sizeof(r.tag), "%s", is_inst ? "Installed" : too_big ? "Too big" : v->file_size ? "Fits" : "");
         r.accent_tag = is_inst || !too_big;
         r.danger_tag = !is_inst && too_big;
-        ui_row_btn(body, 0, y, cw, bh, &r, on_ver_pick, (void *)(uintptr_t)i);
-        y += bh + UI_GAP;
+        ui_row_btn(body, vx, y, cw - 2 * vx, bh, &r, ui_on_nav, (void *)(uintptr_t)RLP_VIEW_GET_APP_INFO);
+        if (tall) y += bh + UI_GAP;
+        if (many) {
+            ui_btn_surface(body, 0, y, aw, bh, LV_SYMBOL_LEFT, on_ver_step, (void *)(uintptr_t)(s_ver_total - 1U));
+            ui_btn_surface(body, cw - aw, y, aw, bh, LV_SYMBOL_RIGHT, on_ver_step, (void *)(uintptr_t)1U);
+            if (tall) {
+                char pos[24];
+                snprintf(pos, sizeof(pos), "Version %u/%u", (unsigned)(s_ver_pg + 1U), (unsigned)s_ver_total);
+                lv_obj_t *pl = ui_label(body, aw, y + (bh - 15) / 2, cw - 2 * aw, &lv_font_montserrat_12, p.muted, pos);
+                lv_obj_set_style_text_align(pl, LV_TEXT_ALIGN_CENTER, 0);
+            }
+        }
+        if (many || !tall) y += bh + UI_GAP;
     }
 
     const rlp_cat_version_t *sel = &s_ver_page[s_ver_sel];
@@ -1165,8 +1165,40 @@ void ui_render_get_app_detail(void) {
     if (too_big) ui_disable_btn(ib);
     ui_btn_surface(body, bw + 12 + UI_GAP, act_y, cw - (bw + 12 + UI_GAP) - 52 - UI_GAP, bh,
                    "Save", on_cat_save_sd, NULL);
-    lv_obj_t *nb = ui_btn_surface(body, cw - 52, act_y, 52, bh, "Next", on_ver_cycle, NULL);
-    if (s_ver_total < 2U) ui_disable_btn(nb);
+    ui_btn_surface(body, cw - 52, act_y, 52, bh, "More", ui_on_nav, (void *)(uintptr_t)RLP_VIEW_GET_APP_INFO);
+}
+
+/* Everything known about the app and the chosen version. */
+void ui_render_get_app_info(void) {
+    ui_palette_t p = ui_pal();
+    lv_coord_t cw, ch;
+    lv_obj_t *body = ui_frame("App info", RLP_VIEW_GET_APP_DETAIL, true, &cw, &ch);
+    if (s_ver_sel >= s_ver_cnt) {
+        ui_empty_state(body, 12, cw, ch - 24, "No version chosen.", "Back", ui_on_nav,
+                       (void *)(uintptr_t)RLP_VIEW_GET_APP_DETAIL);
+        return;
+    }
+    const rlp_cat_version_t *v = &s_ver_page[s_ver_sel];
+    const char *about = rlp_cat_about(s_sel_cat.fid);
+    const char *project = rlp_cat_project(s_sel_cat.fid);
+    const char *file = strrchr(v->url, '/');
+    char size[16] = "not known", data[32] = "";
+    if (v->file_size > 0U) fmt_bytes(size, sizeof(size), v->file_size);
+    if (v->data_size > 0U) {
+        char d[16];
+        fmt_bytes(d, sizeof(d), v->data_size);
+        snprintf(data, sizeof(data), ", data %s", d);
+    }
+    lv_obj_t *card = ui_panel(body, 0, 6, cw, ch - 12, &p);
+    lv_obj_add_flag(card, LV_OBJ_FLAG_SCROLLABLE); /* Long texts on the small screen */
+    lv_obj_set_scroll_dir(card, LV_DIR_VER);
+    lv_obj_t *l = ui_label(card, 0, 0, cw - 20, &lv_font_montserrat_12, p.text, "");
+    lv_label_set_long_mode(l, LV_LABEL_LONG_WRAP);
+    ui_set_san_fmt(l, "%.39s\n%.160s\n\nAuthor: %.23s\nVersion: %.23s\nDate: %.10s\nSize: %s%s\nFile: %.80s\nProject: %.80s",
+                   s_sel_cat.name, about ? about : "No description yet.",
+                   s_sel_cat.author[0] ? s_sel_cat.author : "not known",
+                   v->version[0] ? v->version : "not known", v->date[0] ? v->date : "not known",
+                   size, data, file ? file + 1 : v->url, project ? project : "not known");
 }
 
 /* =========================================================================

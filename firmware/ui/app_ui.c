@@ -1091,6 +1091,7 @@ void ui_open_view(rlp_view_t v) {
         case RLP_VIEW_APP_DETAIL:     ui_render_app_detail(); break;
         case RLP_VIEW_GET_APPS:       ui_render_get_apps(); break;
         case RLP_VIEW_GET_APP_DETAIL: ui_render_get_app_detail(); break;
+        case RLP_VIEW_GET_APP_INFO:   ui_render_get_app_info(); break;
         case RLP_VIEW_APP_MANAGE:     ui_render_app_manage(); break;
         case RLP_VIEW_FILES:          ui_render_files(); break;
         case RLP_VIEW_FILE_SHEET:     ui_render_file_sheet(); break;

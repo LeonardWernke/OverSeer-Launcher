@@ -386,6 +386,11 @@ const char *rlp_cat_direct_url(const char *fid) {
     return (idx < RLP_APP_INFO_COUNT) ? k_app_info[idx].url : NULL;
 }
 
+const char *rlp_cat_project(const char *fid) {
+    size_t idx = find_app_info(fid);
+    return (idx < RLP_APP_INFO_COUNT) ? k_app_info[idx].project : NULL;
+}
+
 static bool pick_comes_before(size_t a, size_t b) {
     bool a_url = (k_app_info[a].url != NULL);
     bool b_url = (k_app_info[b].url != NULL);

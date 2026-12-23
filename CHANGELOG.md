@@ -11,7 +11,7 @@
 - Long names in setting rows get the space that a short value leaves.
 
 ### Changed
-- **Get apps:** the button **More** is now **Next**. It is grey when the app has only one version, and the version shows its position, such as `(1/5)`.
+- **Get apps:** arrows beside the version choose another one, and its position shows, such as `(1/5)`. **More** opens a page with the full description, author, size, file name and project page.
 - Apps without a version date show **Reinstall** instead of an update.
 
 ## [2.1.1] — 2026-12-22 OverSeer

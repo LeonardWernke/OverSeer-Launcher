@@ -261,6 +261,9 @@ static void test_picks_and_direct_url(void) {
     assert(rlp_cat_direct_url("CFW277d2ed1aff59c89fd5437fef8b91") == NULL);
     assert(rlp_cat_direct_url("doesnotexist") == NULL);
     assert(rlp_cat_direct_url(NULL) == NULL);
+    assert(strcmp(rlp_cat_project("OSsquachwatch"), "github.com/skizzophrenic/SquachWatch-CYD") == 0);
+    assert(rlp_cat_project("CFW175d3533778f3a75c6a344b648193") == NULL); /* No page known */
+    assert(rlp_cat_project("doesnotexist") == NULL && rlp_cat_project(NULL) == NULL);
 
     rlp_cat_l_version_t v;
     assert(rlp_cat_direct_version("OScydguard", &v));

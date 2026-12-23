@@ -55,12 +55,13 @@ def app_table() -> str:
         to = json.dumps(sw[1]) if sw else "NULL"
         url = json.dumps(a["url"]) if "url" in a else "NULL"
         author = json.dumps(a["author"]) if "author" in a else "NULL"
+        project = json.dumps(a["project"].removeprefix("https://")) if a["project"] else "NULL"
         return (f"    {{ {json.dumps(a['fid'])}, {json.dumps(a['name'])}, "
-                f"{json.dumps(a['about'])}, {fr}, {to}, {url}, {author} }},\n")
+                f"{json.dumps(a['about'])}, {fr}, {to}, {url}, {author}, {project} }},\n")
     rows = "".join(row(a) for a in read_apps())
     return ("#pragma once\n/* Made by scripts/build_web_page.py from catalog/apps.json. Do not edit. */\n\n"
             "static const struct { const char *fid; const char *name; const char *about; "
-            "const char *from; const char *to; const char *url; const char *author; } k_app_info[] = {\n" + rows + "};\n")
+            "const char *from; const char *to; const char *url; const char *author; const char *project; } k_app_info[] = {\n" + rows + "};\n")
 
 
 def read_page() -> bytes:

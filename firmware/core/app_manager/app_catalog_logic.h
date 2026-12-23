@@ -104,6 +104,9 @@ const char *rlp_cat_about(const char *fid);
 /* Direct .bin URL from catalog/apps.json, or NULL if absent or unknown. */
 const char *rlp_cat_direct_url(const char *fid);
 
+/* Address of the project page without "https://", or NULL if unknown. */
+const char *rlp_cat_project(const char *fid);
+
 /* Lists Picks (entries with url or swap) from catalog/apps.json: url entries first, then by name.
  * query filters case-insensitively on name and about. Sets *total when non-NULL. */
 size_t rlp_cat_picks(const char *query, rlp_cat_l_item_t *out, size_t skip, size_t max, uint16_t *total);

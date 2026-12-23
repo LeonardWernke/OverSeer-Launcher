@@ -189,6 +189,7 @@ void ui_render_apps(void);
 void ui_render_app_detail(void);
 void ui_render_get_apps(void);
 void ui_render_get_app_detail(void);
+void ui_render_get_app_info(void);
 void ui_render_app_manage(void);
 void ui_render_files(void);
 void ui_render_file_sheet(void);
