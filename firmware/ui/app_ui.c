@@ -1483,6 +1483,7 @@ void rlp_app_ui_tick(void) {
     }
 
     if ((++s_slow_ticks & 1U) == 0U) {
+        rlp_http_stream_watch();
         rlp_dl_tick();
         if (!inst_busy && !rlp_dl_busy() && !rlp_upd_busy() && s_slow_ticks % 20U == 0U) rlp_launcher_bkp_resume();
         ui_cfg_update_live();

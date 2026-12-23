@@ -43,6 +43,8 @@ void rlp_http_turn_give(void);
 /* Enough free memory for one more beside a running one? */
 /* A request needs the memory of the web server. */
 bool rlp_http_wants_web_off(void);
+/* Call it about every second, not from a request: ends connections that stand still. */
+void rlp_http_stream_watch(void);
 bool rlp_http_room_for_two(void);
 
 /* Start SNTP once and wait up to wait_ms for a valid wall clock (required by TLS). */

@@ -16,6 +16,7 @@
 #include "freertos/task.h"
 #include "logging_manager/logging_manager.h"
 #include "mbedtls/platform.h"
+#include "lwip/sockets.h"
 #include "network_manager/network_manager.h"
 #include "web_ui/web_server.h"
 #include "rlp_brand.h"
@@ -180,7 +181,56 @@ typedef struct {
 } hs_ctx_t;
 
 /* esp_http_client ignores what the data callback returns and would read on to the end of the file. */
+/* The TLS code can wait for the rest of a block much longer than the timeout: 48 s were seen, and a
+ * cancel waits as long. rlp_http_stream_watch() ends such a connection, and the retry goes on from
+ * there. It only looks at a request while its answer comes in, when nothing else closes the socket. */
+#define STALL_MS        20000U
+#define STALL_CANCEL_MS 1500U
+#define WATCH_MAX       3U
+static struct {
+    esp_http_client_handle_t     client;
+    const rlp_http_stream_cfg_t *cfg;
+    uint32_t                     last; /* Tick count of the last data */
+} s_watch[WATCH_MAX];
+
+static void watch_off(esp_http_client_handle_t c) {
+    xSemaphoreTake(s_lock, portMAX_DELAY);
+    for (size_t i = 0; i < WATCH_MAX; ++i) if (s_watch[i].client == c) s_watch[i].client = NULL;
+    xSemaphoreGive(s_lock);
+}
+
+static void watch_data(esp_http_client_handle_t c, const rlp_http_stream_cfg_t *cfg) {
+    xSemaphoreTake(s_lock, portMAX_DELAY);
+    size_t at = WATCH_MAX;
+    for (size_t i = 0; i < WATCH_MAX; ++i) {
+        if (s_watch[i].client == c) { at = i; break; }
+        if (!s_watch[i].client && at == WATCH_MAX) at = i;
+    }
+    if (at < WATCH_MAX) {
+        s_watch[at].client = c;
+        s_watch[at].cfg = cfg;
+        s_watch[at].last = xTaskGetTickCount();
+    }
+    xSemaphoreGive(s_lock);
+}
+
+void rlp_http_stream_watch(void) {
+    if (!s_lock) return;
+    xSemaphoreTake(s_lock, portMAX_DELAY);
+    for (size_t i = 0; i < WATCH_MAX; ++i) {
+        if (!s_watch[i].client) continue;
+        const rlp_http_stream_cfg_t *cfg = s_watch[i].cfg;
+        const uint32_t ms = pdTICKS_TO_MS(xTaskGetTickCount() - s_watch[i].last);
+        if (ms < STALL_CANCEL_MS || (ms < STALL_MS && !(cfg->should_cancel && cfg->should_cancel(cfg->user)))) continue;
+        const int fd = esp_http_client_get_socket(s_watch[i].client);
+        if (fd >= 0) shutdown(fd, SHUT_RDWR); /* The waiting read returns with an error */
+        s_watch[i].client = NULL;
+    }
+    xSemaphoreGive(s_lock);
+}
+
 static esp_err_t stop_reading(hs_ctx_t *h, esp_http_client_event_t *evt) {
+    watch_off(evt->client);
     h->stopped = true;
     esp_http_client_close(evt->client);
     return ESP_FAIL;
@@ -236,6 +286,7 @@ static esp_err_t hs_evt_cb(esp_http_client_event_t *evt) {
             return stop_reading(h, evt);
         }
         if (st != h->want_status) return ESP_OK;
+        watch_off(evt->client); /* Writing the data can take long, too */
 
         if (!h->status_notified) {
             h->status_notified = true;
@@ -266,6 +317,7 @@ static esp_err_t hs_evt_cb(esp_http_client_event_t *evt) {
             return stop_reading(h, evt);
         }
         h->res->received += (uint32_t)evt->data_len;
+        if (h->res->total_len == 0U || h->res->received < h->res->total_len) watch_data(evt->client, h->cfg);
         if (h->cfg->background && h->can_resume && h->res->received < h->res->total_len &&
             atomic_load(&s_waiting) > 0 && !rlp_http_room_for_two()) {
             h->paused = true;
@@ -384,6 +436,7 @@ esp_err_t rlp_http_stream_get(const rlp_http_stream_cfg_t *cfg, rlp_http_stream_
         }
 
         err = esp_http_client_perform(c);
+        watch_off(c);
         res->last_status = esp_http_client_get_status_code(c);
         esp_http_client_cleanup(c);
         rlp_http_turn_give();

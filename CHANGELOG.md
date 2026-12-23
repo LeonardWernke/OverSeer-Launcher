@@ -16,6 +16,7 @@
 
 ### Fixed
 - **Broken downloads:** the memory got split up until the buffer of the secure connection did not fit any more, and the download had to connect again. That buffer now stays reserved.
+- **Standing downloads:** a connection without data for 20 s is ended, and the download goes on from there. Before, it could stand still for almost a minute.
 - **Cancel** stops a download at once. Before, the rest of the file was still read.
 - **Tactility 0.7:** touch works. The picture was upside down compared to the touch panel, and the app had no calibration. OverSeer now turns it and writes your touch calibration into its settings during the install.
 - Long names in setting rows get the space that a short value leaves.
