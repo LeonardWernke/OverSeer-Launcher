@@ -37,6 +37,9 @@ jobs:
             firmware/core/update_manager/ota_txn_logic.c \
             -o /tmp/test_core_logic
           /tmp/test_core_logic
+          g++ -std=gnu++17 -Wall -Wextra -Werror \
+            tests/test_panel_read.cpp -o /tmp/test_panel_read
+          /tmp/test_panel_read
           gcc -std=gnu11 -Wall -Wextra -Werror \
             -Ifirmware/configs -Ifirmware/core \
             tests/test_boot_logic.c \

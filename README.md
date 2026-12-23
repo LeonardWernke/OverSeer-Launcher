@@ -40,7 +40,7 @@ OverSeer lives in its own flash slot and keeps one app next to it. **RESET bring
 | **Radio switches** | Keep newly installed apps from starting Wi-Fi or Bluetooth. [Limits](KNOWN_ISSUES.md) |
 | **Display fixes** | Corrects a known sideways picture during the install, and can turn apps by 180 degrees |
 | **RESET button** | Brings OverSeer back, or stays in the app: your choice |
-| **Live screen** | See OverSeer's screen in the browser and use it with mouse and keyboard. [Not for running apps](KNOWN_ISSUES.md) |
+| **Live screen** | See OverSeer's screen in the browser and use it with mouse and keyboard. For running apps: [build them with OverSeer Link](docs/APP_LINK.md) |
 | **Lock** | Lock the board from the web page or the screen. It stays locked after a restart until your code is entered |
 | **Self-destruct** | Erase the board from the web page, or by itself when you do not check in. Off until you set a code at the screen |
 | **Clock** | Time in the title bar and a large ASCII clock, with time zones and summer time |
@@ -105,7 +105,7 @@ Not tested on the board yet: a real self-destruct, the lock, the live screen, ho
 | `scripts` | Build, migration, signing, release and test tools |
 | `tests` | C tests that run on a PC |
 
-**Read more:** [Manual](USER_MANUAL.md) · [Remote access](docs/REMOTE_ACCESS.md) · [Apps and signing](APPS_AND_SLOTS.md) · [Update key](KEY_PROVISIONING.md) · [Flash layout](PARTITION_LAYOUT.md) · [Boot](BOOT_ARCHITECTURE.md) · [Security](SECURITY_MODEL.md) · [Building](BUILD_INSTRUCTIONS.md) · [Releases](FIRMWARE_RELEASE_GUIDE.md) · [Changes](CHANGELOG.md)
+**Read more:** [Manual](USER_MANUAL.md) · [Remote access](docs/REMOTE_ACCESS.md) · [Live screen for apps](docs/APP_LINK.md) · [Apps and signing](APPS_AND_SLOTS.md) · [Update key](KEY_PROVISIONING.md) · [Flash layout](PARTITION_LAYOUT.md) · [Boot](BOOT_ARCHITECTURE.md) · [Security](SECURITY_MODEL.md) · [Building](BUILD_INSTRUCTIONS.md) · [Releases](FIRMWARE_RELEASE_GUIDE.md) · [Changes](CHANGELOG.md)
 
 Run the checks before a pull request:
 

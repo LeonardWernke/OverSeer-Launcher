@@ -14,6 +14,6 @@ What is done is in [CHANGELOG.md](CHANGELOG.md). Open problems are in [KNOWN_ISS
 
 ## Ideas, not promised
 - Radio switches for each app.
-- A small source library that apps can include to show their screen on the web page.
+- OverSeer Link for LovyanGFX, and a tool that builds listed apps with it.
 - A "What's new" screen after an update.
 - An app list from your own address.

@@ -1,0 +1,8 @@
+{
+  "name": "OverSeerLink",
+  "version": "0.1.0",
+  "description": "Live screen and touch in the browser for apps that use TFT_eSPI or Arduino_GFX. No change in the app's code.",
+  "frameworks": "arduino",
+  "platforms": "espressif32",
+  "build": { "extraScript": "wrap.py", "libArchive": false }
+}

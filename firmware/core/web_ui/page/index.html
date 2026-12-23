@@ -94,7 +94,7 @@ dialog::backdrop{background:#000a}dialog .bs{justify-content:flex-end;margin-top
 <div id="off" role="status" hidden>No answer from the board. Trying again...</div></div>
 
 <main class="in">
-<div id="run" class="c" role="status" hidden><h2 id="rname"></h2><p id="rtext"></p><div class="bs"><a class="b a" id="rlink" target="_blank" rel="noopener noreferrer">Open the app's web page</a><button class="b" id="rhide">Hide</button></div><p class="mu">Works only if the app joins the same Wi-Fi and has a web page. This page connects again by itself when OverSeer is back.</p></div>
+<div id="run" class="c" role="status" hidden><h2 id="rname"></h2><p id="rtext"></p><div class="bs"><a class="b a" id="rlink" target="_blank" rel="noopener noreferrer">Open the app's web page</a><a class="b" id="rlive" target="_blank" rel="noopener noreferrer">Open the live screen</a><button class="b" id="rhide">Hide</button></div><p class="mu">Works only if the app joins the same Wi-Fi and has a web page. The live screen needs an app built with OverSeer Link. This page connects again by itself when OverSeer is back.</p></div>
 <div id="eye" class="eye" aria-hidden="true"><pre></pre><pre></pre><pre></pre></div>
 <form id="login" class="c" hidden>
 <label class="f"><span>PIN from the board: Settings &gt; Web access</span>
@@ -313,7 +313,7 @@ let unsigned=true,jobOn=false;function gate(job){jobOn=job;fit();$("igo").disabl
 
 /* ---- apps ---- */
 /* run: 0 no, 1 start was sent, 2 the board is gone, so the app has it */
-on("astart",async()=>{const n=inst.appName,stay=inst.resetStay,j=await act("/api/app/action",{action:"start"},"Starting "+n);if(!j.ok)return;run=1;text("rname",n+" is running");text("rtext","OverSeer is paused. To come back, press RESET on the board"+(stay?", then hold BOOT while the light is green.":"."));$("rlink").href="http://"+location.hostname+"/";show("run",true)});
+on("astart",async()=>{const n=inst.appName,stay=inst.resetStay,j=await act("/api/app/action",{action:"start"},"Starting "+n);if(!j.ok)return;run=1;text("rname",n+" is running");text("rtext","OverSeer is paused. To come back, press RESET on the board"+(stay?", then hold BOOT while the light is green.":"."));$("rlink").href="http://"+location.hostname+"/";$("rlive").href="http://"+location.hostname+":8088/";show("run",true)});
 on("rhide",()=>show("run",false));
 on("aremove",async()=>{if(await ask("Remove the app?","The app, its data and its settings are deleted from the board.",{ok:"Remove",danger:1})){await act("/api/app/action",{action:"remove"});await app()}});
 on("acancel",()=>act("/api/app/action",{action:"cancel"}));

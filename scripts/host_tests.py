@@ -334,6 +334,10 @@ def test_hardening_invariants() -> None:
     for name in ("h_screen", "h_input"):
         body = web_c[web_c.index(f"static esp_err_t {name}("):]
         assert body.index("require_auth(req") < body.index("RLP_PREF_LIVE")
+    # OverSeer Link has its own copy of the picture code: both must stay the same
+    link = ROOT / "link" / "OverSeerLink" / "src"
+    own = (ROOT / "firmware" / "core" / "web_ui" / "live_logic.c").read_text()
+    assert (link / "live_logic.c").read_text() == own.replace('"web_ui/live_logic.h"', '"live_logic.h"')
     assert "rlp_destruct_fire(code, true)" in dead_h
     assert "rlp_sys_self_destruct" not in web_c, "Only the UI task may start the wipe"
     for name in ("rlp_destruct_config", "rlp_destruct_set_code", "rlp_destruct_clear"):

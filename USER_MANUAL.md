@@ -113,7 +113,7 @@ See [docs/REMOTE_ACCESS.md](docs/REMOTE_ACCESS.md). Do not open a port in the ro
 
 ### While an app runs
 
-An app has the whole chip to itself, so OverSeer cannot run at the same time. The **Screen** tab therefore cannot show or control the app: the picture stops when it starts. After **Start** the page stays open, links to the app's own web page (for apps that have one and join the same Wi-Fi), and connects again when OverSeer is back.
+An app has the whole chip to itself, so OverSeer cannot run at the same time. The **Screen** tab therefore cannot show or control the app: the picture stops when it starts. Apps you build yourself can have [their own live screen](docs/APP_LINK.md). After **Start** the page stays open, links to the app's own web page (for apps that have one and join the same Wi-Fi), and connects again when OverSeer is back.
 
 ## Launcher updates
 

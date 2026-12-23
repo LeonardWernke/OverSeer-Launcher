@@ -5,6 +5,7 @@
 - **Lock:** **System > Lock this board** on the web page, or **Settings > Advanced > Lock, self-destruct** at the screen. A locked board shows only the lock screen, starts no app, and stays locked after RESET and power cuts until the owner's code is entered at the board or on the web page. **Lock at every start** is a switch.
 - **Self-destruct, two new choices:** the dead man's switch can **lock** instead of erase, and **Disable after erase** also removes the launcher, so the board starts again only after a USB flash.
 - **Live screen:** the new **Screen** tab of the web page shows OverSeer's screen and lets you use it with mouse and keyboard. Only what changed is sent. **Settings > Advanced > Web: live screen** at the board sets it to Control, View or Off. It does not show running apps.
+- **OverSeer Link:** a library for apps you build yourself. It shows the screen of the running app in the browser and takes mouse input, without a change in the app's code. For TFT_eSPI and Arduino_GFX, see [Live screen for apps](docs/APP_LINK.md).
 - None of this is tested on a board yet.
 
 ### Changed
