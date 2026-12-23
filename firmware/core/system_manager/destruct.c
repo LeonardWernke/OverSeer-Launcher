@@ -29,7 +29,7 @@ typedef struct {
     uint8_t  days;
     uint8_t  bad;       /* Wrong codes in a row. Kept over restarts */
     uint8_t  late;      /* The countdown has run before */
-    uint8_t  reserved;
+    uint8_t  card;      /* Always 0 before this setting existed */
     uint8_t  salt[16];
     uint8_t  hash[32];
     int64_t  last_in;
@@ -120,7 +120,9 @@ void rlp_destruct_init(void) {
     s_min_mark = esp_timer_get_time();
     /* A wipe that lost power goes on, whatever is left of the settings. */
     if (rlp_update_get_wipe_mark() != RLP_WIPE_MARK_NONE) {
-        s_st.decoy = rlp_update_get_wipe_mark() == RLP_WIPE_MARK_DECOY;
+        const rlp_wipe_mark_t m = rlp_update_get_wipe_mark();
+        s_st.decoy = m == RLP_WIPE_MARK_DECOY || m == RLP_WIPE_MARK_DECOY_CARD;
+        s_st.card = m == RLP_WIPE_MARK_PLAIN_CARD || m == RLP_WIPE_MARK_DECOY_CARD;
         s_fire_at = 1;
     }
 }
@@ -134,6 +136,7 @@ void rlp_destruct_get(rlp_destruct_status_t *out) {
     out->code_set = s_st.code_set != 0;
     out->remote = s_st.remote != 0;
     out->decoy = s_st.decoy != 0;
+    out->card = s_st.card != 0;
     out->days = s_st.days;
     out->clock_set = now >= RLP_DEAD_CLOCK_MIN;
     if (s_st.days > 0) {
@@ -181,13 +184,14 @@ esp_err_t rlp_destruct_clear(const char *code) {
     return err;
 }
 
-esp_err_t rlp_destruct_config(const char *code, bool remote, bool decoy, uint8_t days) {
+esp_err_t rlp_destruct_config(const char *code, bool remote, bool decoy, bool card, uint8_t days) {
     if (days > RLP_DEAD_DAYS_MAX) return ESP_ERR_INVALID_ARG;
     take();
     esp_err_t err = check(code);
     if (err == ESP_OK) {
         s_st.remote = remote;
         s_st.decoy = decoy;
+        s_st.card = card;
         s_st.days = days;
         restart_time();
         err = save();

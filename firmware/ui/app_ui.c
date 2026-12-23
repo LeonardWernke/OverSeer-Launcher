@@ -1348,7 +1348,7 @@ void rlp_app_ui_tick(void) {
     if (rlp_destruct_poll()) {
         rlp_destruct_status_t ds_run;
         rlp_destruct_get(&ds_run);
-        esp_err_t derr = rlp_sys_self_destruct(ds_run.decoy);
+        esp_err_t derr = rlp_sys_self_destruct(ds_run.decoy, ds_run.card);
         if (derr != ESP_OK && derr != ESP_ERR_INVALID_STATE) {
             ui_show_toast("Erase failed");
         }

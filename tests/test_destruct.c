@@ -76,7 +76,7 @@ static void fresh(uint8_t days, bool remote) {
     restart();
     s_clock = 1800000000;
     CHECK(rlp_destruct_set_code("246802") == ESP_OK);
-    CHECK(rlp_destruct_config("246802", remote, true, days) == ESP_OK);
+    CHECK(rlp_destruct_config("246802", remote, true, false, days) == ESP_OK);
 }
 
 int main(void) {
@@ -154,7 +154,25 @@ int main(void) {
     s_flash_len = 0;
     s_mark = RLP_WIPE_MARK_DECOY;
     restart();
-    CHECK(run(10) && st().decoy);
+    CHECK(run(10) && st().decoy && !st().card);
+    s_mark = RLP_WIPE_MARK_PLAIN;
+    restart();
+    CHECK(run(10) && !st().decoy && !st().card);
+    s_mark = RLP_WIPE_MARK_PLAIN_CARD;
+    restart();
+    CHECK(run(10) && !st().decoy && st().card);
+    s_mark = RLP_WIPE_MARK_DECOY_CARD;
+    restart();
+    CHECK(run(10) && st().decoy && st().card);
+
+    /* The whole card only when chosen, and the choice survives a restart */
+    fresh(0, true);
+    CHECK(!st().card);
+    CHECK(rlp_destruct_config("246801", true, true, true, 0) == ESP_ERR_INVALID_CRC && !st().card);
+    CHECK(rlp_destruct_config("246802", true, true, true, 0) == ESP_OK && st().card);
+    restart();
+    CHECK(st().card);
+    CHECK(rlp_destruct_clear("246802") == ESP_OK && !st().card);
 
     printf(s_bad ? "%d problems\n" : "PASS self-destruct life cycle\n", s_bad);
     return s_bad != 0;

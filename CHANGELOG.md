@@ -16,6 +16,7 @@
 
 ### Fixed
 - **Broken downloads:** the memory got split up until the buffer of the secure connection did not fit any more, and the download had to connect again. That buffer now stays reserved.
+- **Self-destruct can erase the whole SD card:** a switch, off by default, for files that other apps leave on the card.
 - **Self-destruct left apps on the SD card:** it erased only `/overseer`. Now `/firmware` and `/launcher` go too, app data and lists are overwritten before they are deleted, and background jobs stop first.
 - **Standing downloads:** a connection without data for 20 s is ended, and the download goes on from there. Before, it could stand still for almost a minute.
 - **Cancel** stops a download at once. Before, the rest of the file was still read.

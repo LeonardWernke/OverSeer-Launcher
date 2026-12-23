@@ -451,6 +451,7 @@ static esp_err_t h_status(httpd_req_t *req) {
     cJSON_AddBoolToObject(ds, "code", dst.code_set);
     cJSON_AddBoolToObject(ds, "remote", dst.remote);
     cJSON_AddBoolToObject(ds, "decoy", dst.decoy);
+    cJSON_AddBoolToObject(ds, "card", dst.card);
     cJSON_AddNumberToObject(ds, "days", dst.days);
     cJSON_AddNumberToObject(ds, "leftMin", dst.left_min);
     cJSON_AddBoolToObject(ds, "warn", dst.warn);

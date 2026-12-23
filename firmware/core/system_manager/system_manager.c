@@ -25,6 +25,7 @@
 #include "nvs.h"
 #include "nvs_flash.h"
 #include "rlp_version.h"
+#include "storage/sd_driver.h"
 #include "storage_manager/launcher_backup.h"
 #include "storage_manager/storage_manager.h"
 #include "update_manager/update_manager.h"
@@ -366,7 +367,7 @@ static void stop_card_jobs(void) {
     }
 }
 
-static esp_err_t wipe(bool with_sd, bool decoy) {
+static esp_err_t wipe(bool with_sd, bool decoy, bool whole_card) {
     if (!rlp_update_claim_op(RLP_FLASH_OP_WIPE)) {
         rlp_log_event(RLP_LOG_WARN, "wipe", "Refused wipe while flash operation is running");
         return ESP_ERR_INVALID_STATE;
@@ -380,16 +381,20 @@ static esp_err_t wipe(bool with_sd, bool decoy) {
     }
 
     rlp_log_event(RLP_LOG_WARN, "wipe", "Starting device wipe (settings, files, app and its data; SD %s)",
-                  with_sd ? "files too" : "kept");
+                  whole_card ? "all" : with_sd ? "files too" : "kept");
     rlp_web_stop();
     rlp_dl_cancel_all();
     rlp_net_stop();
     rlp_log_enable_file(false);
 
     /* From here on the wipe also goes on after a power loss. */
-    if (with_sd) rlp_update_set_wipe_mark(decoy ? RLP_WIPE_MARK_DECOY : RLP_WIPE_MARK_PLAIN);
+    if (with_sd) {
+        rlp_update_set_wipe_mark(whole_card ? (decoy ? RLP_WIPE_MARK_DECOY_CARD : RLP_WIPE_MARK_PLAIN_CARD)
+                                            : (decoy ? RLP_WIPE_MARK_DECOY : RLP_WIPE_MARK_PLAIN));
+    }
     if (decoy) rlp_app_ui_show_move_home(12, "Installing update...");
-    else rlp_app_ui_show_wiping(with_sd ? "Erasing settings, files, the app and its data."
+    else rlp_app_ui_show_wiping(whole_card ? "Erasing everything, also the whole SD card."
+                                : with_sd ? "Erasing settings, files, the app and its data."
                                         : "Erasing settings, files and the app. SD kept.");
     feed_wdt_if_subscribed();
 
@@ -422,13 +427,22 @@ static esp_err_t wipe(bool with_sd, bool decoy) {
     }
 
     if (decoy) rlp_app_ui_show_move_home(38, "Installing update...");
+    bool card_ok = true;
     if (with_sd && (rlp_storage_sd_available() || rlp_storage_sd_mount() == ESP_OK)) {
         stop_card_jobs();
-        if (!erase_card()) {
-            any_fail = true;
-            size_t cur = strlen(failed);
-            snprintf(failed + cur, sizeof(failed) - cur, "%sSD files", cur ? ", " : "");
-        }
+        card_ok = erase_card();
+    }
+    /* Also a card that cannot be read: a power loss may have left it without a file system. */
+    if (whole_card) {
+        const esp_err_t ce = rlp_sd_erase_all("/sdcard", feed_wdt_if_subscribed);
+        rlp_log_event(ce == ESP_OK ? RLP_LOG_INFO : RLP_LOG_ERR, "wipe", "Whole SD card: %s", esp_err_to_name(ce));
+        /* No answer means no card. If one was there before, it is a failure. */
+        card_ok = ce == ESP_OK || (ce == ESP_ERR_TIMEOUT && !rlp_storage_sd_available());
+    }
+    if (!card_ok) {
+        any_fail = true;
+        size_t cur = strlen(failed);
+        snprintf(failed + cur, sizeof(failed) - cur, "%s%s", cur ? ", " : "", whole_card ? "SD card" : "SD files");
     }
     if (decoy) rlp_app_ui_show_move_home(61, "Installing update...");
 
@@ -457,9 +471,9 @@ static esp_err_t wipe(bool with_sd, bool decoy) {
 }
 
 esp_err_t rlp_sys_wipe_device(void) {
-    return wipe(false, false);
+    return wipe(false, false, false);
 }
 
-esp_err_t rlp_sys_self_destruct(bool decoy) {
-    return wipe(true, decoy);
+esp_err_t rlp_sys_self_destruct(bool decoy, bool whole_card) {
+    return wipe(true, decoy, whole_card);
 }

@@ -7,6 +7,8 @@
 #include "esp_vfs_fat.h"
 #include "sdmmc_cmd.h"
 
+#define MAX_FILES 8 /* Two downloads run beside an install */
+
 static sdmmc_card_t *s_card = NULL;
 static const char   *s_mount = "/sdcard";
 
@@ -20,7 +22,7 @@ static bool reads_well(void) {
     return ok;
 }
 
-esp_err_t rlp_sd_mount(const char *mount_point) {
+static esp_err_t mount_card(const char *mount_point, bool make_fs) {
     if (s_card) return ESP_OK;
     s_mount = mount_point ? mount_point : "/sdcard";
 
@@ -46,8 +48,8 @@ esp_err_t rlp_sd_mount(const char *mount_point) {
     slot_cfg.host_id = host.slot;
 
     esp_vfs_fat_sdmmc_mount_config_t mount_cfg = {
-        .format_if_mount_failed = false,
-        .max_files = 8, /* Two downloads run beside an install */
+        .format_if_mount_failed = make_fs,
+        .max_files = MAX_FILES,
         .allocation_unit_size = 16 * 1024,
     };
 
@@ -65,6 +67,48 @@ esp_err_t rlp_sd_mount(const char *mount_point) {
         if (err == ESP_ERR_TIMEOUT) break; /* No card */
     }
     return err;
+}
+
+esp_err_t rlp_sd_mount(const char *mount_point) { return mount_card(mount_point, false); }
+
+#define ERASE_STEP 131072U /* Sectors: 64 MB. One step stays far below the watchdog time */
+
+/* An erased card reads as all zeros or all ones. */
+static bool reads_blank(uint32_t sector, uint8_t *buf) {
+    if (sdmmc_read_sectors(s_card, buf, sector, 1) != ESP_OK) return false;
+    for (size_t i = 0; i < 512U; ++i) {
+        if (buf[i] != buf[0] || (buf[i] != 0x00U && buf[i] != 0xFFU)) return false;
+    }
+    return true;
+}
+
+static bool erase_sectors(uint32_t first, uint32_t count, void (*tick)(void)) {
+    uint8_t *buf = heap_caps_malloc(512U, MALLOC_CAP_DMA);
+    if (!buf) return false;
+    bool ok = true;
+    while (count > 0U && ok) {
+        const uint32_t n = count < ERASE_STEP ? count : ERASE_STEP;
+        ok = sdmmc_erase_sectors(s_card, first, n, SDMMC_ERASE_ARG) == ESP_OK &&
+             reads_blank(first, buf) && reads_blank(first + n / 2U, buf) && reads_blank(first + n - 1U, buf);
+        first += n;
+        count -= n;
+        if (tick) tick();
+    }
+    free(buf);
+    return ok;
+}
+
+esp_err_t rlp_sd_erase_all(const char *mount_point, void (*tick)(void)) {
+    esp_err_t err = mount_card(mount_point, true);
+    if (err != ESP_OK) return err;
+    const bool blank = erase_sectors(0, (uint32_t)s_card->csd.capacity, tick);
+    /* Larger units on large cards: the lists of a 64 GB card would take a minute to write otherwise. */
+    esp_vfs_fat_mount_config_t cfg = VFS_FAT_MOUNT_DEFAULT_CONFIG();
+    cfg.max_files = MAX_FILES;
+    cfg.allocation_unit_size = (uint32_t)s_card->csd.capacity > 0x4000000U ? 32U * 1024U : 16U * 1024U;
+    err = esp_vfs_fat_sdcard_format_cfg(s_mount, s_card, &cfg);
+    if (tick) tick();
+    return err != ESP_OK ? err : blank ? ESP_OK : ESP_ERR_INVALID_RESPONSE;
 }
 
 void rlp_sd_unmount(void) {

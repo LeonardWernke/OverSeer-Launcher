@@ -818,6 +818,12 @@ void rlp_update_stage_abort(void) {
 #define MARK_STAY     0x59415453U /* "STAY" */
 #define MARK_WIPE     0x45504957U /* "WIPE" */
 #define MARK_DECOY    0x59434544U /* "DECY" */
+#define MARK_WIPE_CARD  0x43504957U /* "WIPC" */
+#define MARK_DECOY_CARD 0x43434544U /* "DECC" */
+
+static const uint32_t k_wipe_marks[] = { /* By rlp_wipe_mark_t */
+    0U, MARK_WIPE, MARK_DECOY, MARK_WIPE_CARD, MARK_DECOY_CARD,
+};
 
 static bool read_marks(uint32_t m[4]) {
     return esp_flash_read(NULL, m, MARK_PART_OFF, 16U) == ESP_OK;
@@ -860,10 +866,13 @@ rlp_wipe_mark_t rlp_update_get_wipe_mark(void) {
     uint32_t m[4];
     if (!read_marks(m)) return RLP_WIPE_MARK_NONE;
     const uint32_t w = mark_at(m, 2);
-    return w == MARK_WIPE ? RLP_WIPE_MARK_PLAIN : w == MARK_DECOY ? RLP_WIPE_MARK_DECOY : RLP_WIPE_MARK_NONE;
+    for (int i = RLP_WIPE_MARK_PLAIN; i <= RLP_WIPE_MARK_DECOY_CARD; ++i) {
+        if (w == k_wipe_marks[i]) return (rlp_wipe_mark_t)i;
+    }
+    return RLP_WIPE_MARK_NONE;
 }
 
 /* The RESET setting goes back to its default with every wipe. */
 esp_err_t rlp_update_set_wipe_mark(rlp_wipe_mark_t mark) {
-    return write_marks(0U, mark == RLP_WIPE_MARK_PLAIN ? MARK_WIPE : mark == RLP_WIPE_MARK_DECOY ? MARK_DECOY : 0U);
+    return write_marks(0U, mark <= RLP_WIPE_MARK_DECOY_CARD ? k_wipe_marks[mark] : 0U);
 }

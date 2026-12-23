@@ -73,7 +73,8 @@ rlp_reset_mode_t rlp_update_get_reset_mode(void);
 esp_err_t        rlp_update_set_reset_mode(rlp_reset_mode_t mode);
 
 /* Kept outside NVS: a wipe that loses power goes on at the next start. */
-typedef enum { RLP_WIPE_MARK_NONE = 0, RLP_WIPE_MARK_PLAIN, RLP_WIPE_MARK_DECOY } rlp_wipe_mark_t;
+typedef enum { RLP_WIPE_MARK_NONE = 0, RLP_WIPE_MARK_PLAIN, RLP_WIPE_MARK_DECOY,
+               RLP_WIPE_MARK_PLAIN_CARD, RLP_WIPE_MARK_DECOY_CARD /* The whole SD card, too */ } rlp_wipe_mark_t;
 rlp_wipe_mark_t rlp_update_get_wipe_mark(void);
 esp_err_t       rlp_update_set_wipe_mark(rlp_wipe_mark_t mark);
 

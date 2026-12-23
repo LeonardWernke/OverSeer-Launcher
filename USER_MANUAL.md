@@ -52,6 +52,7 @@ This needs bootloader version 5, flashed once over USB. An app that keeps crashi
 
 - **Web page may erase:** the System tab then has a button that asks for the code and the word ERASE.
 - **Red herring:** while the board erases, the screen shows an update being installed.
+- **Erase whole SD card:** off by default. If on, **everything** on the card goes, also photos and files of other apps, which can hold Wi-Fi passwords. The card gets an erase command for its whole memory and then a new, empty file system. If the card does not carry out the command, OverSeer says so (not with the red herring).
 - **Dead man's switch:** the board erases itself when nobody entered the code for 1, 3, 7, 14 or 30 days. Home and the web page remind you before. At the end a countdown of 15 minutes runs on the screen; the right code stops it.
 - **Check in** starts the time again, on the screen or the web page.
 - Five wrong codes lock it for a minute, then longer each time.
@@ -63,7 +64,7 @@ What it cannot do:
 - The board has no clock battery. Without Wi-Fi, only the time OverSeer was switched on counts.
 - The reminder and the 15 minute countdown are visible to anyone who holds the board, also with the red herring. Only the erasing itself is hidden.
 - Wrong codes lock the check-in as well. If someone keeps entering wrong ones, you cannot check in for up to an hour.
-- Other files on the SD card stay. After the restart OverSeer makes an empty `/firmware` and a new launcher copy in `/launcher`.
+- Other files on the SD card stay, unless **Erase whole SD card** is on. After the restart OverSeer makes an empty `/firmware` and a new launcher copy in `/launcher`.
 - App data, settings and lists on the card are overwritten before they are deleted. Large files in `/firmware` and `/launcher` are only deleted and can be recovered with special tools, and a card can keep old copies that nobody can reach from outside. Destroy the card if that matters.
 - The card has to be in the board. With several large saved apps the erasing can take a minute or more.
 - Someone who takes the board can keep it without power, or read the flash with a USB cable.

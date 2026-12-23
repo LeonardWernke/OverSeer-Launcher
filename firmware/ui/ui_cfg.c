@@ -49,7 +49,7 @@ typedef enum {
 typedef enum {
     SD_ACT_NONE = 0,
     SD_ACT_REMOTE,
-    SD_ACT_DECOY,
+    SD_ACT_DECOY, SD_ACT_CARD,
     SD_ACT_DAYS,
     SD_ACT_CHECKIN,
     SD_ACT_FIRE,
@@ -1431,6 +1431,7 @@ static void open_sd_prompt(sd_act_t act) {
 
 static void on_sd_remote_tap(lv_event_t *e)  { (void)e; open_sd_prompt(SD_ACT_REMOTE); }
 static void on_sd_decoy_tap(lv_event_t *e)   { (void)e; open_sd_prompt(SD_ACT_DECOY); }
+static void on_sd_card_tap(lv_event_t *e)    { (void)e; open_sd_prompt(SD_ACT_CARD); }
 static void on_sd_checkin_tap(lv_event_t *e) { (void)e; open_sd_prompt(SD_ACT_CHECKIN); }
 static void on_sd_clear_tap(lv_event_t *e)   { (void)e; open_sd_prompt(SD_ACT_CLEAR); }
 
@@ -1446,9 +1447,15 @@ static void on_sd_days_tap(lv_event_t *e) {
     open_sd_prompt(SD_ACT_DAYS);
 }
 
+static const char *erase_note(void) {
+    rlp_destruct_status_t dst;
+    rlp_destruct_get(&dst);
+    return dst.card ? "Erases board and ALL of SD card" : "Erases board and SD card apps";
+}
+
 static void on_sd_fire_tap(lv_event_t *e) {
     if (!ui_confirm_tap(e, UI_DANGER_BG, UI_DANGER_FG, "Tap again",
-                        "Erases board and SD card apps")) return;
+                        erase_note())) return;
     open_sd_prompt(SD_ACT_FIRE);
 }
 
@@ -1461,7 +1468,7 @@ static void on_sd_grace_enter(lv_event_t *e) {
 }
 
 static void on_sd_pg_prev(lv_event_t *e) { (void)e; if (s_sd_pg > 0U) s_sd_pg--; ui_open_view(RLP_VIEW_DESTRUCT); }
-static void on_sd_pg_next(lv_event_t *e) { (void)e; if (s_sd_pg < 2U) s_sd_pg++; ui_open_view(RLP_VIEW_DESTRUCT); }
+static void on_sd_pg_next(lv_event_t *e) { (void)e; if (s_sd_pg < 3U) s_sd_pg++; ui_open_view(RLP_VIEW_DESTRUCT); }
 
 static void on_sd_code_submit(lv_event_t *e) {
     (void)e;
@@ -1473,15 +1480,19 @@ static void on_sd_code_submit(lv_event_t *e) {
     const char *ok_msg = "Saved";
     switch (s_sd_act) {
         case SD_ACT_REMOTE:
-            err = rlp_destruct_config(code, !dst.remote, dst.decoy, dst.days);
+            err = rlp_destruct_config(code, !dst.remote, dst.decoy, dst.card, dst.days);
             ok_msg = !dst.remote ? "Web erase on" : "Web erase off";
             break;
         case SD_ACT_DECOY:
-            err = rlp_destruct_config(code, dst.remote, !dst.decoy, dst.days);
+            err = rlp_destruct_config(code, dst.remote, !dst.decoy, dst.card, dst.days);
             ok_msg = !dst.decoy ? "Red herring on" : "Red herring off";
             break;
+        case SD_ACT_CARD:
+            err = rlp_destruct_config(code, dst.remote, dst.decoy, !dst.card, dst.days);
+            ok_msg = !dst.card ? "Whole card: on" : "Whole card: off";
+            break;
         case SD_ACT_DAYS:
-            err = rlp_destruct_config(code, dst.remote, dst.decoy, s_sd_next_days);
+            err = rlp_destruct_config(code, dst.remote, dst.decoy, dst.card, s_sd_next_days);
             ok_msg = s_sd_next_days ? "Switch saved" : "Switch off";
             break;
         case SD_ACT_CHECKIN:
@@ -1538,7 +1549,8 @@ void ui_render_destruct(void) {
         ui_destruct_update_grace(dst.grace_s);
 
         lv_obj_t *s = ui_label(scr, 0, 0, sw - 32, &lv_font_montserrat_12, p.muted,
-                               "Erases settings, Wi-Fi, keys, the app, its data and OverSeer's folders on the SD card.");
+                               dst.card ? "Erases settings, Wi-Fi, keys, the app, its data and everything on the SD card."
+                                        : "Erases settings, Wi-Fi, keys, the app, its data and OverSeer's folders on the SD card.");
         lv_label_set_long_mode(s, LV_LABEL_LONG_WRAP);
         lv_obj_set_style_text_align(s, LV_TEXT_ALIGN_CENTER, 0);
         lv_obj_align(s, LV_ALIGN_CENTER, 0, 8);
@@ -1596,6 +1608,11 @@ void ui_render_destruct(void) {
                 title = !dst.decoy ? "Red herring: On" : "Red herring: Off";
                 sub = "While erasing, the screen shows an update.";
                 break;
+            case SD_ACT_CARD:
+                title = !dst.card ? "Whole card: On" : "Whole card: Off";
+                sub = !dst.card ? "Will also erase photos and all other files."
+                                : "Only OverSeer's folders will be erased.";
+                break;
             case SD_ACT_DAYS:
                 if (s_sd_next_days == 0U) {
                     snprintf(g_ui_fmt, sizeof(g_ui_fmt), "Switch: Off");
@@ -1612,7 +1629,8 @@ void ui_render_destruct(void) {
                 break;
             case SD_ACT_FIRE:
                 title = "Erase now";
-                sub = "Erases the board, and apps on the SD card.";
+                sub = dst.card ? "Erases the board and ALL of the SD card."
+                               : "Erases the board, and apps on the SD card.";
                 btn_txt = "Erase";
                 danger = true;
                 break;
@@ -1675,6 +1693,12 @@ void ui_render_destruct(void) {
         ui_note(ui_label(body, 0, y + 2 * rh + gap + 5, cw, &lv_font_montserrat_12, p.muted,
                          "While erasing, the screen shows an update."));
     } else if (s_sd_pg == 1U) {
+        ui_value_row(body, 0, y, cw, rh, "Erase whole SD card", dst.card ? "On" : "Off", on_sd_card_tap, NULL);
+        lv_obj_t *n = ui_label(body, 0, y + rh + gap, cw, &lv_font_montserrat_12, p.muted,
+                               dst.card ? "Everything on the card goes, also photos and files of other apps."
+                                        : "Only the folders overseer, firmware and launcher go. Files of other apps stay.");
+        lv_label_set_long_mode(n, LV_LABEL_LONG_WRAP);
+    } else if (s_sd_pg == 2U) {
         char dbuf[20];
         if (dst.days == 0U) snprintf(dbuf, sizeof(dbuf), "Off");
         else snprintf(dbuf, sizeof(dbuf), "%u %s", (unsigned)dst.days, dst.days == 1U ? "day" : "days");
@@ -1685,7 +1709,7 @@ void ui_render_destruct(void) {
         ui_value_row(body, 0, y + rh + gap, cw, rh, "Remove code", "Clear", on_sd_clear_tap, NULL);
     }
 
-    ui_pager(body, ch - ui_btn_h() - 4, cw, s_sd_pg, 3U, on_sd_pg_prev, on_sd_pg_next, NULL, NULL, false);
+    ui_pager(body, ch - ui_btn_h() - 4, cw, s_sd_pg, 4U, on_sd_pg_prev, on_sd_pg_next, NULL, NULL, false);
 }
 
 static void on_log_export(lv_event_t *e) { (void)e; rlp_diag_save_snapshot(); ui_show_toast("Saved diag_last.txt"); }
