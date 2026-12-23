@@ -1,0 +1,387 @@
+#include "system_manager/system_manager.h"
+
+#include <dirent.h>
+#include <stdio.h>
+#include <string.h>
+#include <sys/stat.h>
+#include <unistd.h>
+#include "app_manager/app_space.h"
+#include "app_ui.h"
+#include "esp_ota_ops.h"
+#include "esp_partition.h"
+#include "esp_spiffs.h"
+#include "esp_system.h"
+#include "esp_task_wdt.h"
+#include "freertos/FreeRTOS.h"
+#include "freertos/task.h"
+#include "github_manager/github_manager.h"
+#include "logging_manager/logging_manager.h"
+#include "network_manager/network_manager.h"
+#include "nvs.h"
+#include "nvs_flash.h"
+#include "rlp_version.h"
+#include "storage_manager/storage_manager.h"
+#include "update_manager/update_manager.h"
+#include "web_ui/web_server.h"
+
+#define RLP_SYS_NVS_NS   "rlp_sys"
+#define RLP_SYS_KEY_STAT "bstate"
+#define RLP_BOOT_MAGIC   0x524C4254U /* "RLBT" */
+
+typedef struct {
+    uint32_t magic;
+    uint32_t boot_count;
+    uint32_t consecutive_fails;
+    int32_t  last_reset_reason;
+    uint8_t  last_boot_result;
+    uint8_t  safe_mode_req;
+    char     current_slot[17];
+    char     prev_slot[17];
+    char     prev_good_version[32];
+    char     recovery_reason[64];
+} rlp_boot_persist_t;
+
+static rlp_sys_state_t  s_state = RLP_SYS_BOOTING;
+static rlp_boot_state_t s_bs;
+
+static void save_persist(void) {
+    rlp_boot_persist_t p;
+    memset(&p, 0, sizeof(p));
+    p.magic = RLP_BOOT_MAGIC;
+    p.boot_count = s_bs.boot_count;
+    p.consecutive_fails = s_bs.consecutive_fails;
+    p.last_reset_reason = s_bs.last_reset_reason;
+    p.last_boot_result = s_bs.last_boot_result;
+    p.safe_mode_req = s_bs.safe_mode_requested ? 1 : 0;
+    snprintf(p.current_slot, sizeof(p.current_slot), "%s", s_bs.current_slot);
+    snprintf(p.prev_slot, sizeof(p.prev_slot), "%s", s_bs.prev_slot);
+    snprintf(p.prev_good_version, sizeof(p.prev_good_version), "%s", s_bs.prev_good_version);
+    snprintf(p.recovery_reason, sizeof(p.recovery_reason), "%s", s_bs.recovery_reason);
+
+    nvs_handle_t h = 0;
+    if (nvs_open(RLP_SYS_NVS_NS, NVS_READWRITE, &h) == ESP_OK) {
+        nvs_set_blob(h, RLP_SYS_KEY_STAT, &p, sizeof(p));
+        nvs_commit(h);
+        nvs_close(h);
+    }
+}
+
+bool rlp_sys_is_crash_reset(int reset_reason) {
+    switch ((esp_reset_reason_t)reset_reason) {
+        case ESP_RST_PANIC:
+        case ESP_RST_INT_WDT:
+        case ESP_RST_TASK_WDT:
+        case ESP_RST_WDT:
+            return true;
+        default:
+            /* POWERON, SW (intentional restart), EXT, DEEPSLEEP, BROWNOUT are NOT crash loops */
+            return false;
+    }
+}
+
+void rlp_sys_set_state(rlp_sys_state_t state) {
+    s_state = state;
+    rlp_log_event(RLP_LOG_INFO, "sys", "State -> %s", rlp_sys_state_str(state));
+}
+
+rlp_sys_state_t rlp_sys_get_state(void) { return s_state; }
+
+const char *rlp_sys_state_str(rlp_sys_state_t state) {
+    switch (state) {
+        case RLP_SYS_BOOTING:     return "BOOTING";
+        case RLP_SYS_VALIDATING:  return "VALIDATING";
+        case RLP_SYS_HW_INIT:     return "HW_INIT";
+        case RLP_SYS_DIAGNOSTICS: return "DIAGNOSTICS";
+        case RLP_SYS_CONFIG_LOAD: return "CONFIG_LOAD";
+        case RLP_SYS_APP_INIT:    return "APP_INIT";
+        case RLP_SYS_RUNNING:     return "RUNNING";
+        case RLP_SYS_SAFE_MODE:   return "SAFE_MODE";
+        case RLP_SYS_RECOVERY:    return "RECOVERY";
+        case RLP_SYS_FAULT:       return "FAULT";
+        default:                  return "UNKNOWN";
+    }
+}
+
+const char *rlp_sys_boot_result_str(uint8_t res) {
+    switch ((rlp_boot_result_t)res) {
+        case RLP_BOOT_RES_OK:          return "OK";
+        case RLP_BOOT_RES_HEALTH_FAIL: return "HEALTH_FAIL";
+        case RLP_BOOT_RES_CRASH_RESET: return "CRASH_RESET";
+        case RLP_BOOT_RES_SAFE_MODE:   return "SAFE_MODE";
+        case RLP_BOOT_RES_RECOVERY:    return "RECOVERY";
+        default:                       return "UNKNOWN";
+    }
+}
+
+void rlp_sys_boot_state_load(int reset_reason, const char *cur_slot, bool pending_verify) {
+    memset(&s_bs, 0, sizeof(s_bs));
+    rlp_boot_persist_t p;
+    memset(&p, 0, sizeof(p));
+
+    nvs_handle_t h = 0;
+    if (nvs_open(RLP_SYS_NVS_NS, NVS_READONLY, &h) == ESP_OK) {
+        size_t sz = sizeof(p);
+        if (nvs_get_blob(h, RLP_SYS_KEY_STAT, &p, &sz) == ESP_OK && p.magic == RLP_BOOT_MAGIC) {
+            s_bs.boot_count = p.boot_count;
+            s_bs.consecutive_fails = p.consecutive_fails;
+            s_bs.last_boot_result = p.last_boot_result;
+            s_bs.safe_mode_requested = (p.safe_mode_req != 0);
+            snprintf(s_bs.prev_slot, sizeof(s_bs.prev_slot), "%s", p.current_slot);
+            snprintf(s_bs.prev_good_version, sizeof(s_bs.prev_good_version), "%s", p.prev_good_version);
+            snprintf(s_bs.recovery_reason, sizeof(s_bs.recovery_reason), "%s", p.recovery_reason);
+        }
+        nvs_close(h);
+    }
+
+    s_bs.boot_count++;
+    s_bs.last_reset_reason = reset_reason;
+    s_bs.pending_verify = pending_verify;
+    snprintf(s_bs.current_slot, sizeof(s_bs.current_slot), "%s", cur_slot ? cur_slot : "unknown");
+
+    bool is_crash = rlp_sys_is_crash_reset(reset_reason);
+    rlp_boot_apply_load_outcome(&s_bs.consecutive_fails,
+                                &s_bs.last_boot_result,
+                                s_bs.recovery_reason,
+                                sizeof(s_bs.recovery_reason),
+                                is_crash,
+                                pending_verify);
+    save_persist();
+    rlp_log_event(is_crash ? RLP_LOG_WARN : RLP_LOG_INFO, "sys",
+                  "Boot #%lu slot=%s prev=%s good=%s fails=%lu",
+                  (unsigned long)s_bs.boot_count, s_bs.current_slot,
+                  s_bs.prev_slot[0] ? s_bs.prev_slot : "-",
+                  s_bs.prev_good_version[0] ? s_bs.prev_good_version : "-",
+                  (unsigned long)s_bs.consecutive_fails);
+}
+
+const rlp_boot_state_t *rlp_sys_boot_state_get(void) { return &s_bs; }
+
+void rlp_sys_boot_record_healthy(const char *fw_version) {
+    s_bs.consecutive_fails = 0;
+    s_bs.pending_verify = false;
+    s_bs.safe_mode_requested = false;
+    s_bs.last_boot_result = RLP_BOOT_RES_OK;
+    s_bs.recovery_reason[0] = '\0';
+    if (fw_version && fw_version[0]) {
+        snprintf(s_bs.prev_good_version, sizeof(s_bs.prev_good_version), "%s", fw_version);
+    }
+    save_persist();
+}
+
+void rlp_sys_boot_record_failure(const char *reason, uint8_t result_code) {
+    s_bs.consecutive_fails++;
+    s_bs.last_boot_result = result_code;
+    snprintf(s_bs.recovery_reason, sizeof(s_bs.recovery_reason), "%s", reason ? reason : "Boot failure");
+    save_persist();
+}
+
+void rlp_sys_request_safe_mode(const char *reason) {
+    s_bs.safe_mode_requested = true;
+    s_bs.last_boot_result = RLP_BOOT_RES_SAFE_MODE;
+    snprintf(s_bs.recovery_reason, sizeof(s_bs.recovery_reason), "%s", reason ? reason : "User Safe Mode");
+    save_persist();
+    rlp_log_event(RLP_LOG_WARN, "sys", "Safe Mode queued for next reboot: %s", s_bs.recovery_reason);
+    esp_restart();
+}
+
+uint32_t rlp_sys_boot_fail_count_inc(void) {
+    return s_bs.consecutive_fails;
+}
+
+void rlp_sys_boot_fail_count_clear(void) {
+    s_bs.consecutive_fails = 0;
+    save_persist();
+}
+
+uint32_t rlp_sys_boot_fail_count_get(void) {
+    return s_bs.consecutive_fails;
+}
+
+bool rlp_sys_should_enter_recovery(bool force_btn_held, bool diag_recovery_required) {
+    return rlp_boot_should_enter_recovery(force_btn_held, diag_recovery_required, s_bs.consecutive_fails);
+}
+
+bool rlp_sys_should_enter_safe_mode(void) {
+    return rlp_boot_should_enter_safe_mode(s_bs.safe_mode_requested, s_bs.consecutive_fails);
+}
+
+void rlp_sys_safe_restart(const char *reason) {
+    rlp_log_event(RLP_LOG_WARN, "sys", "Safe restart requested: %s", reason ? reason : "user");
+    s_bs.consecutive_fails = 0;
+    s_bs.safe_mode_requested = false;
+    s_bs.last_boot_result = RLP_BOOT_RES_OK;
+    save_persist();
+    esp_restart();
+}
+
+static void feed_wdt_if_subscribed(void) {
+    if (esp_task_wdt_status(NULL) == ESP_OK) {
+        esp_task_wdt_reset();
+    }
+    vTaskDelay(1);
+}
+
+static bool verify_erased_region(const esp_partition_t *p, size_t offset, size_t len) {
+    uint8_t buf[256];
+    if (len > sizeof(buf)) len = sizeof(buf);
+    if (esp_partition_read(p, offset, buf, len) != ESP_OK) return false;
+    for (size_t i = 0; i < len; ++i) {
+        if (buf[i] != 0xFFU) return false;
+    }
+    return true;
+}
+
+static esp_err_t erase_and_verify_part(esp_partition_type_t type,
+                                       esp_partition_subtype_t subtype,
+                                       const char *label) {
+    const esp_partition_t *p = esp_partition_find_first(type, subtype, label);
+    if (!p) {
+        rlp_log_event(RLP_LOG_ERR, "wipe", "Partition not found: %s", label ? label : "?");
+        return ESP_ERR_NOT_FOUND;
+    }
+
+    const size_t chunk = 0x10000U; /* 64 KB chunks keep TWDT responsive */
+    for (size_t off = 0; off < p->size; off += chunk) {
+        size_t len = (p->size - off < chunk) ? (p->size - off) : chunk;
+        esp_err_t err = esp_partition_erase_range(p, off, len);
+        if (err != ESP_OK) {
+            rlp_log_event(RLP_LOG_ERR, "wipe", "Erase failed on %s @0x%x: %s",
+                          p->label, (unsigned)off, esp_err_to_name(err));
+            return err;
+        }
+        feed_wdt_if_subscribed();
+    }
+
+    /* Check start, middle, and end for 0xFF */
+    size_t sample = (p->size < 256U) ? p->size : 256U;
+    size_t mid = (p->size / 2U) & ~(size_t)0xFFU;
+    if (mid + sample > p->size) mid = 0;
+    size_t end = p->size - sample;
+
+    if (!verify_erased_region(p, 0, sample) ||
+        !verify_erased_region(p, mid, sample) ||
+        !verify_erased_region(p, end, sample)) {
+        rlp_log_event(RLP_LOG_ERR, "wipe", "Verify failed on %s", p->label);
+        return ESP_FAIL;
+    }
+    rlp_log_event(RLP_LOG_INFO, "wipe", "Erased and verified %s (%u B)",
+                  p->label, (unsigned)p->size);
+    return ESP_OK;
+}
+
+/* Files of OverSeer on the card. The names in a folder are read anew after each delete. */
+static bool delete_tree(char *path, size_t cap, int depth) {
+    DIR *d = depth < 4 ? opendir(path) : NULL;
+    if (!d) return false;
+    const size_t len = strlen(path);
+    bool ok = true;
+    struct dirent *e;
+    while (ok && (e = readdir(d)) != NULL) {
+        if ((size_t)snprintf(path + len, cap - len, "/%s", e->d_name) >= cap - len) ok = false;
+        else if (e->d_type == DT_DIR) ok = delete_tree(path, cap, depth + 1);
+        else ok = unlink(path) == 0;
+        path[len] = '\0';
+        feed_wdt_if_subscribed();
+        rewinddir(d);
+    }
+    closedir(d);
+    return ok && rmdir(path) == 0;
+}
+
+static esp_err_t wipe(bool with_sd, bool decoy) {
+    if (!rlp_update_claim_op(RLP_FLASH_OP_WIPE)) {
+        rlp_log_event(RLP_LOG_WARN, "wipe", "Refused wipe while flash operation is running");
+        return ESP_ERR_INVALID_STATE;
+    }
+    rlp_gh_status_t gs;
+    rlp_gh_get_status(&gs);
+    if (gs.downloading) {
+        rlp_log_event(RLP_LOG_WARN, "wipe", "Refused wipe while firmware download is running");
+        rlp_update_release_op(RLP_FLASH_OP_WIPE);
+        return ESP_ERR_INVALID_STATE;
+    }
+
+    rlp_log_event(RLP_LOG_WARN, "wipe", "Starting device wipe (settings, files, app and its data; SD %s)",
+                  with_sd ? "files too" : "kept");
+    rlp_web_stop();
+    rlp_net_stop();
+    rlp_log_enable_file(false);
+
+    /* From here on the wipe also goes on after a power loss. */
+    if (with_sd) rlp_update_set_wipe_mark(decoy ? RLP_WIPE_MARK_DECOY : RLP_WIPE_MARK_PLAIN);
+    if (decoy) rlp_app_ui_show_move_home(12, "Installing update...");
+    else rlp_app_ui_show_wiping(with_sd ? "Erasing settings, files, the app and its data."
+                                        : "Erasing settings, files and the app. SD kept.");
+    feed_wdt_if_subscribed();
+
+    /* The table goes back to default first, while the stored plan can still be written. */
+    bool wipe_app = rlp_space_supported() && esp_ota_get_running_partition() != rlp_space_region();
+    bool space_ok = !wipe_app || rlp_space_reset() == ESP_OK;
+
+    /* Unmount filesystems/NVS cleanly before raw partition erase. */
+    esp_vfs_spiffs_unregister("seerfs");
+    nvs_flash_deinit();
+
+    const struct {
+        esp_partition_type_t    type;
+        esp_partition_subtype_t subtype;
+        const char             *label;
+    } targets[] = {
+        { ESP_PARTITION_TYPE_DATA, ESP_PARTITION_SUBTYPE_DATA_NVS,      "nvs" },
+        { ESP_PARTITION_TYPE_DATA, ESP_PARTITION_SUBTYPE_DATA_SPIFFS,   "seerfs" },
+    };
+
+    char failed[64] = {0};
+    bool any_fail = false;
+    for (size_t i = 0; i < sizeof(targets) / sizeof(targets[0]); ++i) {
+        if (erase_and_verify_part(targets[i].type, targets[i].subtype, targets[i].label) != ESP_OK) {
+            any_fail = true;
+            size_t cur = strlen(failed);
+            snprintf(failed + cur, sizeof(failed) - cur, "%s%s",
+                     cur ? ", " : "", targets[i].label);
+        }
+    }
+
+    if (decoy) rlp_app_ui_show_move_home(38, "Installing update...");
+    if (with_sd && rlp_storage_sd_available()) {
+        char path[300] = "/sdcard/overseer";
+        struct stat st;
+        if (stat(path, &st) == 0 && !delete_tree(path, sizeof(path), 0)) {
+            any_fail = true;
+            size_t cur = strlen(failed);
+            snprintf(failed + cur, sizeof(failed) - cur, "%sSD files", cur ? ", " : "");
+        }
+    }
+    if (decoy) rlp_app_ui_show_move_home(61, "Installing update...");
+
+    if (wipe_app && (!space_ok || erase_and_verify_part(ESP_PARTITION_TYPE_APP, ESP_PARTITION_SUBTYPE_APP_OTA_1, "ota_1") != ESP_OK)) {
+        any_fail = true;
+        size_t cur = strlen(failed);
+        snprintf(failed + cur, sizeof(failed) - cur, "%sapp", cur ? ", " : "");
+    }
+
+    if (decoy) rlp_app_ui_show_move_home(100, "Installing update...");
+    /* One try is enough: a part that cannot be erased would only stop every start. */
+    if (with_sd) rlp_update_set_wipe_mark(RLP_WIPE_MARK_NONE);
+
+    if (any_fail) {
+        char msg[112];
+        snprintf(msg, sizeof(msg), "Failed: %s.%s", failed, with_sd ? "" : " SD card was not touched.");
+        rlp_log_event(RLP_LOG_ERR, "wipe", "Device wipe incomplete: %s", failed);
+        rlp_app_ui_show_wipe_error(msg);
+        rlp_update_release_op(RLP_FLASH_OP_WIPE);
+        return ESP_FAIL;
+    }
+
+    rlp_log_event(RLP_LOG_WARN, "wipe", "Device wipe complete; restarting");
+    esp_restart();
+    return ESP_OK;
+}
+
+esp_err_t rlp_sys_wipe_device(void) {
+    return wipe(false, false);
+}
+
+esp_err_t rlp_sys_self_destruct(bool decoy) {
+    return wipe(true, decoy);
+}

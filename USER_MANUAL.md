@@ -1,0 +1,88 @@
+# OverSeer manual
+
+## First start
+
+1. Power the board over USB. If no calibration is stored, tap the four corners.
+2. **Settings > Wi-Fi > Scan**, pick a network, enter the password, **Join**. Four networks are remembered.
+3. **Get apps**, or put `.bin` files into `/firmware` on a FAT32 card and open **My apps**.
+
+## Screens
+
+- **Home:** the installed app with **Start**, then **My apps**, **Get apps**, **Files**, **Settings**.
+- **My apps:** files in `/firmware`. Tap one for details and **Install**. Tap **Rescan** after changing the card.
+- **Get apps:** the LauncherHub list. **Install** writes to flash, **Save** keeps the file on the card, **More** has the other options.
+- **Files:** browse the card. **Edit** beside a folder, or a tap on a file, offers copy, move, rename and delete. To paste, open the target folder and tap **Paste**.
+- **Settings:** Wi-Fi, Web access, Display, Clock, Start-up, App space, Unsigned apps, Launcher update, Advanced.
+
+Red buttons need a second tap.
+
+## Installed app
+
+Tap the app on Home to see its version, check for updates, choose another version, open its data, or remove it. **Update ready** on Home means a newer version is in the list.
+
+**Back to OverSeer:** press **RESET** on the board (you can change this under [Start-up](#start-up)). After a large app this takes about 12 seconds and needs the SD card, see [APPS_AND_SLOTS.md](APPS_AND_SLOTS.md#large-apps).
+
+## Clock
+
+Tap the time on Home, or open **Settings > Clock**. The arrows choose the time zone. The last button switches between 24 and 12 hours. The board has no clock battery, so it needs Wi-Fi to get the time after a power cut. The screen stays on while the clock is open.
+
+## Start-up
+
+**Settings > Start-up** can start the installed app a few seconds after power-on. Any touch stops the countdown.
+
+**RESET button** on the same screen chooses what RESET and power-on do while an app runs:
+
+- **To OverSeer** (default): the launcher comes back.
+- **Stay in app:** the app starts again. To get back, press **RESET**, release it, and hold **BOOT** while the light on the board is green (two seconds). Do not hold BOOT while you press RESET: that starts the chip's USB download mode.
+
+This needs bootloader version 5, flashed once over USB. An app that keeps crashing still ends in the launcher.
+
+## Apps on their side or upside down
+
+- **Size fix, automatic:** some apps turn the picture but keep the upright size, so it is cropped and on its side. OverSeer finds that in the program and corrects it during the install. Install the app again if it was installed before.
+- **Settings > Advanced > Turn new apps:** turns the picture of every app you install from then on by 180 degrees. Touch does not turn with it; calibrate it in the app if the app can do that.
+
+## Self-destruct
+
+**Settings > Advanced > Self-destruct** erases the settings, Wi-Fi passwords, keys, the installed app with its data, and the `/overseer` folder on the SD card. The launcher stays, so the board starts like a new one. **There is no way back.** Everything is off until you set a code of 6 to 12 digits at the screen. Nobody can read the code again, so keep it safe.
+
+- **Web page may erase:** the System tab then has a button that asks for the code and the word ERASE.
+- **Red herring:** while the board erases, the screen shows an update being installed.
+- **Dead man's switch:** the board erases itself when nobody entered the code for 1, 3, 7, 14 or 30 days. Home and the web page remind you before. At the end a countdown of 15 minutes runs on the screen; the right code stops it.
+- **Check in** starts the time again, on the screen or the web page.
+- Five wrong codes lock it for a minute, then longer each time.
+
+What it cannot do:
+
+- The switch works **only while OverSeer runs**. While an app runs or the power is off, nothing is erased; OverSeer catches up at its next start when the clock is set.
+- While the switch is on, autostart waits: OverSeer has to run to get the time.
+- The board has no clock battery. Without Wi-Fi, only the time OverSeer was switched on counts.
+- Other files on the SD card stay. Deleted files on a card can often be recovered with special tools.
+- Someone who takes the board can keep it without power, or read the flash with a USB cable.
+
+## Web access
+
+1. **Settings > Web access**: choose **Wi-Fi** or **Hotspot**. The screen shows the address, the PIN and the certificate fingerprint. For the hotspot it also shows the network name and password.
+2. Open the address. The browser warns because the board made its own certificate. Compare the fingerprint with the screen, then continue.
+3. Enter the PIN. A session lasts 30 minutes. Five wrong PINs lock the login for a minute.
+
+The page can install apps, manage SD files, edit small text files, join Wi-Fi, change settings, and edit NVS values of apps. It cannot turn on unsigned apps, approve an update key, or use **Wipe device**. It can erase the board only if you allowed that at the screen, see [Self-destruct](#self-destruct). While the board downloads, the page is offline; follow the progress on the screen.
+
+### From outside your home
+
+See [docs/REMOTE_ACCESS.md](docs/REMOTE_ACCESS.md). Do not open a port in the router.
+
+### While an app runs
+
+An app has the whole chip to itself, so OverSeer cannot run or show its screen at the same time. After **Start** the page stays open, links to the app's own web page (for apps that have one and join the same Wi-Fi), and connects again when OverSeer is back.
+
+## Launcher updates
+
+Set the source under **Advanced > Update source**, then use **Launcher update**. Only releases signed with your approved key install, see [KEY_PROVISIONING.md](KEY_PROVISIONING.md). The new version runs once on trial and copies itself home when healthy; otherwise the old one returns.
+
+## When something is wrong
+
+- **Touch is off:** hold **BOOT** for 3 seconds while the launcher runs to calibrate.
+- **The launcher does not start well:** hold **BOOT** at power-on for **Recovery**. It offers rollback and the launcher backup from the SD card (`/launcher`).
+- **"SD card needed" after RESET:** a large app is in flash and OverSeer is on the card. Insert the card, or press **BOOT** to start the app again.
+- **Wipe device** (Advanced) erases settings, Wi-Fi, keys, the launcher's files, and the installed app with its data. The launcher and the SD card stay.

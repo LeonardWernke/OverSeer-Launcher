@@ -1,0 +1,28 @@
+#pragma once
+#include <stdbool.h>
+#include <stdint.h>
+#include "esp_err.h"
+
+esp_err_t rlp_lcd_init(uint8_t rotation, uint8_t brightness);
+void      rlp_lcd_set_brightness(uint8_t brightness);
+uint8_t   rlp_lcd_get_brightness(void);
+void      rlp_lcd_set_rotation(uint8_t rotation);
+void      rlp_lcd_set_sleep(bool sleep_on);
+bool      rlp_lcd_is_sleeping(void);
+/** Full light that stays on over the restart into an app. Apps for the 2.8 inch board switch
+ *  another pin, so the screen would stay dark. The next rlp_lcd_init() or RESET ends it. */
+void      rlp_lcd_keep_light(void);
+uint32_t  rlp_lcd_get_panel_id(void);
+void      rlp_lcd_flush_rect(int x1, int y1, int x2, int y2, const uint16_t *pixels);
+
+/** Called when a background transfer is done. May run in an interrupt. */
+typedef void (*rlp_lcd_done_cb_t)(void *arg);
+
+/** Like rlp_lcd_flush_rect(), but returns at once. pixels must stay unchanged until done runs. */
+void      rlp_lcd_flush_async(int x1, int y1, int x2, int y2, const uint16_t *pixels,
+                              rlp_lcd_done_cb_t done, void *arg);
+
+void      rlp_lcd_fill_rect(int x, int y, int w, int h, uint16_t rgb565_be);
+void      rlp_lcd_fill_screen(uint16_t rgb565_be);
+void      rlp_lcd_draw_crosshair(int cx, int cy, uint16_t rgb565_be);
+void      rlp_lcd_draw_test_pattern(void);

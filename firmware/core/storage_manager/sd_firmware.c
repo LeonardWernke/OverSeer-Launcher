@@ -1,0 +1,130 @@
+#include "storage_manager/sd_firmware.h"
+
+#include <dirent.h>
+#include <limits.h>
+#include <stdio.h>
+#include <string.h>
+#include <sys/stat.h>
+#include "app_manager/app_install.h"
+#include "app_manager/app_wide.h"
+#include "app_manager/app_space.h"
+#include "esp_app_desc.h"
+#include "esp_ota_ops.h"
+#include "storage_manager/launcher_backup.h"
+#include "storage_manager/storage_manager.h"
+#include "update_manager/update_manager.h"
+
+#define RLP_SD_FW_DIR "/sdcard/firmware"
+
+static bool file_read_at(void *ctx, uint32_t off, void *buf, size_t len) {
+    FILE *f = (FILE *)ctx;
+    if (!f || !buf || off > (uint32_t)LONG_MAX) return false;
+    if (fseek(f, (long)off, SEEK_SET) != 0) return false;
+    return fread(buf, 1, len, f) == len;
+}
+
+void rlp_sd_fw_init(void) {
+}
+
+size_t rlp_sd_fw_scan(rlp_sd_fw_entry_t *out, size_t max_out, uint32_t *out_skipped_long) {
+    if (out_skipped_long) *out_skipped_long = 0;
+    if (!out || max_out == 0 || rlp_inst_is_busy() || !rlp_storage_sd_available()) {
+        return 0;
+    }
+    if (max_out > RLP_SD_FW_MAX_FILES) max_out = RLP_SD_FW_MAX_FILES;
+
+    DIR *d = opendir(RLP_SD_FW_DIR);
+    if (!d) return 0;
+
+    const rlp_ota_status_t *ota = rlp_update_get_status();
+    uint8_t alt_sha[RLP_SD_FW_SHA256_LEN];
+    memset(alt_sha, 0, sizeof(alt_sha));
+    bool have_alt_sha = false;
+    if (ota->alt_img_valid) {
+        const esp_partition_t *alt = rlp_space_supported()
+            ? rlp_space_region()
+            : esp_ota_get_next_update_partition(NULL);
+        esp_app_desc_t alt_desc;
+        if (alt && esp_ota_get_partition_description(alt, &alt_desc) == ESP_OK) {
+            memcpy(alt_sha, alt_desc.app_elf_sha256, RLP_SD_FW_SHA256_LEN);
+            have_alt_sha = true;
+        }
+    }
+
+    size_t count = 0;
+    uint32_t skipped = 0;
+    struct dirent *ent;
+    char path[128];
+    while ((ent = readdir(d)) != NULL) {
+        rlp_sd_name_result_t nr = rlp_sd_fw_check_name(ent->d_name);
+        if (nr == RLP_SD_NAME_TOO_LONG) {
+            skipped++;
+            continue;
+        }
+        if (nr != RLP_SD_NAME_OK || count >= max_out) {
+            continue;
+        }
+
+        int n = snprintf(path, sizeof(path), "%s/%s", RLP_SD_FW_DIR, ent->d_name);
+        if (n <= 0 || (size_t)n >= sizeof(path)) continue;
+
+        struct stat st;
+        if (stat(path, &st) != 0 || !S_ISREG(st.st_mode)) continue;
+        if (st.st_size < 0 || (uint64_t)st.st_size > (uint64_t)LONG_MAX) continue;
+
+        rlp_sd_fw_entry_t *e = &out[count];
+        memset(e, 0, sizeof(*e));
+        snprintf(e->name, sizeof(e->name), "%.63s", ent->d_name);
+        e->size_bytes = (uint32_t)st.st_size;
+
+        if (e->size_bytes < RLP_SD_FW_HEADER_MIN_LEN) {
+            e->loc_err = RLP_SD_LOC_NOT_APP;
+        } else {
+            FILE *f = fopen(path, "rb");
+            if (!f) {
+                e->loc_err = RLP_SD_LOC_DAMAGED;
+            } else {
+                rlp_sd_fw_app_info_t info;
+                rlp_sd_fw_locate_err_t lerr = rlp_sd_fw_locate_app(file_read_at, f, e->size_bytes, &info);
+                fclose(f);
+                e->loc_err = lerr;
+                if (lerr == RLP_SD_LOC_OK) {
+                    e->app_size = info.app_size;
+                    e->full_flash = (info.kind == RLP_SD_FW_KIND_FULL_FLASH);
+                    e->has_data_fs = info.has_data_fs;
+                    e->too_big = info.app_size > rlp_wide_max_bytes();
+                    e->header_valid = !e->too_big;
+                    e->installed = (have_alt_sha && rlp_sd_fw_same_build(info.elf_sha256, alt_sha));
+                    snprintf(e->app_name, sizeof(e->app_name), "%s", info.header.app_name);
+                    snprintf(e->app_version, sizeof(e->app_version), "%s", info.header.app_version);
+                }
+            }
+        }
+
+        n = snprintf(path, sizeof(path), "%s/%s.sig", RLP_SD_FW_DIR, ent->d_name);
+        if (n > 0 && (size_t)n < sizeof(path)) {
+            struct stat sst;
+            e->has_sig = (stat(path, &sst) == 0 && S_ISREG(sst.st_mode));
+        }
+        count++;
+    }
+
+    closedir(d);
+    if (out_skipped_long) *out_skipped_long = skipped;
+    return count;
+}
+
+esp_err_t rlp_sd_fw_rescan_mount(rlp_sd_fw_entry_t *out, size_t max_out,
+                                 size_t *out_count, uint32_t *out_skipped_long) {
+    if (out_count) *out_count = 0;
+    if (out_skipped_long) *out_skipped_long = 0;
+    if (!rlp_launcher_bkp_yield()) return ESP_ERR_INVALID_STATE;
+    if (!rlp_update_claim_op(RLP_FLASH_OP_SD_CARD)) return ESP_ERR_INVALID_STATE;
+    rlp_storage_sd_unmount();
+    esp_err_t err = rlp_storage_sd_mount();
+    rlp_update_release_op(RLP_FLASH_OP_SD_CARD);
+    if (err != ESP_OK) return err;
+    size_t n = rlp_sd_fw_scan(out, max_out, out_skipped_long);
+    if (out_count) *out_count = n;
+    return ESP_OK;
+}

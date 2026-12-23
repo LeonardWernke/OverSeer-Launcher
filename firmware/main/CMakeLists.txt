@@ -1,0 +1,100 @@
+idf_component_register(
+    SRCS
+        "main.c"
+        "../core/logging_manager/logging_manager.c"
+        "../core/hardware_manager/hardware_manager.c"
+        "../core/configuration_manager/config_logic.c"
+        "../core/configuration_manager/configuration_manager.c"
+        "../core/storage_manager/storage_manager.c"
+        "../core/storage_manager/sd_firmware_logic.c"
+        "../core/storage_manager/sd_firmware.c"
+        "../core/storage_manager/launcher_backup_logic.c"
+        "../core/storage_manager/launcher_backup.c"
+        "../core/app_manager/app_fix_logic.c"
+        "../core/app_manager/app_space_logic.c"
+        "../core/app_manager/app_space.c"
+        "../core/app_manager/app_wide.c"
+        "../core/app_manager/app_stream_logic.c"
+        "../core/app_manager/app_install.c"
+        "../core/app_manager/app_catalog_logic.c"
+        "../core/app_manager/app_catalog.c"
+        "../core/app_manager/sd_files_logic.c"
+        "../core/app_manager/sd_files.c"
+        "../core/app_manager/app_data.c"
+        "../core/app_manager/app_prefs.c"
+        "../core/network_manager/http_stream.c"
+        "../core/network_manager/network_manager.c"
+        "../core/github_manager/github_manager.c"
+        "../core/update_manager/version_logic.c"
+        "../core/update_manager/manifest_logic.c"
+        "../core/update_manager/pem_text.c"
+        "../core/update_manager/crypto_verify.c"
+        "../core/update_manager/ota_txn_logic.c"
+        "../core/update_manager/ota_txn.c"
+        "../core/update_manager/update_manager.c"
+        "../core/diagnostics_manager/diagnostics_manager.c"
+        "../core/system_manager/boot_logic.c"
+        "../core/system_manager/flash_boost.c"
+        "../core/system_manager/clock_logic.c"
+        "../core/system_manager/destruct.c"
+        "../core/system_manager/destruct_logic.c"
+        "../core/system_manager/clock.c"
+        "../core/system_manager/system_manager.c"
+        "../core/web_ui/web_tls_logic.c"
+        "../core/web_ui/web_tls.c"
+        "../core/web_ui/web_server.c"
+        "../drivers/display/ili9341_driver.c"
+        "../drivers/touchscreen/xpt2046_driver.c"
+        "../drivers/storage/sd_driver.c"
+        "../ui/ui_text.c"
+        "../ui/boot/eye_render.c"
+        "../ui/boot/ui_boot.c"
+        "../ui/app_ui.c"
+        "../ui/ui_apps.c"
+        "../ui/ui_cfg.c"
+    INCLUDE_DIRS
+        "."
+        "../../hardware"
+        "../configs"
+        "../core"
+        "../drivers"
+        "../ui"
+    REQUIRES
+        driver
+        esp_adc
+        esp_app_format
+        esp_event
+        esp_http_client
+        esp_http_server
+        esp_https_server
+        esp_netif
+        esp_timer
+        esp_wifi
+        fatfs
+        json
+        mbedtls
+        nvs_flash
+        app_update
+        bootloader_support
+        spi_flash
+        spiffs
+        lvgl
+)
+
+# Task stacks are 6 KB or more; one function must not take a large share of them.
+target_compile_options(${COMPONENT_LIB} PRIVATE -Werror=frame-larger-than=1536)
+
+target_compile_definitions(${COMPONENT_LIB} PRIVATE
+    LV_CONF_INCLUDE_SIMPLE
+    RLP_FW_VERSION="2.0.0"
+    RLP_FW_BUILD_NUM=200
+    RLP_FW_CHANNEL="stable"
+    RLP_MIN_BOOTLOADER_MAJOR=1
+    RLP_HW_COMPAT_ID="ESP32-2432S024R"
+)
+
+# Build LVGL for speed. Everything else is built for size.
+idf_component_get_property(rlp_lvgl_lib lvgl__lvgl COMPONENT_LIB)
+idf_component_get_property(rlp_lvgl_dir lvgl__lvgl COMPONENT_DIR)
+file(GLOB_RECURSE rlp_lvgl_fast ${rlp_lvgl_dir}/src/*.c)
+set_source_files_properties(${rlp_lvgl_fast} TARGET_DIRECTORY ${rlp_lvgl_lib} PROPERTIES COMPILE_OPTIONS "-O2")

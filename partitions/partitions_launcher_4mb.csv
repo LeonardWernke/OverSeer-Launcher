@@ -1,0 +1,14 @@
+# Name,    Type, SubType, Offset,   Size,     Flags
+# RL Phantom 2.4 — 4 MB Home Layout Partition Table (SD Launcher Backup + Big App Slot)
+# Total flash: 4,194,304 bytes (0x400000)
+# Strategy: ota_0 (1408 KB) is the "home" slot for the launcher only; ota_1 (2432 KB) is
+#           the staging/app slot for larger third-party apps and launcher trial updates.
+#           Backup launchers are stored on the SD card (/launcher).
+#           See partitions_dual_ota_4mb.csv for the legacy equal-size layout.
+nvs,       data, nvs,     0x009000, 0x004000,
+phy_init,  data, phy,     0x00D000, 0x001000,
+otadata,   data, ota,     0x00E000, 0x002000,
+ota_0,     app,  ota_0,   0x010000, 0x160000,
+ota_1,     app,  ota_1,   0x170000, 0x260000,
+storage,   data, spiffs,  0x3D0000, 0x020000,
+coredump,  data, coredump,0x3F0000, 0x010000,

@@ -1,0 +1,11 @@
+# OverSeer: launcher 1344 KB, launcher files 64 KB, everything else (2624 KB) is app space.
+# The launcher rewrites this table for apps with data files; the bootloader restores this one
+# if that write is interrupted (bootloader_components/launcher_return). Keep both in step.
+# The launcher and the bootloader write "seerfs" last: apps open the first SPIFFS partition.
+# Name,   Type, SubType, Offset,   Size,     Flags
+nvs,      data, nvs,     0x9000,   0x4000,
+phy_init, data, phy,     0xD000,   0x1000,
+otadata,  data, ota,     0xE000,   0x2000,
+ota_0,    app,  ota_0,   0x10000,  0x150000,
+seerfs,   data, spiffs,  0x160000, 0x10000,
+ota_1,    app,  ota_1,   0x170000, 0x290000,

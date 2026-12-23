@@ -1,0 +1,20 @@
+#pragma once
+/* Launcher options in NVS namespace "seer_pref". Reads are cached. */
+#include <stdbool.h>
+#include <stdint.h>
+#include "esp_err.h"
+
+typedef enum {
+    RLP_PREF_AUTOSTART = 0,  /* 0 off, else seconds to wait at power-on before the app starts */
+    RLP_PREF_KEEP_DATA,      /* Save app data to SD when another app replaces it (default 1) */
+    RLP_PREF_ALL_FILES,      /* File list shows all files, not only .bin (default 1) */
+    RLP_PREF_HOTSPOT,        /* Web access over the board's own Wi-Fi (default 0) */
+    RLP_PREF_TIME_ZONE,      /* Number in the zone list of clock_logic.c (default 0 = UTC) */
+    RLP_PREF_CLOCK_12H,      /* 1 = 12-hour clock (default 0) */
+    RLP_PREF_TURN_APPS,      /* 1 = turn the picture of newly installed apps by 180 degrees (default 0) */
+    RLP_PREF_COUNT
+} rlp_pref_t;
+
+void      rlp_pref_init(void);
+uint32_t  rlp_pref_get(rlp_pref_t p);
+esp_err_t rlp_pref_set(rlp_pref_t p, uint32_t value);

@@ -1,0 +1,10 @@
+# Alternative 4 MB Partition Table (Documented Trade-Off Only — NOT Active Default)
+# Includes a small 960 KB factory recovery app + two 1.375 MB OTA slots.
+# Caveat: 1.375 MB per OTA slot becomes tight once Phase 2 Wi-Fi + BLE + LVGL are combined.
+nvs,       data, nvs,     0x009000, 0x004000,
+phy_init,  data, phy,     0x00D000, 0x001000,
+otadata,   data, ota,     0x00E000, 0x002000,
+factory,   app,  factory, 0x010000, 0x0F0000,
+ota_0,     app,  ota_0,   0x100000, 0x160000,
+ota_1,     app,  ota_1,   0x260000, 0x160000,
+storage,   data, spiffs,  0x3C0000, 0x040000,
