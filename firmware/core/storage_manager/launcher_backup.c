@@ -1,4 +1,5 @@
 #include "storage_manager/launcher_backup.h"
+#include "app_manager/app_install.h"
 
 #include <stdio.h>
 #include <stdlib.h>
@@ -386,6 +387,11 @@ static void restore_task(void *arg) {
         return;
     }
 
+    if (rlp_inst_keep_app() != ESP_OK) {
+        finish_restore(ctx, buf, f, false, false, ESP_FAIL, 0,
+                       "Installed app not saved");
+        return;
+    }
     if (rlp_update_stage_begin(ctx->rec.size_bytes) != ESP_OK) {
         finish_restore(ctx, buf, f, false, false, ESP_FAIL, 0,
                        "Stage begin failed");

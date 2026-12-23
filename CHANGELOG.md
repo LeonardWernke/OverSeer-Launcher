@@ -2,6 +2,14 @@
 
 ## [Unreleased]
 
+## [2.4.0] — 2026-12-23 OverSeer
+### Added
+- **The installed app survives a launcher update:** the update needs the app's space. OverSeer now makes sure that the app is on the SD card first, writes a copy if there is none, and installs it again with its data after the update. **Update ready** and the web page say what happens. Without an SD card they warn that the app will be removed. If the copy cannot be written, the update stops before it changes anything. The same applies to restoring a launcher copy.
+- **Build tool for OverSeer Link:** `python scripts/link_app.py <folder or owner/repo>` builds an open-source app with the live screen, without changing its files. It checks chip, display library and size, and takes display pins and touch limits from the code if it can read them. See [Live screen for apps](docs/APP_LINK.md).
+
+### Fixed
+- The log showed `Unexpected txn transition COMMITTED -> HEALTH_CHECK` after every launcher update, although nothing was wrong.
+
 ## [2.3.1] — 2026-12-23 OverSeer
 ### Changed
 - **Launcher updates without a key:** if no key is approved, the board no longer stops with `No trusted key`. It shows a warning, and **Install anyway** installs the update. Board type, size and checksum are still checked. This works only at the board, not from the web page. With an approved key, only a valid signature installs, as before. An update from 2.2.0 to 2.3.0 over Wi-Fi without a key was tested on the `ESP32-2432S024R`.

@@ -9,6 +9,7 @@
 extern "C" {
 #endif
 
+#define RLP_STR_KEPT_LABEL "seer-kept" /* Name of the app partition in such a copy */
 #define RLP_STR_IMG_MAGIC        0xE9U
 /* Chip number in the image header: the chip this launcher is built for */
 #if defined(ESP_PLATFORM)
@@ -54,6 +55,7 @@ typedef struct {
     char                app_name[32];
     char                app_version[32];
     uint8_t             elf_sha256[RLP_STR_SHA256_LEN];
+    bool                kept;      /* Copy of an app that was installed here */
     uint32_t            app_file_offset;
     uint32_t            app_part_size; /* 0 for plain images */
     bool                hash_appended;

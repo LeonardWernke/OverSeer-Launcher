@@ -117,6 +117,8 @@ An app has the whole chip to itself, so OverSeer cannot run at the same time. Th
 
 ## Launcher updates
 
+An update needs the space of the installed app. With an SD card, OverSeer keeps the app on the card and installs it again, with its data, when the update is done. Without a card, the app is removed; **Update ready** says so first. If unsigned apps are off, install an unsigned app again yourself from **My apps**. The first update to 2.4.0 or newer still removes the app, because the old version does not know this yet.
+
 Set the source under **Advanced > Update source**, then use **Launcher update**. With an approved key, only releases signed with it install, see [KEY_PROVISIONING.md](KEY_PROVISIONING.md). Without a key, the board shows a warning first: it cannot tell who made the file, and a fake one could read your saved passwords. **Install anyway** continues. That works only at the board. The new version runs once on trial and copies itself home when healthy; otherwise the old one returns.
 
 ## When something is wrong

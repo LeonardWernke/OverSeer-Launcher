@@ -44,6 +44,10 @@
 #define RLP_INST_NVS_NS      "rlp_app"
 #define RLP_INST_NVS_ORIGIN  "origin"
 #define RLP_INST_NVS_RADIO   "radio"
+#define RLP_KEPT_TABLE_AT     0x8000U
+#define RLP_KEPT_APP_AT       0x10000U
+#define RLP_KEPT_BLOCK        4096U
+#define RLP_INST_NVS_AGAIN   "again" /* File to install again after a launcher update */
 
 /* Internal sync helpers provided by app_data.c. */
 extern esp_err_t rlp_data_backup_sync(const char *app_name, const rlp_space_plan_t *plan,
@@ -414,6 +418,13 @@ static bool cb_header(void *user, const rlp_str_header_t *hdr) {
         return false;
     }
 
+    if (c->is_launcher) {
+        const esp_err_t ke = rlp_inst_keep_app();
+        if (ke != ESP_OK) {
+            set_err(c, ke, "Installed app not saved. Free card space or remove the app");
+            return false;
+        }
+    }
     rlp_space_plan_t old;
     rlp_space_current(&old);
     c->was_wide = old.wide;
@@ -498,7 +509,9 @@ static bool cb_write_app(void *user, uint32_t off, const uint8_t *data, size_t l
         const uint8_t block = (rlp_pref_get(RLP_PREF_APP_WIFI) ? 0U : RLP_RADIO_WIFI) |
                               (rlp_pref_get(RLP_PREF_APP_BT) ? 0U : RLP_RADIO_BT);
         if (c->fix) {
-            rlp_fix_init(c->fix, rlp_pref_get(RLP_PREF_TURN_APPS) != 0U, write_app, c);
+            /* A copy of an installed app was corrected before: turning it again would undo that */
+            rlp_fix_init(c->fix, rlp_pref_get(RLP_PREF_TURN_APPS) != 0U && !c->stream.hdr.kept, write_app, c);
+            c->fix->no_turn = c->stream.hdr.kept;
             c->fix->block = block;
         } else if (block != 0U) {
             set_err(c, ESP_ERR_NO_MEM, "Not enough memory to block the radio");
@@ -653,6 +666,145 @@ esp_err_t rlp_inst_save_old_data(void) {
         return err == ESP_ERR_NOT_FOUND ? ESP_FAIL : err;
     }
     return ESP_OK;
+}
+
+/* File to install again after a launcher update: known since the start, or since a job in this session. */
+static volatile enum { AGAIN_NONE = 0, AGAIN_OLD, AGAIN_NEW } s_again;
+
+static void set_again(const char *path) {
+    nvs_handle_t h = 0;
+    if (nvs_open(RLP_INST_NVS_NS, NVS_READWRITE, &h) != ESP_OK) return;
+    if (!path) {
+        nvs_erase_key(h, RLP_INST_NVS_AGAIN);
+        s_again = AGAIN_NONE;
+    } else if (nvs_set_str(h, RLP_INST_NVS_AGAIN, path) == ESP_OK) {
+        s_again = AGAIN_NEW;
+    }
+    nvs_commit(h);
+    nvs_close(h);
+}
+
+static void put_le32(uint8_t *p, uint32_t v) {
+    for (int i = 0; i < 4; ++i) p[i] = (uint8_t)(v >> (8 * i));
+}
+
+static void part_entry(uint8_t *e, uint8_t type, uint8_t sub, uint32_t off, uint32_t size, const char *label) {
+    memset(e, 0, 32);
+    e[0] = 0xAAU;
+    e[1] = 0x50U;
+    e[2] = type;
+    e[3] = sub;
+    put_le32(e + 4, off);
+    put_le32(e + 8, size);
+    memcpy(e + 12, label, strnlen(label, 16));
+}
+
+/* Part of the file that holds the installed app: empty space, partition table, app. The first part of
+ * a large app is on the card. */
+static bool kept_block(const rlp_space_plan_t *plan, FILE *head, uint32_t head_len, uint32_t app_len, uint32_t at,
+                       uint8_t *buf, uint32_t n) {
+    if (at < RLP_KEPT_APP_AT) {
+        memset(buf, 0xFF, n);
+        if (at != RLP_KEPT_TABLE_AT) return true;
+        uint32_t next = align_up_4k(app_len);
+        part_entry(buf, 0U, 0U, RLP_KEPT_APP_AT, next, RLP_STR_KEPT_LABEL);
+        next += RLP_KEPT_APP_AT;
+        for (uint8_t i = 0; i < plan->count; ++i) {
+            part_entry(buf + 32U * (i + 1U), 1U, plan->data[i].subtype, next, plan->data[i].size, plan->data[i].label);
+            next += plan->data[i].size;
+        }
+        return true;
+    }
+    at -= RLP_KEPT_APP_AT;
+    if (at < head_len) {
+        return fseek(head, (long)at, SEEK_SET) == 0 && fread(buf, 1, n, head) == n;
+    }
+    return esp_partition_read(rlp_space_region(), at - head_len, buf, n) == ESP_OK;
+}
+
+/* Writes the installed app to /firmware. Its data are not in this file but in its own backup. */
+static esp_err_t write_kept(char out[RLP_FW_PATH_MAX]) {
+    char name[RLP_INST_NAME_MAX + 1U], tag[RLP_INST_NAME_MAX + 1U], tmp[RLP_FW_PATH_MAX + 8U];
+    rlp_space_plan_t plan;
+    ldr_desc_t big;
+    rlp_inst_origin_t org = { 0 };
+    if (!rlp_space_supported() || !rlp_inst_app_name(name, sizeof(name))) return ESP_ERR_NOT_SUPPORTED;
+    rlp_inst_app_origin(&org);
+    rlp_space_current(&plan);
+    const bool wide = rlp_wide_app(&big);
+    const uint32_t app_len = wide ? big.app_len : rlp_update_get_status()->alt_used_bytes;
+    const uint32_t head_len = wide ? big.head_len : 0U;
+    const uint32_t total = RLP_KEPT_APP_AT + app_len;
+    if (app_len == 0U || (plan.wide && !wide)) return ESP_ERR_INVALID_STATE;
+    if (!rlp_fw_has_room(total + 0x10000U)) return ESP_ERR_NO_MEM;
+    /* A name of its own: a file of the user is never replaced */
+    snprintf(tag, sizeof(tag), "%.50s-kept", name);
+    rlp_fw_pick_path(tag, org.fid, out);
+    snprintf(tmp, sizeof(tmp), "%s.part", out);
+
+    uint8_t *buf = malloc(2U * RLP_KEPT_BLOCK);
+    FILE *head = head_len > 0U ? fopen(RLP_WIDE_APP_PATH, "rb") : NULL;
+    FILE *f = buf && (head || head_len == 0U) ? fopen(tmp, "wb") : NULL;
+    bool ok = f != NULL;
+    /* Written, then read again and compared: the original is erased next */
+    for (int pass = 0; ok && pass < 2; ++pass) {
+        for (uint32_t at = 0U; ok && at < total;) {
+            uint32_t n = total - at < RLP_KEPT_BLOCK ? total - at : RLP_KEPT_BLOCK;
+            const uint32_t edge = RLP_KEPT_APP_AT + head_len;
+            if (at < edge && n > edge - at) n = edge - at;
+            ok = kept_block(&plan, head, head_len, app_len, at, buf, n) &&
+                 (pass == 0 ? fwrite(buf, 1, n, f) == n
+                            : fread(buf + RLP_KEPT_BLOCK, 1, n, f) == n && memcmp(buf, buf + RLP_KEPT_BLOCK, n) == 0);
+            at += n;
+            vTaskDelay(1);
+        }
+        if (f && fclose(f) != 0) ok = false;
+        f = ok && pass == 0 ? fopen(tmp, "rb") : NULL;
+        if (pass == 0 && !f) ok = false;
+    }
+    if (head) fclose(head);
+    free(buf);
+    if (ok) ok = rlp_fw_rename_over(tmp, out);
+    if (!ok) {
+        unlink(tmp);
+        return ESP_FAIL;
+    }
+    rlp_fw_write_src(out, name, &org, NULL);
+    rlp_sd_fw_note_installed(true);
+    return ESP_OK;
+}
+
+esp_err_t rlp_inst_keep_app(void) {
+    char name[RLP_INST_NAME_MAX + 1U], path[RLP_FW_PATH_MAX];
+    if (!rlp_storage_sd_available() || !rlp_inst_app_name(name, sizeof(name))) return ESP_OK;
+    esp_err_t err = ESP_OK;
+    const bool there = rlp_sd_fw_find_installed(path, sizeof(path));
+    if (!there) err = write_kept(path);
+    rlp_log_event(err == ESP_OK ? RLP_LOG_INFO : RLP_LOG_WARN, "inst", "%s on the card: %s", name,
+                  there ? "yes" : err == ESP_OK ? "saved now" : esp_err_to_name(err));
+    if (err == ESP_OK) set_again(path);
+    return err;
+}
+
+void rlp_inst_bring_back(void) {
+    const rlp_ota_status_t *ota = rlp_update_get_status();
+    if (s_again == AGAIN_NONE || ota->pending_verify || (ota->home_layout && ota->running_in_ota1) ||
+        rlp_update_get_active_op() != RLP_FLASH_OP_NONE || !rlp_storage_sd_available()) {
+        return;
+    }
+    /* The app is still there, or the new launcher waits for the restart */
+    if (s_again == AGAIN_NEW && ota->alt_img_valid) return;
+    char path[RLP_FW_PATH_MAX], name[RLP_INST_NAME_MAX + 1U];
+    size_t len = sizeof(path);
+    nvs_handle_t h = 0;
+    if (nvs_open(RLP_INST_NVS_NS, NVS_READONLY, &h) != ESP_OK) return;
+    const bool ok = nvs_get_str(h, RLP_INST_NVS_AGAIN, path, &len) == ESP_OK;
+    nvs_close(h);
+    /* Forgotten first: an app that breaks the installer must not come back at every start */
+    set_again(NULL);
+    if (!ok || rlp_inst_app_name(name, sizeof(name))) return;
+    const esp_err_t err = rlp_inst_start_sd(path, 0U);
+    rlp_log_event(err == ESP_OK ? RLP_LOG_INFO : RLP_LOG_WARN, "inst", "App back after the update: %s", esp_err_to_name(err));
 }
 
 /* An empty origin (file, upload, web address) removes the one of the previous app. */
@@ -1312,6 +1464,12 @@ void rlp_inst_init(void) {
     memset(&s_status, 0, sizeof(s_status));
     s_cancel = false;
     s_push_ctx = NULL;
+    nvs_handle_t h = 0;
+    size_t len = 0;
+    if (nvs_open(RLP_INST_NVS_NS, NVS_READONLY, &h) == ESP_OK) {
+        s_again = nvs_get_str(h, RLP_INST_NVS_AGAIN, NULL, &len) == ESP_OK ? AGAIN_OLD : AGAIN_NONE;
+        nvs_close(h);
+    }
 }
 
 esp_err_t rlp_inst_start_sd(const char *path, uint8_t flags) {
@@ -1567,6 +1725,7 @@ esp_err_t rlp_inst_remove_app(void) {
         if (err == ESP_OK) err = re;
     }
     if (err == ESP_OK) {
+        if (s_again != AGAIN_NONE) set_again(NULL);
         rlp_sec_clear_last_app_name();
         save_origin(&(rlp_inst_origin_t){ 0 }, 0U);
     }

@@ -157,6 +157,20 @@ int main(int argc, char **argv) {
             }
         }
     }
+    /* A copy of an installed app is right already: its picture is not turned back */
+    {
+        uint8_t head[256] = { 0 };
+        strcpy((char *)head, "0.7.0");
+        strcpy((char *)head + 0x20, "Tactility");
+        memcpy(head + 0x80, TAB_IDF, sizeof(TAB_IDF));
+        const uint32_t n = make(in, 4000U, head, sizeof(head), 0x30U - 32U);
+        o.len = 0;
+        rlp_fix_init(&f, false, store, &o);
+        f.no_turn = true;
+        assert(rlp_fix_feed(&f, in, n) && rlp_fix_complete(&f) && rlp_fix_finish(&f));
+        assert(f.turned == 0 && !f.damaged && o.len == n && memcmp(in, buf, n) == 0);
+        rlp_fix_free(&f);
+    }
     /* What the size rule writes: 320 first, then 240 */
     uint32_t len = make(in, 4096, SIZE, sizeof(SIZE), 100);
     run(in, len, false, 777, &f, &o);

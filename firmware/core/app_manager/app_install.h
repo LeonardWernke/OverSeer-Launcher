@@ -62,3 +62,9 @@ bool      rlp_inst_app_name(char *out, size_t cap);
 esp_err_t rlp_inst_remove_app(void);
 /* Copy the installed app's data to the SD card. ESP_ERR_NOT_FOUND: nothing to save. */
 esp_err_t rlp_inst_save_old_data(void);
+/* A launcher update needs the space of the app. Call the first one before it writes: it looks for the
+ * app's file on the card, writes one if there is none, and remembers it. Without a card it does nothing.
+ * The second one, called now and then by the UI task, installs that file again when the update is over,
+ * also when it failed. It tries only once. */
+esp_err_t rlp_inst_keep_app(void);
+void      rlp_inst_bring_back(void);

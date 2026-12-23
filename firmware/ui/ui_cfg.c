@@ -1130,6 +1130,17 @@ void ui_render_update_prompt(void) {
                    g_ui_rel.manifest_url[0] ? "Yes" : "No",
                    g_ui_rel.sig_url[0] ? "Yes" : "No");
 
+    char app[RLP_INST_NAME_MAX + 1U];
+    if (rlp_inst_app_name(app, sizeof(app))) {
+        const bool card = rlp_storage_sd_available();
+        lv_obj_t *l = ui_label(body, 0, ui_is_tall() ? 64 : 48, cw, &lv_font_montserrat_12, card ? p.muted : p.text, "");
+        lv_label_set_long_mode(l, LV_LABEL_LONG_WRAP);
+        ui_set_san_fmt(l, !card ? "%.24s will be removed: the update needs its space, and there is no SD card to keep it on."
+                          : rlp_sec_get_allow_unsigned_apps()
+                              ? "The update needs the space of %.24s. It is kept on the SD card and installed again afterwards."
+                              : "The update needs the space of %.24s. It is kept on the SD card. Install it again afterwards.", app);
+    }
+
     lv_coord_t bh = ui_btn_h();
     lv_coord_t hw = (cw - UI_GAP) / 2;
     lv_coord_t y = ch - 2 * bh - UI_GAP - 4;

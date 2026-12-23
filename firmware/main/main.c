@@ -168,7 +168,8 @@ void app_main(void) {
     }
 
     rlp_sys_set_state(RLP_SYS_DIAGNOSTICS);
-    if (ota->pending_verify) {
+    /* After the move to its home slot the launcher is checked again, but the update is already done. */
+    if (ota->pending_verify && rlp_txn_get()->state == RLP_TXN_PENDING_VERIFY) {
         rlp_txn_update_state(RLP_TXN_HEALTH_CHECK, 0, NULL, NULL, NULL, NULL);
     }
     rlp_ui_boot_update(50, "Running boot health gate...");

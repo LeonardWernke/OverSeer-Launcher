@@ -40,7 +40,7 @@ OverSeer lives in its own flash slot and keeps one app next to it. **RESET bring
 | **Radio switches** | Keep newly installed apps from starting Wi-Fi or Bluetooth. [Limits](KNOWN_ISSUES.md) |
 | **Display fixes** | Corrects a known sideways picture during the install, and can turn apps by 180 degrees |
 | **RESET button** | Brings OverSeer back, or stays in the app: your choice |
-| **Live screen** | See OverSeer's screen in the browser and use it with mouse and keyboard. For running apps: [build them with OverSeer Link](docs/APP_LINK.md) |
+| **Live screen** | See OverSeer's screen in the browser and use it with mouse and keyboard. For running apps: [build them with OverSeer Link](docs/APP_LINK.md), one command on your PC |
 | **Lock** | Lock the board from the web page or the screen. It stays locked after a restart until your code is entered |
 | **Self-destruct** | Erase the board from the web page, or by itself when you do not check in. Off until you set a code at the screen |
 | **Clock** | Time in the title bar and a large ASCII clock, with time zones and summer time |

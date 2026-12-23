@@ -124,7 +124,7 @@ static bool needs_turn(const uint8_t *app) {
 
 /* A changed byte must not be matched and changed again: the scan never goes back. */
 static void scan(rlp_fix_t *f, uint32_t len) {
-    if (f->out_off == 0U && f->scanned == 0U && len >= APP_NAME + 10U && needs_turn(f->buf)) f->turn = true;
+    if (f->out_off == 0U && f->scanned == 0U && !f->no_turn && len >= APP_NAME + 10U && needs_turn(f->buf)) f->turn = true;
     for (; f->scanned + SCAN_LEN <= len; ++f->scanned) apply_rules(f, f->buf + f->scanned);
 }
 

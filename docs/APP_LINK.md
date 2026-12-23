@@ -6,17 +6,33 @@ An app owns the whole chip while it runs, so OverSeer cannot show its screen. **
 
 > Tested on the `ESP32-2432S024R` with small test apps for both display libraries: every pixel read back right, and login, clicks and **Back to OverSeer** worked. The requests came from the board itself, not over Wi-Fi. The page was tested in a browser on a PC. One app from the list ([Hacker News](https://github.com/Coreymillia/Hacker-News-Top-Stories-CYD)) builds with it unchanged, but has not run on a board yet.
 
-## Add it to an app
+## Build an app with one command
 
-You need the source code of the app and [PlatformIO](https://platformio.org/). Add one line to `lib_deps` in the app's `platformio.ini`, with the path to your copy of this repository:
+You need the app's source code with a `platformio.ini`, Python, Git and [PlatformIO](https://platformio.org/). In the folder of this repository:
+
+```
+python scripts/link_app.py C:/path/to/app
+python scripts/link_app.py owner/repo
+```
+
+The second form downloads the app from GitHub. The tool does not change the app's files. It says at the end which file to install with OverSeer: **Apps** on the web page, or the SD card.
+
+- It reads display pins and touch limits from the code if they are plain numbers there.
+- It stops if the app is not for the ESP32, or uses no display library that Link knows.
+- `--env NAME` chooses the environment if the app has several, `--pin 1234` sets a fixed PIN, `--port` another port.
+- If a library does not build, try `--platform espressif32@6.9.0`.
+- Some apps run programs of their own on your PC during the build. The tool stops then and names them. Read them before you use `--allow-scripts`. Libraries can do this too, and the tool does not see it: build only apps you trust.
+- Sketches for the Arduino IDE without a `platformio.ini` do not work.
+
+## Or add it by hand
+
+Add one line to `lib_deps` in the app's `platformio.ini`, with the path to your copy of this repository:
 
 ```ini
 lib_deps =
     ...
     symlink://C:/path/to/OverSeer-Launcher/link/OverSeerLink
 ```
-
-Build the app, then install `.pio/build/<name>/firmware.bin` with OverSeer: **Apps** on the web page, or the SD card.
 
 ## Use it
 

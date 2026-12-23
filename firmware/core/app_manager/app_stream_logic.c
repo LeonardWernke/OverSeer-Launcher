@@ -211,6 +211,7 @@ static bool process_table_entry(rlp_stream_t *s) {
             s->best_prio = prio;
             s->hdr.app_file_offset = poff;
             s->hdr.app_part_size = psize;
+            s->hdr.kept = memcmp(ent + 12U, RLP_STR_KEPT_LABEL, sizeof(RLP_STR_KEPT_LABEL)) == 0;
         }
     } else if (ptype == 0x01U &&
                (subtype == 0x81U || subtype == 0x82U || subtype == 0x83U) &&

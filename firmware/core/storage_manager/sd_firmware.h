@@ -28,3 +28,5 @@ esp_err_t rlp_sd_fw_rescan_mount(rlp_sd_fw_entry_t *out, size_t max_out,
 /* Cached check: true when the installed app has a matching file in /sdcard/firmware. */
 bool rlp_sd_fw_has_installed(void);
 void rlp_sd_fw_note_installed(bool on_card);
+/* Looks on the card for the file of the installed app, by its build ID. Takes a moment. */
+bool rlp_sd_fw_find_installed(char *out, size_t cap);

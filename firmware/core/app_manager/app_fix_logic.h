@@ -42,6 +42,7 @@ typedef struct {
     rlp_fix_write_t write;
     void           *user;
     bool            turn;
+    bool            no_turn;    /* Never turn. Set after rlp_fix_init() */
     uint8_t         block;      /* RLP_RADIO_WIFI, RLP_RADIO_BT: set after rlp_fix_init() */
     uint8_t         wifi;       /* Result: number of marks. 0: the app has no Wi-Fi */
     uint8_t         bt;

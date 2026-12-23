@@ -271,6 +271,27 @@ static void test_full_flash(void) {
     free(img); free(app_out); free(d0); free(d1); free(d2);
 }
 
+/* The file that app_install.c writes from an installed app: no bootloader, data partitions without
+   content behind the end of the file. */
+static void test_kept_copy(void) {
+    static uint8_t img[0x18000];
+    static uint8_t app_out[0x8000];
+    uint32_t seg[2] = { 300U, 129U };
+    for (int kept = 0; kept < 2; ++kept) {
+        memset(img, 0xFF, sizeof(img));
+        const uint32_t len = build_app(img + 0x10000U, RLP_STR_CHIP, 2U, seg, 1U, "app", "2.0");
+        put_part(img, 0U, 0x00U, 0x00U, 0x10000U, 0x1000U, kept ? RLP_STR_KEPT_LABEL : "factory");
+        put_part(img, 1U, 0x01U, 0x82U, 0x11000U, 0x40000U, "spiffs");
+        cap_t cap;
+        memset(&cap, 0, sizeof(cap));
+        cap.app_buf = app_out; cap.app_cap = sizeof(app_out);
+        assert(run_stream(img, 0x10000U + len, 4096U, &cap) == RLP_STR_OK);
+        assert(cap.hdr.kept == (kept == 1));
+        assert(cap.hdr.data_count == 1U && cap.hdr.data[0].size == 0x40000U);
+        assert(memcmp(app_out, img + 0x10000U, len) == 0);
+    }
+}
+
 static void test_malformed(void) {
     uint8_t *buf = (uint8_t *)malloc(0x18000U);
     uint8_t *out = (uint8_t *)malloc(0x4000U);
@@ -326,6 +347,7 @@ static void test_malformed(void) {
 int main(void) {
     test_plain_images();
     test_full_flash();
+    test_kept_copy();
     test_malformed();
     printf("ALL APP STREAM LOGIC TESTS PASSED!\n");
     return 0;

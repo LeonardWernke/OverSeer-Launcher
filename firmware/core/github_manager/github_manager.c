@@ -802,6 +802,13 @@ static void download_task(void *arg) {
         return;
     }
 
+    if (rlp_inst_keep_app() != ESP_OK) {
+        snprintf(logline, sizeof(logline), "ABORT %s APP_COPY", s_dl_target.tag);
+        abort_download(false, 0, NULL, ki.key_id, NULL, "App not saved", logline, NULL, NULL, "App not saved: card full?");
+        vTaskDelete(NULL);
+        return;
+    }
+
     /* Step 3: Stream firmware to inactive OTA slot while hashing SHA-256 */
     rlp_txn_update_state(RLP_TXN_DOWNLOADING, 0, NULL, ki.key_id, NULL, NULL);
     http_ota_ctx_t ctx;

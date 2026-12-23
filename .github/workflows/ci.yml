@@ -23,6 +23,9 @@ jobs:
         run: python3 scripts/host_tests.py
       - name: Remote access bridge test
         run: python3 tests/test_remote_access.py
+
+      - name: Link app tool test
+        run: python3 tests/test_link_app.py
       - name: Hardware drill script self-test (offline)
         run: python3 scripts/ota_drill.py --self-test
       - name: Install C test deps (libcjson-dev)
@@ -192,7 +195,7 @@ jobs:
         run: python3 scripts/host_tests.py
       - name: Build unsigned release metadata bundle (no private key in CI)
         run: |
-          python3 scripts/release.py --skip-build --version 2.3.1 --build 231 --out-dir release
+          python3 scripts/release.py --skip-build --version 2.4.0 --build 240 --out-dir release
           cat release/SHA256SUMS
       - name: Upload build artifacts
         uses: actions/upload-artifact@v4

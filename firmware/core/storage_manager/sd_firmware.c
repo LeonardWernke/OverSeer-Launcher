@@ -40,6 +40,51 @@ static bool file_read_at(void *ctx, uint32_t off, void *buf, size_t len) {
 void rlp_sd_fw_init(void) {
 }
 
+/* Build ID of the installed app. */
+static bool installed_sha(uint8_t out[RLP_SD_FW_SHA256_LEN]) {
+    memset(out, 0, RLP_SD_FW_SHA256_LEN);
+    if (!rlp_update_get_status()->alt_img_valid) return false;
+    if (rlp_wide_app(NULL)) { /* The first part of a large app is on the card */
+        FILE *f = fopen(RLP_WIDE_APP_PATH, "rb");
+        const bool ok = f && file_read_at(f, RLP_SD_FW_APP_DESC_OFFSET + 144U, out, RLP_SD_FW_SHA256_LEN);
+        if (f) fclose(f);
+        return ok;
+    }
+    const esp_partition_t *alt = rlp_space_supported() ? rlp_space_region() : esp_ota_get_next_update_partition(NULL);
+    esp_app_desc_t desc;
+    if (!alt || esp_ota_get_partition_description(alt, &desc) != ESP_OK) return false;
+    memcpy(out, desc.app_elf_sha256, RLP_SD_FW_SHA256_LEN);
+    return true;
+}
+
+bool rlp_sd_fw_find_installed(char *out, size_t cap) {
+    uint8_t want[RLP_SD_FW_SHA256_LEN];
+    if (!out || cap == 0U) return false;
+    out[0] = '\0';
+    if (!rlp_storage_sd_available()) return false;
+    DIR *d = installed_sha(want) ? opendir(RLP_SD_FW_DIR) : NULL;
+    bool found = false;
+    struct dirent *ent;
+    while (d && !found && (ent = readdir(d)) != NULL) {
+        char path[128];
+        if (rlp_sd_fw_check_name(ent->d_name) != RLP_SD_NAME_OK) continue;
+        const int n = snprintf(path, sizeof(path), "%s/%s", RLP_SD_FW_DIR, ent->d_name);
+        if (n <= 0 || (size_t)n >= sizeof(path) || (size_t)n >= cap) continue;
+        struct stat st;
+        if (stat(path, &st) != 0 || !S_ISREG(st.st_mode) || st.st_size < (long)RLP_SD_FW_HEADER_MIN_LEN) continue;
+        FILE *f = fopen(path, "rb");
+        if (!f) continue;
+        rlp_sd_fw_app_info_t info;
+        found = rlp_sd_fw_locate_app(file_read_at, f, (uint32_t)st.st_size, &info) == RLP_SD_LOC_OK &&
+                rlp_sd_fw_same_build(info.elf_sha256, want);
+        fclose(f);
+        if (found) snprintf(out, cap, "%s", path);
+    }
+    if (d) closedir(d);
+    rlp_sd_fw_note_installed(found);
+    return found;
+}
+
 size_t rlp_sd_fw_scan(rlp_sd_fw_entry_t *out, size_t max_out, uint32_t *out_skipped_long) {
     if (out_skipped_long) *out_skipped_long = 0;
     if (!out || max_out == 0 || rlp_inst_is_busy() || !rlp_storage_sd_available()) {
@@ -53,20 +98,8 @@ size_t rlp_sd_fw_scan(rlp_sd_fw_entry_t *out, size_t max_out, uint32_t *out_skip
         return 0;
     }
 
-    const rlp_ota_status_t *ota = rlp_update_get_status();
     uint8_t alt_sha[RLP_SD_FW_SHA256_LEN];
-    memset(alt_sha, 0, sizeof(alt_sha));
-    bool have_alt_sha = false;
-    if (ota->alt_img_valid) {
-        const esp_partition_t *alt = rlp_space_supported()
-            ? rlp_space_region()
-            : esp_ota_get_next_update_partition(NULL);
-        esp_app_desc_t alt_desc;
-        if (alt && esp_ota_get_partition_description(alt, &alt_desc) == ESP_OK) {
-            memcpy(alt_sha, alt_desc.app_elf_sha256, RLP_SD_FW_SHA256_LEN);
-            have_alt_sha = true;
-        }
-    }
+    const bool have_alt_sha = installed_sha(alt_sha);
 
     size_t count = 0;
     uint32_t skipped = 0;
