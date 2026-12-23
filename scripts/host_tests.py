@@ -204,6 +204,11 @@ def test_hardening_invariants() -> None:
     # 9. Repo isolation: the default is this repository, auto-check OFF; legacy RLPhantom24 blocked
     ver_h = (ROOT / "firmware" / "configs" / "rlp_version.h").read_text()
     assert '#define RLP_DEFAULT_REPO_NAME     "OverSeer-Launcher"' in ver_h
+    # One version number only: a second one in the build files would win without a word
+    main_cmake = (ROOT / "firmware" / "main" / "CMakeLists.txt").read_text()
+    assert "RLP_FW_VERSION" not in main_cmake and "RLP_FW_BUILD_NUM" not in main_cmake
+    project_ver = (ROOT / "CMakeLists.txt").read_text().split('set(PROJECT_VER "')[1].split('"')[0]
+    assert f'#define RLP_FW_VERSION            "{project_ver}"' in ver_h
     cfg_c = (ROOT / "firmware" / "core" / "configuration_manager" / "config_logic.c").read_text()
     assert "cfg->auto_check_updates = 0;" in cfg_c
     assert "RLPhantom24" in cfg_c and "RLPhantom24" in gh_c

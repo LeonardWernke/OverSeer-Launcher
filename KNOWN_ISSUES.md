@@ -11,5 +11,5 @@
 8. **Other boards are not tested on hardware.** They build, and their pins come from a project that supports them. Wrong colours can be corrected at **Settings > Advanced > Screen colors**. See [HARDWARE_COMPATIBILITY.md](HARDWARE_COMPATIBILITY.md).
 9. **Large apps and display fixes** work only on the `ESP32-2432S024R`.
 10. **Private address:** a router that lets in only known hardware addresses, or gives a fixed IP address by it, sees a new device. Switch it off for such networks, or add the new address in the router. A network with a hidden name still makes the board call that name.
-11. **Joining Wi-Fi after a change:** in a test on the board, joining failed several times after the hotspot was renamed or the private address was switched while running. Normal starts joined. The cause is not known yet. If it happens, restart the board.
+11. **Slow Wi-Fi join after a restart:** a router with WPA3 can refuse the board for a moment, because it still counts it as connected. The board tries again by itself. In tests this took up to 14 seconds after the start, sometimes longer with a weak signal.
 12. **Tactility 0.7:** touch does not work and the app can end in a restart loop. Hold or press **RESET** to come back.

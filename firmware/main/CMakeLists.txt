@@ -88,8 +88,6 @@ target_compile_options(${COMPONENT_LIB} PRIVATE -Werror=frame-larger-than=1536)
 
 target_compile_definitions(${COMPONENT_LIB} PRIVATE
     LV_CONF_INCLUDE_SIMPLE
-    RLP_FW_VERSION="2.0.0"
-    RLP_FW_BUILD_NUM=200
     RLP_FW_CHANNEL="stable"
     RLP_MIN_BOOTLOADER_MAJOR=1
 )
