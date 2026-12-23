@@ -5,10 +5,12 @@
 #include <string.h>
 #include <sys/stat.h>
 #include <unistd.h>
+#include "app_manager/app_prefs.h"
 #include "app_manager/app_space.h"
 #include "app_manager/loader_image.h"
 #include "configuration_manager/configuration_manager.h"
 #include "board.h"
+#include "display/ili9341_driver.h"
 #include "esp_ota_ops.h"
 #include "esp_rom_crc.h"
 #include "esp_vfs_fat.h"
@@ -168,7 +170,9 @@ static uint16_t rgb565(uint32_t c) {
 /* The loader's screen looks like the launcher's. */
 static void set_look(ldr_desc_t *d) {
     const rlp_config_t *cfg = rlp_cfg_get();
-    d->madctl = cfg->rotation == 3U ? 0xE8U : 0x28U;
+    static const uint8_t kMadctl[4] = RLP_LCD_MADCTL;
+    d->madctl = kMadctl[(cfg->rotation - (rlp_lcd_is_upright() ? 1U : 0U)) & 3U];
+    if (rlp_pref_get(RLP_PREF_LCD_COLORS) & 2U) d->madctl ^= 0x08U;
     d->bg = rgb565(cfg->theme_bg);
     d->text = rgb565(cfg->theme_text);
     d->accent = rgb565(cfg->theme_accent);

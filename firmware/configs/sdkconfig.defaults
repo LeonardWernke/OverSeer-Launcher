@@ -30,7 +30,8 @@ CONFIG_BOOTLOADER_COMPILER_OPTIMIZATION_SIZE=y
 CONFIG_ESP_TASK_WDT_EN=y
 CONFIG_ESP_TASK_WDT_TIMEOUT_S=15
 CONFIG_ESP_COREDUMP_ENABLE_TO_NONE=y
-CONFIG_LOG_DEFAULT_LEVEL_INFO=y
+# ESP-IDF's own messages are 34 KB of text. OverSeer's log (logging_manager.c) stays complete.
+CONFIG_LOG_DEFAULT_LEVEL_NONE=y
 
 # App Descriptor
 # Version comes from PROJECT_VER in the root CMakeLists.txt

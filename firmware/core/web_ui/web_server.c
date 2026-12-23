@@ -76,6 +76,12 @@ static rlp_web_session_t s_sessions[RLP_MAX_SESSIONS];
 static uint8_t           s_auth_fails = 0;
 static int64_t           s_auth_lock_until_us = 0;
 
+static void set_fails(uint8_t n) {
+    if (n == s_auth_fails) return;
+    s_auth_fails = n;
+    rlp_sec_set_pin_fails(n);
+}
+
 static void load_or_gen_pin(void) {
     char saved[RLP_WEB_PIN_MAX + 1U] = {0};
     if (rlp_sec_get_web_pin(saved, sizeof(saved))) {
@@ -89,17 +95,24 @@ static void load_or_gen_pin(void) {
         s_custom_pin = false;
     }
     memset(s_sessions, 0, sizeof(s_sessions));
-    s_auth_fails = 0;
-    s_auth_lock_until_us = 0;
     s_pin_ready = true;
 }
 
 /* Called once at boot, before other tasks use the web server. */
 void rlp_web_init_pin(void) {
     if (!s_srv_lock) s_srv_lock = xSemaphoreCreateRecursiveMutex();
-    if (!s_pin_ready) load_or_gen_pin();
+    if (s_pin_ready) return;
+    load_or_gen_pin();
+    /* A restart does not shorten the wait: it starts again. */
+    s_auth_fails = rlp_sec_get_pin_fails();
+    s_auth_lock_until_us = esp_timer_get_time() + (int64_t)rlp_netl_lock_s(s_auth_fails) * 1000000LL;
 }
-void rlp_web_reload_pin(void) { load_or_gen_pin(); }
+/* The owner changed the PIN, at the board or signed in: also the way out of a long wait. */
+void rlp_web_reload_pin(void) {
+    load_or_gen_pin();
+    set_fails(0);
+    s_auth_lock_until_us = 0;
+}
 bool rlp_web_is_custom_pin(void) { return s_custom_pin; }
 const char *rlp_web_get_admin_pin(void) { return s_admin_pin; }
 
@@ -287,8 +300,8 @@ static esp_err_t h_auth(httpd_req_t *req) {
 
     if (!ct_eq(pin, s_admin_pin)) {
         if (root) cJSON_Delete(root);
-        /* Longer after each further wrong PIN, until a right one or a restart */
-        if (s_auth_fails < UINT8_MAX) s_auth_fails++;
+        /* Longer after each further wrong PIN, until a right one or a new PIN */
+        if (s_auth_fails < UINT8_MAX) set_fails((uint8_t)(s_auth_fails + 1U));
         const uint32_t wait_s = rlp_netl_lock_s(s_auth_fails);
         if (wait_s > 0U) {
             s_auth_lock_until_us = now + (int64_t)wait_s * 1000000LL;
@@ -302,7 +315,7 @@ static esp_err_t h_auth(httpd_req_t *req) {
     }
     if (root) cJSON_Delete(root);
 
-    s_auth_fails = 0;
+    set_fails(0);
     int slot = 0;
     for (int i = 0; i < RLP_MAX_SESSIONS; ++i) {
         if (!s_sessions[i].active) { slot = i; break; }

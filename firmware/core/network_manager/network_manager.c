@@ -9,6 +9,7 @@
 #include "esp_mac.h"
 #include "esp_netif.h"
 #include "esp_random.h"
+#include "esp_system.h"
 #include "esp_timer.h"
 #include "esp_wifi.h"
 #include "freertos/FreeRTOS.h"
@@ -37,6 +38,8 @@ static uint8_t           s_retry_cnt = 0;
 static esp_timer_handle_t s_retry_timer = NULL;
 static esp_timer_handle_t s_ap_timer = NULL;
 static volatile bool     s_finding = false; /* A scan that looks for a saved network */
+static uint8_t           s_find_ch = 0;     /* Channel of that scan, 0 = all */
+static uint8_t           s_last_ch = 0;     /* Where the last network was */
 
 #define SEC_NS   "rlp_sec"
 #define FIND_MAX 40U /* Networks looked at when searching for a saved one */
@@ -110,8 +113,10 @@ static void set_sta_mac(const char *ssid) {
     if (err != ESP_OK) rlp_log_event(RLP_LOG_WARN, "net", "Address not changed: %s", esp_err_to_name(err));
 }
 
-static esp_err_t join(const char *ssid, const char *password) {
+/* channel 0: search all of them. */
+static esp_err_t join(const char *ssid, const char *password, uint8_t channel) {
     wifi_config_t wc = {0};
+    wc.sta.channel = channel;
     /* Both fields may be completely full: no end mark then. */
     memcpy(wc.sta.ssid, ssid, strnlen(ssid, sizeof(wc.sta.ssid)));
     if (password) memcpy(wc.sta.password, password, strnlen(password, sizeof(wc.sta.password)));
@@ -128,8 +133,11 @@ static esp_err_t join(const char *ssid, const char *password) {
 }
 
 /* Asking for a network by name tells everybody nearby which one it is. So listen first. */
-static esp_err_t find_saved(void) {
-    const wifi_scan_config_t sc = { .show_hidden = true, .scan_type = WIFI_SCAN_TYPE_PASSIVE, .scan_time.passive = 120 };
+static esp_err_t find_saved(uint8_t channel) {
+    /* Routers call about every 100 ms. One channel gets the time for several calls. */
+    const wifi_scan_config_t sc = { .channel = channel, .show_hidden = true, .scan_type = WIFI_SCAN_TYPE_PASSIVE,
+                                    .scan_time.passive = channel != 0U ? 320 : 120 };
+    s_find_ch = channel;
     s_finding = true;
     esp_err_t err = esp_wifi_scan_start(&sc, false);
     if (err != ESP_OK) s_finding = false;
@@ -151,7 +159,7 @@ static void retry_timer_cb(void *arg) {
     (void)arg;
     if (s_user_disconnected || !s_status.initialized) return;
     /* A failed start sends no event, so plan the next try here. */
-    if (s_status.scanning || s_finding || rlp_cfg_get()->saved_net_count == 0U || find_saved() != ESP_OK) schedule_retry();
+    if (s_status.scanning || s_finding || rlp_cfg_get()->saved_net_count == 0U || find_saved(s_last_ch) != ESP_OK) schedule_retry();
 }
 
 static void net_event_handler(void *arg, esp_event_base_t base, int32_t id, void *data) {
@@ -182,17 +190,25 @@ static void net_event_handler(void *arg, esp_event_base_t base, int32_t id, void
             const rlp_config_t *cfg = rlp_cfg_get();
             int best = -1;
             bool hidden = false;
+            uint8_t channel = 0;
             for (uint16_t i = 0; err == ESP_OK && i < num; ++i) {
                 if (recs[i].ssid[0] == '\0') hidden = true;
                 for (int n = 0; n < (int)cfg->saved_net_count; ++n) {
-                    if (n > best && strcmp(cfg->saved_nets[n].ssid, (const char *)recs[i].ssid) == 0) best = n;
+                    if (n > best && strcmp(cfg->saved_nets[n].ssid, (const char *)recs[i].ssid) == 0) {
+                        best = n;
+                        channel = recs[i].primary;
+                    }
                 }
             }
             free(recs);
+            if (s_user_disconnected || s_status.connected) return;
+            if (best < 0 && s_find_ch != 0U) { /* Not where it was: look everywhere */
+                if (find_saved(0) != ESP_OK) schedule_retry();
+                return;
+            }
             /* A network without a name is near: it may be the saved one, and only asking helps. */
             if (best < 0 && hidden && cfg->saved_net_count > 0U) best = (int)cfg->saved_net_count - 1;
-            if (s_user_disconnected || s_status.connected) return;
-            if (best < 0 || join(cfg->saved_nets[best].ssid, cfg->saved_nets[best].password) != ESP_OK) schedule_retry();
+            if (best < 0 || join(cfg->saved_nets[best].ssid, cfg->saved_nets[best].password, channel) != ESP_OK) schedule_retry();
             return;
         }
         xSemaphoreTake(s_lock, portMAX_DELAY);
@@ -246,16 +262,39 @@ static void net_event_handler(void *arg, esp_event_base_t base, int32_t id, void
         s_status.rssi = ap.rssi;
         s_status.last_error[0] = '\0';
         xSemaphoreGive(s_lock);
+        if (ap.primary != 0U && ap.primary != s_last_ch) {
+            nvs_handle_t h = 0;
+            s_last_ch = ap.primary;
+            if (nvs_open(SEC_NS, NVS_READWRITE, &h) == ESP_OK) {
+                nvs_set_u8(h, "wifi_ch", s_last_ch);
+                nvs_commit(h);
+                nvs_close(h);
+            }
+        }
         rlp_http_ensure_sntp(0); /* Clock, if it is switched on */
         /* The log is stored and can be exported: no names or addresses in it. */
         rlp_log_event(RLP_LOG_INFO, "net", "Wi-Fi connected");
     }
 }
 
+/* Runs in esp_restart(), before ESP-IDF stops Wi-Fi. A router that does not hear the sign-off keeps
+ * the old connection for some seconds and turns the board away (reason 203). */
+static void sign_off(void) {
+    s_user_disconnected = true; /* Do not join again */
+    if (!s_status.connected || esp_wifi_disconnect() != ESP_OK) return;
+    for (int i = 0; i < 30 && s_status.connected; ++i) vTaskDelay(pdMS_TO_TICKS(10));
+    vTaskDelay(pdMS_TO_TICKS(50)); /* The message must leave the radio */
+}
+
 esp_err_t rlp_net_init(void) {
     if (s_status.initialized) return ESP_OK;
     memset(&s_status, 0, sizeof(s_status));
     s_lock = xSemaphoreCreateMutex();
+    nvs_handle_t h = 0;
+    if (nvs_open(SEC_NS, NVS_READONLY, &h) == ESP_OK) {
+        if (nvs_get_u8(h, "wifi_ch", &s_last_ch) != ESP_OK || s_last_ch > 13U) s_last_ch = 0;
+        nvs_close(h);
+    }
 
     esp_err_t err = esp_netif_init();
     if (err != ESP_OK && err != ESP_ERR_INVALID_STATE) return err;
@@ -303,6 +342,8 @@ esp_err_t rlp_net_init(void) {
     esp_wifi_set_ps(WIFI_PS_NONE);
     esp_wifi_start();
     s_status.initialized = true;
+    /* The last one registered runs first. */
+    esp_register_shutdown_handler(sign_off);
     rlp_log_event(RLP_LOG_INFO, "net", "Wi-Fi STA initialized (offline until joined)");
     return ESP_OK;
 }
@@ -404,7 +445,7 @@ esp_err_t rlp_net_connect(const char *ssid, const char *password, bool save_cred
     esp_wifi_disconnect();
     vTaskDelay(pdMS_TO_TICKS(150));
 
-    esp_err_t err = join(ssid, password);
+    esp_err_t err = join(ssid, password, 0);
 
     xSemaphoreTake(s_lock, portMAX_DELAY);
     snprintf(s_status.ssid, sizeof(s_status.ssid), "%s", ssid);
@@ -442,7 +483,7 @@ esp_err_t rlp_net_try_auto_connect(void) {
     if (!s_status.initialized) return ESP_ERR_INVALID_STATE;
     rlp_log_event(RLP_LOG_INFO, "net", "Looking for a saved Wi-Fi network");
     s_user_disconnected = false;
-    esp_err_t err = find_saved();
+    esp_err_t err = find_saved(s_last_ch);
     if (err != ESP_OK) schedule_retry();
     return err;
 }

@@ -4,6 +4,7 @@
 #include <stdio.h>
 #include <string.h>
 #include <sys/stat.h>
+#define LOG_LOCAL_LEVEL ESP_LOG_INFO /* The project leaves out the messages of ESP-IDF */
 #include "esp_log.h"
 #include "esp_timer.h"
 #include "freertos/FreeRTOS.h"
@@ -27,6 +28,7 @@ static const char *level_str(rlp_log_level_t lvl) {
 }
 
 void rlp_log_init(void) {
+    esp_log_level_set("*", ESP_LOG_INFO);
     if (!s_lock) s_lock = xSemaphoreCreateMutex();
     memset(s_ring, 0, sizeof(s_ring));
     s_head = 0;

@@ -30,7 +30,7 @@
 3. **Web UI Authorization & Headers:**
    - Per-boot random 6-digit Admin PIN (`esp_fill_random()`), or optional custom PIN of 6 to 12 digits in `rlp_sec/web_pin`, displayed only on the physical LCD (**Settings > Web access**). The PIN is **never** printed on serial/UART0, persisted to `boot.log`, or returned by any API.
    - `POST /api/auth` issues 128-bit random `token` + `csrf` (`1800 s` TTL, max 2 sessions, constant-time compare).
-   - Rate limiter locks `POST /api/auth` (`HTTP 429`) for `60 s` after the fifth wrong PIN in a row, and twice as long after each further one, up to an hour (RAM-backed; resets on reboot).
+   - Rate limiter locks `POST /api/auth` (`HTTP 429`) for `60 s` after the fifth wrong PIN in a row, and twice as long after each further one, up to an hour (count kept in NVS: after a reboot the wait starts again).
    - Sensitive `GET`s (`/api/logs`, `/api/diag`, `/api/files`, `/api/wifi`, `/api/gh/releases`) require `X-RLP-Token`; ALL state-changing `POST`s require both `X-RLP-Token` and `X-RLP-CSRF`.
    - `GET /api/status` without a valid session returns `200` with only `{authRequired, locked: true, version, theme}`.
    - HTML responses set `Cache-Control: no-store`, `X-Content-Type-Options: nosniff`, `X-Frame-Options: DENY`, and `Referrer-Policy: no-referrer`.

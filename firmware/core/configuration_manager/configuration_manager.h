@@ -25,6 +25,9 @@ esp_err_t rlp_sec_set_web_pin(const char *pin);
 bool      rlp_sec_has_custom_web_pin(void);
 bool      rlp_sec_get_web_pin(char *out_buf, size_t out_len);
 esp_err_t rlp_sec_clear_web_pin(void);
+/* Wrong web PINs in a row. Kept over a restart, so that a restart does not end the waiting time. */
+uint8_t   rlp_sec_get_pin_fails(void);
+void      rlp_sec_set_pin_fails(uint8_t n);
 
 esp_err_t rlp_sec_set_allow_unsigned_apps(bool allow);
 bool      rlp_sec_get_allow_unsigned_apps(void);

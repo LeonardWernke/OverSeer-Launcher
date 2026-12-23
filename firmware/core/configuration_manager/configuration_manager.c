@@ -14,6 +14,7 @@
 #define RLP_NVS_KEY_PREV "cfg_prev"
 #define RLP_NVS_KEY_PAT      "gh_pat"
 #define RLP_NVS_KEY_PIN      "web_pin"
+#define RLP_NVS_KEY_FAILS    "pin_fails"
 #define RLP_NVS_KEY_UNSIGNED "sd_unsign"
 #define RLP_NVS_KEY_LAST_APP "last_app"
 #define RLP_CFG_BAK_PATH "/storage/config_backup.bin"
@@ -291,6 +292,24 @@ esp_err_t rlp_sec_clear_web_pin(void) {
     nvs_close(h);
     rlp_log_event(RLP_LOG_INFO, "sec", "Custom Web Admin PIN cleared (random per-boot)");
     return err;
+}
+
+uint8_t rlp_sec_get_pin_fails(void) {
+    nvs_handle_t h = 0;
+    uint8_t n = 0;
+    if (nvs_open(RLP_NVS_SEC_NS, NVS_READONLY, &h) != ESP_OK) return 0;
+    nvs_get_u8(h, RLP_NVS_KEY_FAILS, &n);
+    nvs_close(h);
+    return n;
+}
+
+void rlp_sec_set_pin_fails(uint8_t n) {
+    nvs_handle_t h = 0;
+    if (nvs_open(RLP_NVS_SEC_NS, NVS_READWRITE, &h) != ESP_OK) return;
+    if (n > 0U) nvs_set_u8(h, RLP_NVS_KEY_FAILS, n);
+    else nvs_erase_key(h, RLP_NVS_KEY_FAILS);
+    nvs_commit(h);
+    nvs_close(h);
 }
 
 esp_err_t rlp_sec_set_allow_unsigned_apps(bool allow) {

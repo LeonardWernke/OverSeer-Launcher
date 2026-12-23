@@ -9,10 +9,14 @@
 ### Fixed
 - **Tactility 0.7:** touch works. The picture was upside down compared to the touch panel, and the app had no calibration. OverSeer now turns it and writes your touch calibration into its settings during the install.
 - Long names in setting rows get the space that a short value leaves.
+- **Faster Wi-Fi join:** OverSeer remembers the channel of your network and listens there first. On the test board it joins about 4.7 s after the start, before that often 10 to 16 s. It also signs off from the router before a restart.
+- **Web PIN lock:** a restart no longer ends the wait after wrong PINs. A new PIN at the screen still does.
+- **Large apps:** the loader's screen is upright too when OverSeer is.
 
 ### Changed
 - **Get apps:** arrows beside the version choose another one, and its position shows, such as `(1/5)`. **More** opens a page with the full description, author, size, file name and project page.
 - Apps without a version date show **Reinstall** instead of an update.
+- **Smaller launcher:** 93 KB less, mostly the texts of ESP-IDF's own serial messages. OverSeer's log is complete. To get the others back, change `CONFIG_LOG_DEFAULT_LEVEL_NONE` in `firmware/configs/sdkconfig.defaults`.
 
 ## [2.1.1] — 2026-12-22 OverSeer
 ### Changed

@@ -119,6 +119,11 @@ static void spi_xfer(int host, const uint8_t *out, uint8_t *in, uint32_t len) {
 }
 
 /* ---- screen ---- */
+/* Upright when the rotation does not change rows and columns over (bit 5) */
+static bool lcd_tall(void) { return (s_desc.madctl & 0x20U) == 0U; }
+static int  lcd_w(void)    { return lcd_tall() ? RLP_LCD_HEIGHT : RLP_LCD_WIDTH; }
+static int  lcd_h(void)    { return lcd_tall() ? RLP_LCD_WIDTH : RLP_LCD_HEIGHT; }
+
 static void lcd_cmd(uint8_t cmd, const uint8_t *data, uint32_t len) {
     pin_out(RLP_LCD_PIN_CS, 0);
     pin_out(RLP_LCD_PIN_DC, 0);
@@ -148,7 +153,7 @@ static void lcd_fill(int x, int y, int w, int h, uint16_t color) {
 
 /* 8 x 8 letters in double size */
 static int lcd_text(int x, int y, const char *s, uint16_t color) {
-    for (; *s != '\0' && x <= RLP_LCD_WIDTH - 16; ++s, x += 16) {
+    for (; *s != '\0' && x <= lcd_w() - 16; ++s, x += 16) {
         const uint8_t *g = k_font8[(*s >= 32 && *s < 127) ? *s - 32 : 0];
         lcd_window(x, y, 16, 16);
         pin_out(RLP_LCD_PIN_CS, 0);
@@ -166,9 +171,11 @@ static int lcd_text(int x, int y, const char *s, uint16_t color) {
     return x;
 }
 
+#define LEFT (lcd_tall() ? 0 : 16) /* 15 letters fit on an upright screen */
+
 static void lcd_line(int y, const char *s, uint16_t color) {
-    const int x = lcd_text(16, y, s, color);
-    if (x < RLP_LCD_WIDTH) lcd_fill(x, y, RLP_LCD_WIDTH - x, 16, s_desc.bg);
+    const int x = lcd_text(LEFT, y, s, color);
+    if (x < lcd_w()) lcd_fill(x, y, lcd_w() - x, 16, s_desc.bg);
 }
 
 static void lcd_open(void) {
@@ -193,26 +200,26 @@ static void lcd_open(void) {
     lcd_cmd(0x3A, &fmt, 1);
     lcd_cmd(RLP_PANEL_ST7789 ? 0x21 : 0x20, NULL, 0);
     lcd_cmd(0x36, &s_desc.madctl, 1);
-    lcd_fill(0, 0, RLP_LCD_WIDTH, RLP_LCD_HEIGHT, s_desc.bg);
+    lcd_fill(0, 0, lcd_w(), lcd_h(), s_desc.bg);
     lcd_cmd(0x29, NULL, 0);
     pin_mode_out(RLP_TFT_BL_GPIO, 1);
-    lcd_text(16, 40, "// ", s_desc.accent);
-    lcd_text(64, 40, "OverSeer", s_desc.text);
+    lcd_text(LEFT, 40, "// ", s_desc.accent);
+    lcd_text(LEFT + 48, 40, "OverSeer", s_desc.text);
 }
 
-#define BAR_CELLS 16
+#define BAR_CELLS (lcd_tall() ? 13 : 16)
 static int s_bar;
 
 static void step(const char *what) {
     lcd_line(88, what, s_desc.text);
     lcd_line(120, "[", s_desc.text);
-    lcd_text(32 + 16 * BAR_CELLS, 120, "]", s_desc.text);
+    lcd_text(LEFT + 16 + 16 * BAR_CELLS, 120, "]", s_desc.text);
     s_bar = 0;
 }
 
 static void progress(uint32_t done, uint32_t all) {
     const int n = (int)(done / 1024U * BAR_CELLS / (all / 1024U + 1U)) + 1;
-    for (; s_bar < n && s_bar < BAR_CELLS; ++s_bar) lcd_text(32 + 16 * s_bar, 120, "#", s_desc.accent);
+    for (; s_bar < n && s_bar < BAR_CELLS; ++s_bar) lcd_text(LEFT + 16 + 16 * s_bar, 120, "#", s_desc.accent);
 }
 
 /* ---- SD card ---- */
@@ -441,7 +448,7 @@ static void go_app(void) {
     if (err == LDR_OK) {
         s_bar = 0;
         lcd_line(120, "[", s_desc.text);
-        lcd_text(32 + 16 * BAR_CELLS, 120, "]", s_desc.text);
+        lcd_text(LEFT + 16 + 16 * BAR_CELLS, 120, "]", s_desc.text);
         lcd_line(168, "RESET: back", s_desc.text);
         if (fill_slot(LDR_APP_FILE, s_desc.head_len, s_desc.head_sha)) {
             REG_WRITE(NOTE_REG, 0);
@@ -461,10 +468,10 @@ static bool slot_is_launcher(void) {
 
 static void go_home(void) {
     if (slot_is_launcher() && slot_matches(s_desc.home_len, s_desc.home_sha)) restart();
-    step("Loading launcher");
+    step(lcd_tall() ? "Back to home" : "Loading launcher");
     while (!card_has(LDR_HOME_FILE, s_desc.home_len, s_desc.home_sha)) {
         lcd_line(88, "SD card needed", s_desc.accent);
-        lcd_line(120, "It has OverSeer.", s_desc.text);
+        lcd_line(120, "It has OverSeer", s_desc.text);
         const bool app_ok = slot_matches(s_desc.head_len, s_desc.head_sha);
         lcd_line(168, app_ok ? "BOOT: start app" : "", s_desc.text);
         for (int i = 0; i < 200; ++i) {
@@ -476,10 +483,10 @@ static void go_home(void) {
             }
             esp_rom_delay_us(10000);
         }
-        step("Loading launcher");
+        step(lcd_tall() ? "Back to home" : "Loading launcher");
     }
     lcd_line(168, "", s_desc.text);
-    step("Loading launcher");
+    step(lcd_tall() ? "Back to home" : "Loading launcher");
     fill_slot(LDR_HOME_FILE, s_desc.home_len, s_desc.home_sha);
     if (!slot_matches(s_desc.home_len, s_desc.home_sha)) software_reset(); /* Try again from the start */
     restart();
