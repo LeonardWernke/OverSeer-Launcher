@@ -43,6 +43,7 @@
 #define RLP_INST_SECTOR_SZ   4096U
 #define RLP_INST_NVS_NS      "rlp_app"
 #define RLP_INST_NVS_ORIGIN  "origin"
+#define RLP_INST_NVS_RADIO   "radio"
 
 /* Internal sync helpers provided by app_data.c. */
 extern esp_err_t rlp_data_backup_sync(const char *app_name, const rlp_space_plan_t *plan,
@@ -104,6 +105,7 @@ typedef struct {
 
     rlp_stream_t           stream;
     bool                   sized;       /* The size rule corrected the picture */
+    uint8_t                radio;       /* RLP_INST_RADIO_... */
     rlp_fix_t             *fix;         /* Display fixes, NULL: the app is written as it is */
     bool                   old_data_saved;
     bool                   verified_ok;
@@ -493,8 +495,15 @@ static bool cb_write_app(void *user, uint32_t off, const uint8_t *data, size_t l
     if (RLP_HAS_APP_FIX && off == 0U && !c->has_sig && !c->is_launcher) {
         end_fix(c);
         c->fix = malloc(sizeof(*c->fix));
-        if (c->fix) rlp_fix_init(c->fix, rlp_pref_get(RLP_PREF_TURN_APPS) != 0U, write_app, c);
-        else rlp_log_event(RLP_LOG_WARN, "inst", "Not enough memory for display fixes");
+        const uint8_t block = (rlp_pref_get(RLP_PREF_APP_WIFI) ? 0U : RLP_RADIO_WIFI) |
+                              (rlp_pref_get(RLP_PREF_APP_BT) ? 0U : RLP_RADIO_BT);
+        if (c->fix) {
+            rlp_fix_init(c->fix, rlp_pref_get(RLP_PREF_TURN_APPS) != 0U, write_app, c);
+            c->fix->block = block;
+        } else if (block != 0U) {
+            set_err(c, ESP_ERR_NO_MEM, "Not enough memory to block the radio");
+            return false;
+        } else rlp_log_event(RLP_LOG_WARN, "inst", "Not enough memory for display fixes");
     }
     if (!c->fix) return write_app(user, off, data, len);
     if (!rlp_fix_feed(c->fix, data, len)) return false;
@@ -504,7 +513,12 @@ static bool cb_write_app(void *user, uint32_t off, const uint8_t *data, size_t l
     if (c->fix->sized || c->fix->turned) {
         rlp_log_event(RLP_LOG_INFO, "inst", "Display fixes: size %u, turned %u", (unsigned)c->fix->sized, (unsigned)c->fix->turned);
     }
-    const bool good = ok && !c->fix->damaged;
+    const bool blocked = rlp_fix_blocked(c->fix);
+    if (ok && !c->fix->damaged && !blocked) set_err(c, ESP_ERR_NOT_SUPPORTED, "Cannot block the radio in this app");
+    const bool good = ok && !c->fix->damaged && blocked;
+    c->radio = (c->fix->wifi ? RLP_INST_RADIO_WIFI : 0U) | (c->fix->bt ? RLP_INST_RADIO_BT : 0U);
+    if (c->fix->block & RLP_RADIO_WIFI) c->radio |= (c->radio & RLP_INST_RADIO_WIFI) << 2;
+    if (c->fix->block & RLP_RADIO_BT) c->radio |= (c->radio & RLP_INST_RADIO_BT) << 2;
     c->sized = c->fix->sized > 0U;
     end_fix(c);
     return good;
@@ -642,13 +656,23 @@ esp_err_t rlp_inst_save_old_data(void) {
 }
 
 /* An empty origin (file, upload, web address) removes the one of the previous app. */
-static void save_origin(const rlp_inst_origin_t *o) {
+static void save_origin(const rlp_inst_origin_t *o, uint8_t radio) {
     nvs_handle_t h = 0;
     if (nvs_open(RLP_INST_NVS_NS, NVS_READWRITE, &h) != ESP_OK) return;
     if (o->fid[0]) nvs_set_blob(h, RLP_INST_NVS_ORIGIN, o, sizeof(*o));
     else nvs_erase_key(h, RLP_INST_NVS_ORIGIN);
+    nvs_set_u8(h, RLP_INST_NVS_RADIO, radio);
     nvs_commit(h);
     nvs_close(h);
+}
+
+uint8_t rlp_inst_app_radio(void) {
+    nvs_handle_t h = 0;
+    uint8_t v = 0;
+    if (nvs_open(RLP_INST_NVS_NS, NVS_READONLY, &h) != ESP_OK) return 0U;
+    if (nvs_get_u8(h, RLP_INST_NVS_RADIO, &v) != ESP_OK) v = 0U;
+    nvs_close(h);
+    return v;
 }
 
 bool rlp_inst_app_origin(rlp_inst_origin_t *out) {
@@ -901,7 +925,7 @@ static bool cb_done(void *user, uint32_t app_len, const uint32_t data_len[RLP_SP
     }
     if (!c->is_launcher) {
         rlp_sec_set_last_app_name(save_name);
-        save_origin(&c->origin);
+        save_origin(&c->origin, c->radio);
     } else {
         rlp_sec_clear_last_app_name();
     }
@@ -947,6 +971,10 @@ static bool cb_done(void *user, uint32_t app_len, const uint32_t data_len[RLP_SP
         snprintf(c->msg, sizeof(c->msg), "Installed (%s); old data saved", sig_tag);
     } else {
         snprintf(c->msg, sizeof(c->msg), "Installed (%s)%s", sig_tag, c->sized ? "; picture corrected" : "");
+    }
+    if (c->radio >= RLP_INST_RADIO_NO_WIFI) {
+        snprintf(c->msg, sizeof(c->msg), "Installed (%s); %s blocked", sig_tag,
+                 (c->radio & RLP_INST_RADIO_NO_BT) == 0U ? "Wi-Fi" : (c->radio & RLP_INST_RADIO_NO_WIFI) == 0U ? "Bluetooth" : "radio");
     }
     if (c->save_failed) {
         size_t ml = strlen(c->msg);
@@ -1540,7 +1568,7 @@ esp_err_t rlp_inst_remove_app(void) {
     }
     if (err == ESP_OK) {
         rlp_sec_clear_last_app_name();
-        save_origin(&(rlp_inst_origin_t){ 0 });
+        save_origin(&(rlp_inst_origin_t){ 0 }, 0U);
     }
     rlp_update_release_op(RLP_FLASH_OP_SD_INSTALL);
     return err;

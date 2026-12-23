@@ -1183,6 +1183,20 @@ void rlp_app_ui_show_recovery(const char *reason) {
     ui_open_view(RLP_VIEW_RECOVERY);
 }
 
+/* Display asleep: dark, or the idle eye. */
+static bool s_idle_eye = false;
+static bool screen_asleep(void) { return s_idle_eye || rlp_lcd_is_sleeping(); }
+
+static void screen_wake(void) {
+    if (s_idle_eye) {
+        s_idle_eye = false;
+        rlp_ui_idle_eye_end();
+    }
+    if (rlp_lcd_is_sleeping()) rlp_lcd_set_sleep(false);
+    rlp_lcd_set_brightness(rlp_cfg_get()->brightness);
+    lv_obj_invalidate(lv_scr_act());
+}
+
 static bool any_job_busy(void) {
     rlp_gh_status_t gs;
     rlp_gh_get_status(&gs);
@@ -1234,10 +1248,8 @@ void rlp_app_ui_tick(void) {
             s_wake_release_ms = 0U;
         }
     } else if (touched && !s_prev_touch_down) {
-        if (rlp_lcd_is_sleeping()) {
-            rlp_lcd_set_sleep(false);
-            rlp_lcd_set_brightness(rlp_cfg_get()->brightness);
-            lv_obj_invalidate(lv_scr_act());
+        if (screen_asleep()) {
+            screen_wake();
             s_wake_eat_touch = true;
             s_wake_release_ms = 0U;
             create_wake_guard();
@@ -1254,10 +1266,8 @@ void rlp_app_ui_tick(void) {
 
     /* Physical BOOT button wakes display or starts calibration after 3 s hold. */
     bool btn_down = rlp_hw_boot_btn_pressed();
-    if (rlp_lcd_is_sleeping() && btn_down) {
-        rlp_lcd_set_sleep(false);
-        rlp_lcd_set_brightness(rlp_cfg_get()->brightness);
-        lv_obj_invalidate(lv_scr_act());
+    if (screen_asleep() && btn_down) {
+        screen_wake();
         s_last_act_ms = now;
         s_dimmed = false;
         s_boot_held = true;
@@ -1265,7 +1275,7 @@ void rlp_app_ui_tick(void) {
     } else if (!btn_down) {
         s_boot_held = false;
         s_boot_hold_blocked = false;
-    } else if (!rlp_lcd_is_sleeping() && rlp_sys_get_state() == RLP_SYS_RUNNING) {
+    } else if (!screen_asleep() && rlp_sys_get_state() == RLP_SYS_RUNNING) {
         if (!s_boot_held) {
             s_boot_held = true;
             s_boot_hold_start = now;
@@ -1346,10 +1356,8 @@ void rlp_app_ui_tick(void) {
     rlp_destruct_status_t dst;
     rlp_destruct_get(&dst);
     if (dst.grace) {
-        if (rlp_lcd_is_sleeping()) {
-            rlp_lcd_set_sleep(false);
-            rlp_lcd_set_brightness(rlp_cfg_get()->brightness);
-            lv_obj_invalidate(lv_scr_act());
+        if (screen_asleep()) {
+            screen_wake();
         }
         ui_note_activity();
         g_autostart_active = false;
@@ -1371,14 +1379,26 @@ void rlp_app_ui_tick(void) {
     /* Display sleep: dim at timeout, switch backlight off 5 s later. */
     uint8_t timeout_s = rlp_cfg_get()->sleep_timeout_s;
     bool busy = any_job_busy();
+    if (s_idle_eye) {
+        if (busy || dst.grace) {
+            screen_wake();
+        } else if (rlp_dl_busy()) { /* Downloads need the memory */
+            s_idle_eye = false;
+            rlp_lcd_set_sleep(true);
+            rlp_ui_idle_eye_end();
+        } else {
+            rlp_ui_idle_eye_frame();
+        }
+    }
     if (busy || g_autostart_active || g_view == RLP_VIEW_CLOCK || dst.grace) {
         ui_note_activity();
-    } else if (timeout_s > 0U && !rlp_lcd_is_sleeping() && rlp_sys_get_state() == RLP_SYS_RUNNING) {
+    } else if (timeout_s > 0U && !screen_asleep() && rlp_sys_get_state() == RLP_SYS_RUNNING) {
         uint32_t idle_ms = (uint32_t)(now - s_last_act_ms);
         uint32_t dim_ms = (uint32_t)timeout_s * 1000U;
         if (idle_ms >= dim_ms + 5000U) {
-            rlp_lcd_set_sleep(true);
             s_dimmed = false;
+            s_idle_eye = rlp_pref_get(RLP_PREF_IDLE_EYE) != 0U && !rlp_dl_busy() && rlp_ui_idle_eye_begin();
+            if (!s_idle_eye) rlp_lcd_set_sleep(true);
         } else if (idle_ms >= dim_ms && !s_dimmed) {
             s_dimmed = true;
             uint8_t dim_b = (uint8_t)(rlp_cfg_get()->brightness / 5U);

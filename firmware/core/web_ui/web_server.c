@@ -48,10 +48,10 @@
 #include "update_manager/ota_txn.h"
 #include "update_manager/update_manager.h"
 #include "web_ui/web_page.h"
+#include "web_ui/web_session_logic.h"
 #include "web_ui/web_tls.h"
 
 #define RLP_MAX_SESSIONS        2
-#define RLP_SESSION_TTL_S       1800
 #define RLP_WEB_FS_CHUNK        4096U
 #define RLP_WEB_SAVE_MAX        32768U
 #define RLP_WEB_UPLOAD_MAX      (64U * 1024U * 1024U)
@@ -211,7 +211,7 @@ static int find_valid_session(httpd_req_t *req, bool check_csrf) {
     int64_t now = esp_timer_get_time();
     for (int i = 0; i < RLP_MAX_SESSIONS; ++i) {
         if (!s_sessions[i].active) continue;
-        if (now >= s_sessions[i].expires_us) {
+        if (rlp_session_over(now, s_sessions[i].expires_us)) {
             memset(&s_sessions[i], 0, sizeof(s_sessions[i]));
             continue;
         }
@@ -326,7 +326,7 @@ static esp_err_t h_auth(httpd_req_t *req) {
     s_sessions[slot].active = true;
     gen_hex_token(s_sessions[slot].token);
     gen_hex_token(s_sessions[slot].csrf);
-    s_sessions[slot].expires_us = now + (int64_t)RLP_SESSION_TTL_S * 1000000LL;
+    s_sessions[slot].expires_us = rlp_session_end(now);
 
     rlp_log_event(RLP_LOG_INFO, "web", "Admin session unlocked (slot %d)", slot);
     char resp[160];
@@ -420,6 +420,9 @@ static esp_err_t h_status(httpd_req_t *req) {
     cJSON_AddBoolToObject(root, "swap", RLP_HAS_APP_FIX != 0);
     cJSON_AddBoolToObject(root, "privateMac", rlp_pref_get(RLP_PREF_PRIVATE_MAC) != 0U);
     cJSON_AddBoolToObject(root, "autoClock", rlp_pref_get(RLP_PREF_AUTO_CLOCK) != 0U);
+    cJSON_AddBoolToObject(root, "startEye", rlp_pref_get(RLP_PREF_START_EYE) != 0U);
+    cJSON_AddBoolToObject(root, "appWifi", rlp_pref_get(RLP_PREF_APP_WIFI) != 0U);
+    cJSON_AddBoolToObject(root, "appBt", rlp_pref_get(RLP_PREF_APP_BT) != 0U);
     cJSON_AddBoolToObject(root, "keepApps", rlp_pref_get(RLP_PREF_KEEP_APPS) != 0U);
     cJSON_AddBoolToObject(root, "sdOk", st->sd_ok);
 
@@ -773,8 +776,14 @@ static esp_err_t h_settings(httpd_req_t *req) {
         rlp_http_clock_changed();
         refresh_ui = true;
     }
-    if ((it = cJSON_GetObjectItem(root, "keepApps")) && cJSON_IsNumber(it)) {
-        rlp_pref_set(RLP_PREF_KEEP_APPS, it->valuedouble ? 1U : 0U);
+    static const struct { const char *key; rlp_pref_t pref; } kFlags[] = {
+        { "keepApps", RLP_PREF_KEEP_APPS }, { "startEye", RLP_PREF_START_EYE },
+        { "appWifi", RLP_PREF_APP_WIFI }, { "appBt", RLP_PREF_APP_BT },
+    };
+    for (size_t i = 0; i < sizeof(kFlags) / sizeof(kFlags[0]); ++i) {
+        it = cJSON_GetObjectItem(root, kFlags[i].key);
+        if (!it || !cJSON_IsNumber(it)) continue;
+        rlp_pref_set(kFlags[i].pref, it->valuedouble ? 1U : 0U);
         refresh_ui = true;
     }
     cJSON_Delete(root);

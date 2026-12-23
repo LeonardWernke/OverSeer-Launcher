@@ -67,7 +67,28 @@ static bool is_wrong_size(const uint8_t *p) {
     return p[12] == (((p[11] & 0x0FU) << 4) | 2U) && p[13] == 0x41U && p[14] == at * 4U + 16U;
 }
 
+/* WIFI_INIT_CONFIG_MAGIC (settings and Wi-Fi library) and OSI_MAGIC_VALUE (table and Bluetooth library) */
+static void radio_rule(rlp_fix_t *f, uint8_t *p) {
+    uint8_t *n, bit;
+    if (p[0] == 0x4FU && p[1] == 0x3FU && p[2] == 0x2FU && p[3] == 0x1FU) {
+        n = &f->wifi;
+        bit = RLP_RADIO_WIFI;
+    } else if (p[0] == 0xADU && p[1] == 0xBEU && p[2] == 0xDEU && p[3] == 0xFAU) {
+        n = &f->bt;
+        bit = RLP_RADIO_BT;
+    } else {
+        return;
+    }
+    if (*n < UINT8_MAX) (*n)++;
+    if (f->block & bit) put(f, p, (uint8_t)(p[0] ^ *n));
+}
+
+bool rlp_fix_blocked(const rlp_fix_t *f) {
+    return !((f->block & RLP_RADIO_WIFI) && f->wifi == 1U) && !((f->block & RLP_RADIO_BT) && f->bt == 1U);
+}
+
 static void apply_rules(rlp_fix_t *f, uint8_t *p) {
+    radio_rule(f, p);
     if (is_wrong_size(p)) {
         put(f, p + 1, 0xA1U);
         put(f, p + 2, 0x40U);

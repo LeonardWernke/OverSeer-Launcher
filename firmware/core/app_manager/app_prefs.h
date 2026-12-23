@@ -17,6 +17,11 @@ typedef enum {
     RLP_PREF_LCD_COLORS,     /* Bit 0: invert the colours, bit 1: change over red and blue (default 0) */
     RLP_PREF_UPRIGHT,        /* 1 = picture upright, 240 wide (default 0) */
     RLP_PREF_KEEP_APPS,      /* Keep a copy of installed apps in /firmware on SD (default 1) */
+    RLP_PREF_START_EYE,      /* 1 = eye animation after power-on, RESET and at the first start (default 1) */
+    RLP_PREF_STARTED,        /* 1 = this board has started before (default 0) */
+    RLP_PREF_IDLE_EYE,       /* 1 = a dim eye instead of a dark screen when the display sleeps (default 0) */
+    RLP_PREF_APP_WIFI,       /* 0 = newly installed apps cannot start Wi-Fi (default 1) */
+    RLP_PREF_APP_BT,         /* 0 = the same for Bluetooth (default 1) */
     RLP_PREF_COUNT
 } rlp_pref_t;
 

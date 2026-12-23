@@ -40,6 +40,12 @@ typedef struct {
 /* Like rlp_inst_start_url(). `from` may be NULL. */
 esp_err_t rlp_inst_start_listed(const char *url, const char *name, uint8_t flags,
                                 const rlp_inst_origin_t *from);
+/* What the installer found in the app, and what it blocked. 0 also for a signed app: not looked at. */
+#define RLP_INST_RADIO_WIFI    1U
+#define RLP_INST_RADIO_BT      2U
+#define RLP_INST_RADIO_NO_WIFI 4U
+#define RLP_INST_RADIO_NO_BT   8U
+uint8_t rlp_inst_app_radio(void);
 /* False: no app installed, or it did not come from the list. */
 bool      rlp_inst_app_origin(rlp_inst_origin_t *out);
 void      rlp_inst_cancel(void);

@@ -97,6 +97,22 @@ static void test_last_frame_is_blank(void) {
     printf("  PASS test_last_frame_is_blank\n");
 }
 
+static void test_idle(void) {
+    unsigned blinks = 0, looks = 0;
+    rlp_eye_pose_t last, p;
+    rlp_eye_idle(0U, &last);
+    for (uint32_t t = 0; t < 120000U; t += 10U) {
+        rlp_eye_idle(t, &p);
+        assert(p.gaze_x >= -38 && p.gaze_x <= 38 && p.gaze_y >= -14 && p.gaze_y <= 13 && p.scale_q8 == 256U);
+        if (p.open < 40U && last.open >= 40U) blinks++;
+        if (p.gaze_x != last.gaze_x) looks++;
+        assert(p.gaze_x - last.gaze_x < 30 && last.gaze_x - p.gaze_x < 30); /* No jumps */
+        last = p;
+    }
+    assert(blinks >= 15U && blinks <= 30U && looks > 100U);
+    printf("  PASS test_idle\n");
+}
+
 /* "--show" prints a few frames for a quick look. */
 static void show(void) {
     static const uint32_t k_t[] = { 100U, 450U, 700U, 1000U, 1300U, 1530U, 1750U, 2500U, 2700U };
@@ -120,6 +136,7 @@ int main(int argc, char **argv) {
     test_closed_eye();
     test_open_eye();
     test_last_frame_is_blank();
+    test_idle();
     printf("ALL EYE RENDERER TESTS PASSED!\n");
     return 0;
 }

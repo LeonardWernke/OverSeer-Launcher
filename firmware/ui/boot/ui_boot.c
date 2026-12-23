@@ -192,7 +192,39 @@ void rlp_ui_boot_show(const char *version, const char *hw_id) {
     }
 }
 
+static eye_canvas_t s_idle;
+static uint32_t     s_idle_t0, s_idle_last;
+
+bool rlp_ui_idle_eye_begin(void) {
+    if (s_idle.px) return true;
+    lv_refr_now(NULL); /* Waits for the last picture */
+    if (!canvas_open(&s_idle, lv_disp_get_hor_res(NULL), lv_disp_get_ver_res(NULL))) return false;
+    lv_timer_pause(_lv_disp_get_refr_timer(NULL));
+    s_idle_t0 = s_idle_last = lv_tick_get();
+    return true;
+}
+
+void rlp_ui_idle_eye_frame(void) {
+    const uint32_t now = lv_tick_get();
+    if (!s_idle.px || now - s_idle_last < 60U) return;
+    s_idle_last = now;
+    rlp_eye_pose_t pose;
+    rlp_eye_idle(now - s_idle_t0, &pose);
+    const eye_colors_t col = theme_eye_colors();
+    draw_eye_rows(&s_idle, 0, s_idle.rows, s_idle.rows * BOOT_CELL / 2, &pose, &col);
+}
+
+void rlp_ui_idle_eye_end(void) {
+    if (!s_idle.px) return;
+    free(s_idle.px);
+    s_idle.px = NULL;
+    lv_timer_resume(_lv_disp_get_refr_timer(NULL));
+    lv_obj_invalidate(lv_scr_act());
+    lv_obj_invalidate(lv_layer_top());
+}
+
 void rlp_ui_boot_update(uint8_t percent, const char *status_text) {
+    if (!s_bar) return; /* Start without the boot screen */
     if (s_bar) set_bar(percent);
     if (s_lbl_status && status_text) {
         rlp_ui_text_sanitize(s_boot_scratch, sizeof(s_boot_scratch), status_text);

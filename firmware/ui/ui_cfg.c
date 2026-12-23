@@ -27,7 +27,7 @@
 #include "web_ui/web_tls.h"
 
 #define SET_ROWS 10U
-#define ADV_ROWS (13U + (RLP_HAS_APP_FIX ? 1U : 0U))
+#define ADV_ROWS (15U + (RLP_HAS_APP_FIX ? 3U : 0U))
 static uint16_t s_set_pg      = 0;
 static uint16_t s_adv_pg      = 0;
 static uint16_t s_wifi_pg     = 0;
@@ -1204,7 +1204,30 @@ static void on_adv_colors(lv_event_t *e) {
     rlp_lcd_apply_colors();
     g_refresh_view = true;
 }
+static void flip(rlp_pref_t p, const char *on, const char *off) {
+    const uint32_t v = rlp_pref_get(p) ? 0U : 1U;
+    rlp_pref_set(p, v);
+    ui_show_toast(v ? on : off);
+    g_refresh_view = true;
+}
+static void on_adv_eye(lv_event_t *e) {
+    (void)e;
+    flip(RLP_PREF_START_EYE, "Eye after power-on and RESET", "Starts without animation");
+}
+static void on_adv_idle(lv_event_t *e) {
+    (void)e;
+    flip(RLP_PREF_IDLE_EYE, rlp_cfg_get()->sleep_timeout_s ? "The eye watches when idle" : "Set a sleep time too",
+         "Dark when idle");
+}
 #if RLP_HAS_APP_FIX
+static void on_adv_app_wifi(lv_event_t *e) {
+    (void)e;
+    flip(RLP_PREF_APP_WIFI, "Allowed from the next install", "Blocked from the next install");
+}
+static void on_adv_app_bt(lv_event_t *e) {
+    (void)e;
+    flip(RLP_PREF_APP_BT, "Allowed from the next install", "Blocked from the next install");
+}
 static void on_adv_turn(lv_event_t *e) {
     (void)e;
     const uint32_t on = rlp_pref_get(RLP_PREF_TURN_APPS) ? 0U : 1U;
@@ -1248,7 +1271,11 @@ void ui_render_advanced(void) {
         { "Save/restore cfg",    "Open",  RLP_VIEW_CFG_BACKUP,   NULL },
         { "Files list", rlp_pref_get(RLP_PREF_ALL_FILES) ? "All files" : "Apps only", RLP_VIEW_ADVANCED, on_adv_all_files },
         { "Screen colors", kColors[rlp_pref_get(RLP_PREF_LCD_COLORS) & 3U], RLP_VIEW_ADVANCED, on_adv_colors },
+        { "Start animation", rlp_pref_get(RLP_PREF_START_EYE) ? "On" : "Off", RLP_VIEW_ADVANCED, on_adv_eye },
+        { "Idle screen", rlp_pref_get(RLP_PREF_IDLE_EYE) ? "Eye" : "Dark", RLP_VIEW_ADVANCED, on_adv_idle },
 #if RLP_HAS_APP_FIX
+        { "Apps: Wi-Fi", rlp_pref_get(RLP_PREF_APP_WIFI) ? "Allowed" : "Blocked", RLP_VIEW_ADVANCED, on_adv_app_wifi },
+        { "Apps: Bluetooth", rlp_pref_get(RLP_PREF_APP_BT) ? "Allowed" : "Blocked", RLP_VIEW_ADVANCED, on_adv_app_bt },
         { "Turn new apps", rlp_pref_get(RLP_PREF_TURN_APPS) ? "180 deg" : "Off", RLP_VIEW_ADVANCED, on_adv_turn },
 #endif
         { "Recovery",            "Open",  RLP_VIEW_RECOVERY,     NULL },

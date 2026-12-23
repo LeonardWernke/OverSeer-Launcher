@@ -184,6 +184,9 @@ dialog::backdrop{background:#000a}dialog .bs{justify-content:flex-end;margin-top
 <div class="c"><h2>Privacy</h2>
 <label class="k"><input id="pmac" type="checkbox">Private Wi-Fi address</label>
 <p class="mu">Another hardware address in each network. The router may give the board a new IP address.</p>
+<label class="k" id="awfl"><input id="awf" type="checkbox">New apps may use Wi-Fi</label>
+<label class="k" id="abtl"><input id="abt" type="checkbox">New apps may use Bluetooth</label>
+<label class="k"><input id="seye" type="checkbox">Start animation after power-on and RESET</label>
 <label class="k"><input id="aclk" type="checkbox">Clock from the internet</label>
 <div class="bs"><button class="b a" id="prsave">Save</button><button class="b" id="clogs">Clear logs</button></div></div>
 </section>
@@ -270,7 +273,7 @@ document.querySelectorAll("#tabs button").forEach(b=>b.onclick=()=>{go(b.dataset
 
 /* ---- status ---- */
 function theme(t){const s=document.documentElement.style;for(const[k,v]of[["--bg",t.bg],["--sf",t.surface],["--ac",t.accent],["--tx",t.text]])s.setProperty(k,v);const lit=c=>{const n=parseInt(c.slice(1),16);return(n>>16)*.3+(n>>8&255)*.59+(n&255)*.11>120};s.setProperty("--on",lit(t.accent)?"#081018":"#fff");s.colorScheme=lit(t.surface)?"light":"dark"}
-function fill(d){$("br").value=d.brightness;bright();$("bigm").checked=!!d.bigMode;$("auto").checked=!!d.repo.autoCheck;$("pmac").checked=!!d.privateMac;$("aclk").checked=!!d.autoClock;$("kapp").checked=!!d.keepApps;$("cbg").value=d.theme.bg;$("csf").value=d.theme.surface;$("cac").value=d.theme.accent;$("ctx").value=d.theme.text;$("go").value=d.repo.owner;$("gr").value=d.repo.repo;$("gb").value=d.repo.branch;$("gc").value=d.repo.channel;filled=true}
+function fill(d){$("br").value=d.brightness;bright();$("bigm").checked=!!d.bigMode;$("auto").checked=!!d.repo.autoCheck;$("pmac").checked=!!d.privateMac;$("aclk").checked=!!d.autoClock;$("awf").checked=!!d.appWifi;$("abt").checked=!!d.appBt;$("seye").checked=!!d.startEye;show("awfl",d.swap);show("abtl",d.swap);$("kapp").checked=!!d.keepApps;$("cbg").value=d.theme.bg;$("csf").value=d.theme.surface;$("cac").value=d.theme.accent;$("ctx").value=d.theme.text;$("go").value=d.repo.owner;$("gr").value=d.repo.repo;$("gb").value=d.repo.branch;$("gc").value=d.repo.channel;filled=true}
 function stats(d){const g=$("stat"),rows=[["Health",d.health],["Launcher","v"+d.version+" (build "+d.build+")"],["Launcher slot",d.otaUsedPct+"% of "+size(d.otaSizeBytes)],["Free memory",size(d.heap)+", lowest "+size(d.minHeap)],["Running for",span(d.uptime)],["Starts",d.bootCount+(d.fails?", "+d.fails+" failed":"")],["SD card",d.sdOk?"Ready":"Not found"],["Unsigned apps",d.allowUnsigned?"On":"Off"]];g.replaceChildren(...rows.map(r=>{const e=el("div");e.append(el("small","",r[0]),r[1]);return e}))}
 async function poll(){const d=await api("/api/status");if(d.down)return;if(d.theme)theme(d.theme);if(d.locked){signOut("Your session ended. Enter the PIN again.");view();return}last=d;if(!filled)fill(d);
 text("net",d.wifiConnected?d.ip+" "+signal(d.rssi):"Hotspot");if(d.safeMode)text("net","Safe mode");syncPicks();
@@ -396,7 +399,7 @@ on("csave",()=>set({themeBg:$("cbg").value,themeSurface:$("csf").value,themeAcce
 on("psave",async()=>{const v=$("npin").value.trim();if(!/^\d{6,12}$/.test(v)){toast("The PIN needs 6 to 12 digits",true);return}const j=await act("/api/settings",{webPin:v});if(j.ok){$("npin").value="";signOut("PIN changed. Enter the new PIN.")}});
 on("prand",async()=>{const j=await act("/api/settings",{clearWebPin:1});if(j.ok)signOut("The board shows the new PIN.")});
 on("weboff",async()=>{if(await ask("Turn off web access?","You can turn it on again only at the board.",{ok:"Turn off",danger:1}))await act("/api/settings",{webUi:0},"Web access is off")});
-on("prsave",()=>set({privateMac:+$("pmac").checked,autoClock:+$("aclk").checked}));
+on("prsave",()=>set({privateMac:+$("pmac").checked,autoClock:+$("aclk").checked,appWifi:+$("awf").checked,appBt:+$("abt").checked,startEye:+$("seye").checked}));
 on("asave",()=>set({keepApps:+$("kapp").checked}));
 on("clogs",async()=>{if(await ask("Clear logs?","Deletes the logs, update history and last report.",{ok:"Clear",danger:1}))await sys("clear_logs","Logs cleared")});
 

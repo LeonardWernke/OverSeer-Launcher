@@ -1436,6 +1436,14 @@ void ui_render_app_manage(void) {
     } else {
         snprintf(line1, sizeof(line1), "Version not known");
     }
+    const uint8_t radio = has_app ? rlp_inst_app_radio() : 0U;
+    if (radio != 0U) {
+        const size_t at = strlen(line1);
+        const bool off = radio >= RLP_INST_RADIO_NO_WIFI;
+        const uint8_t which = off ? radio >> 2 : radio;
+        snprintf(line1 + at, sizeof(line1) - at, "  |  %s%s", which == 3U ? "Wi-Fi, BT" : which == 1U ? "Wi-Fi" : "Bluetooth",
+                 off ? " blocked" : "");
+    }
     ui_one_line(ui_label(body, 0, 6, cw, &lv_font_montserrat_12, p.muted, line1),
                 &lv_font_montserrat_12);
 

@@ -151,3 +151,30 @@ bool rlp_eye_timeline(uint32_t t_ms, rlp_eye_pose_t *out) {
     if (out) *out = p;
     return alive;
 }
+
+#define IDLE_LOOK_MS  2600U
+#define IDLE_MOVE_MS  160U
+#define IDLE_BLINK_MS 260U
+
+static void idle_target(uint32_t k, int32_t *x, int32_t *y) {
+    uint32_t h = (k + 1U) * 2654435761U;
+    h ^= h >> 15;
+    *x = k % 4U == 0U ? 0 : (int32_t)(h % 77U) - 38;
+    *y = k % 4U == 0U ? 0 : (int32_t)((h >> 8) % 27U) - 13;
+}
+
+void rlp_eye_idle(uint32_t t_ms, rlp_eye_pose_t *out) {
+    const uint32_t k = t_ms / IDLE_LOOK_MS, t = t_ms % IDLE_LOOK_MS;
+    int32_t x0, y0, x1, y1;
+    idle_target(k == 0U ? 0U : k - 1U, &x0, &y0);
+    idle_target(k, &x1, &y1);
+    const int32_t e = ease_in_out(seg_u(t, 0U, IDLE_MOVE_MS));
+    out->gaze_x = (int16_t)lerp_i32(x0, x1, e);
+    out->gaze_y = (int16_t)lerp_i32(y0, y1, e);
+    out->scale_q8 = 256U;
+    out->open = 255U;
+    if (k % 2U == 1U && t >= IDLE_LOOK_MS - IDLE_BLINK_MS) {
+        const uint32_t b = t - (IDLE_LOOK_MS - IDLE_BLINK_MS), half = IDLE_BLINK_MS / 2U;
+        out->open = (uint8_t)(b < half ? 255U - b * 255U / half : (b - half) * 255U / half);
+    }
+}

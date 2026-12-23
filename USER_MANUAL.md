@@ -41,6 +41,9 @@ This needs bootloader version 5, flashed once over USB. An app that keeps crashi
 ## Apps on their side or upside down
 
 - **Size fix, automatic:** some apps turn the picture but keep the upright size, so it is cropped and on its side. OverSeer finds that in the program and corrects it during the install. Install the app again if it was installed before.
+- **Settings > Advanced > Start animation:** off starts OverSeer without the eye. On plays it after power-on, RESET and at the first start.
+- **Settings > Advanced > Idle screen:** a dim eye or a dark screen when the display sleeps.
+- **Settings > Advanced > Apps: Wi-Fi** and **Apps: Bluetooth:** block a radio for apps you install from then on. Install an app again to change it.
 - **Settings > Advanced > Turn new apps:** turns the picture of every app you install from then on by 180 degrees. Touch does not turn with it; calibrate it in the app if the app can do that.
 
 ## Self-destruct

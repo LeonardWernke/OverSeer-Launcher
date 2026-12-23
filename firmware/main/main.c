@@ -150,9 +150,14 @@ void app_main(void) {
                             cfg->touch_invert_y != 0, cfg->touch_swap_xy != 0);
 
     const rlp_fw_meta_t *fw = rlp_update_get_meta();
-    rlp_ui_boot_show(fw->version, fw->hw_id);
-    rlp_ui_boot_update(25, "Validated partitions & boot state...");
-    vTaskDelay(pdMS_TO_TICKS(150));
+    /* The eye is for a hard reset and for the first start. A return from an app goes straight on. */
+    const bool eye = rlp_pref_get(RLP_PREF_START_EYE) != 0U &&
+                     (ota->cold_start || rlp_pref_get(RLP_PREF_STARTED) == 0U);
+    if (eye) {
+        rlp_ui_boot_show(fw->version, fw->hw_id);
+        rlp_ui_boot_update(25, "Validated partitions & boot state...");
+        vTaskDelay(pdMS_TO_TICKS(150));
+    }
 
     rlp_sys_set_state(RLP_SYS_DIAGNOSTICS);
     if (ota->pending_verify) {
@@ -229,7 +234,8 @@ void app_main(void) {
         }
 
         rlp_ui_boot_update(100, "Ready");
-        rlp_ui_boot_finish();
+        if (eye) rlp_ui_boot_finish();
+        if (rlp_pref_get(RLP_PREF_STARTED) == 0U) rlp_pref_set(RLP_PREF_STARTED, 1U);
 
         if (touch_ok && !rlp_cfg_touch_cal_usable(rlp_cfg_get())) {
             rlp_touch_calibrate_and_save();
@@ -239,6 +245,7 @@ void app_main(void) {
 
         rlp_sys_set_state(RLP_SYS_RUNNING);
         rlp_app_ui_show_home();
+        rlp_log_event(RLP_LOG_INFO, "boot", "Home after %u ms", (unsigned)(esp_timer_get_time() / 1000));
         rlp_launcher_bkp_start_auto();
     }
 

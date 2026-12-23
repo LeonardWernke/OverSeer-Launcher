@@ -38,6 +38,9 @@ char rlp_eye_char(int x, int y, const rlp_eye_pose_t *pose, rlp_eye_tone_t *tone
  */
 bool rlp_eye_timeline(uint32_t t_ms, rlp_eye_pose_t *out);
 
+/** Endless pose for the idle screen: looks around and blinks now and then. */
+void rlp_eye_idle(uint32_t t_ms, rlp_eye_pose_t *out);
+
 #ifdef __cplusplus
 }
 #endif

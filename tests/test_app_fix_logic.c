@@ -172,6 +172,39 @@ int main(int argc, char **argv) {
     in[3000] ^= 1U;
     run(in, len - 5U, true, 512, &f, &o);
     assert(f.damaged);
+    /* Radio marks: counted always, changed only on request, and never two alike */
+    static const uint8_t WIFI[4] = { 0x4F, 0x3F, 0x2F, 0x1F }, BT[4] = { 0xAD, 0xBE, 0xDE, 0xFA };
+    for (uint8_t block = 0; block < 4U; ++block) {
+        for (uint32_t second = 2000; second < 2100; ++second) { /* Across the block border */
+            uint8_t body[3000];
+            memset(body, 0x11, sizeof(body));
+            memcpy(body + 500, WIFI, 4);
+            memcpy(body + second, WIFI, 4);
+            memcpy(body + 700, BT, 4);
+            memcpy(body + 2500, BT, 4);
+            len = make(in, 4096, body, sizeof(body), 100);
+            rlp_fix_init(&f, false, store, &o);
+            f.block = block;
+            o.len = 0;
+            assert(rlp_fix_feed(&f, in, len) && rlp_fix_complete(&f) && rlp_fix_finish(&f));
+            bool ok;
+            assert(!f.damaged && rlp_fix_blocked(&f) && f.wifi == 2 && f.bt == 2);
+            assert(check_image(buf, &ok) == len && ok);
+            const uint8_t *q = buf + 132;
+            const bool w = (block & RLP_RADIO_WIFI) != 0, b = (block & RLP_RADIO_BT) != 0;
+            assert((memcmp(q + 500, q + second, 4) != 0) == w && (memcmp(q + 500, WIFI, 4) != 0) == w);
+            assert((memcmp(q + 700, q + 2500, 4) != 0) == b && (memcmp(q + 700, BT, 4) != 0) == b);
+            rlp_fix_free(&f);
+        }
+    }
+    /* One copy only: the caller must refuse the app */
+    len = make(in, 4096, WIFI, 4, 100);
+    rlp_fix_init(&f, false, store, &o);
+    f.block = RLP_RADIO_WIFI;
+    o.len = 0;
+    assert(rlp_fix_feed(&f, in, len) && rlp_fix_finish(&f) && !rlp_fix_blocked(&f));
+    f.block = RLP_RADIO_BT;
+    assert(rlp_fix_blocked(&f));
     printf("PASS app fix logic\n");
     return 0;
 }
