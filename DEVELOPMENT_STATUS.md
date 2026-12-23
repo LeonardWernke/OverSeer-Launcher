@@ -1,5 +1,7 @@
 # DEVELOPMENT_STATUS.md — OverSeer Foundation v1.0 (`v2.0.0`, schema `v4`)
 
+> This is the state of version 2.0.0. For what came later see [CHANGELOG.md](CHANGELOG.md) and [README.md](README.md).
+
 Classifications per §13: `IMPLEMENTED`, `COMPILED`, `SOFTWARE TESTED`, `HARDWARE TESTED`, `SIMULATED`, `AWAITING INTERACTIVE CONFIRMATION`, `BLOCKED`, `DEFERRED`.
 
 | Subsystem / Feature | Status | Evidence / Notes |
@@ -22,7 +24,6 @@ Classifications per §13: `IMPLEMENTED`, `COMPILED`, `SOFTWARE TESTED`, `HARDWAR
 | Signed Release Pipeline (`sign_release.py`, `generate_manifest.py`, `release.py`) | `SOFTWARE TESTED` | Produced verified signed `release/` bundle (`firmware.bin`, `.sig`, `manifest.json`, `release_pub.pem`, `SHA256SUMS`, `RELEASE_NOTES.md`) with zero private-key leakage |
 | GitHub Actions CI (`.github/workflows/ci.yml`) | `IMPLEMENTED` | Runs `host_tests.py`, `gcc -std=gnu11 -Wall -Wextra -Werror tests/test_core_logic.c`, PlatformIO build, budget check, unsigned CI artifact (no privkey in CI) |
 | Embedded Web UI (PIN, token+CSRF, `429`, `/api/diag`, `/api/pubkey`) | `HARDWARE TESTED` (`10/10` live checks) / `COMPILED` (configurable PIN) | Custom 6-digit PIN in isolated `rlp_sec/web_pin` (`SETTINGS -> Set PIN` or Web UI); clears back to random per-boot; invalidates active sessions on change |
-| Foundation OS Module Registry (`module_manager.h/.c`) | `COMPILED` | 9-state lifecycle (`DISCOVERED..OFFLINE`), GPIO/deps/flash/RAM/permission/profile declarations; native plugins disabled |
 | Host Python suite (`scripts/host_tests.py`) | `SOFTWARE TESTED` | **PASS** (11 hardening invariants + manifest/ECDSA/wrong-key rejection + budget `<=78%` + secret scan) |
 | Core C unit tests (`tests/test_core_logic.c`) | `IMPLEMENTED` (CI unblocked; local `winget` blocked) | Local `winget` user-scope install blocked in elevated shell; unblocked via GitHub Actions `gcc` CI |
 | Secure Boot v2 / Flash Encryption | `DEFERRED` | Intentionally deferred (irreversible eFuses) |

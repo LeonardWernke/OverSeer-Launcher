@@ -13,8 +13,7 @@ OverSeer is a native **ESP-IDF 5.5.3 + LVGL 8.3** dual-OTA network bootloader an
 |  configuration_manager (v4 CRC32)       storage_manager (NVS/SPIFFS) |
 |  network_manager (STA + backoff)        github_manager (HTTPS TLS)   |
 |  update_manager / ota_txn_logic / crypto_verify / manifest_logic     |
-|  module_manager (lifecycle + resource/permission declarations)       |
-|  modular_managers (lib / app / resource-package registries)          |
+|  app_manager (install, downloads, updates, app list, flash space)    |
 +----------------------------------------------------------------------+
 |                        Hardware Drivers (HAL)                        |
 |  ili9341_driver (HSPI + LEDC BL) | xpt2046_driver | sd_driver (VSPI) |
@@ -46,9 +45,3 @@ OverSeer is a native **ESP-IDF 5.5.3 + LVGL 8.3** dual-OTA network bootloader an
 | `seerfs` | `0x160000` | 64 KB | Keys, backups, logs, diagnostic snapshots |
 
 The firmware detects at run time whether `ota_0` and `ota_1` differ in size (home layout vs legacy equal-size `partitions/partitions_dual_ota_4mb.csv`). Backup launchers are kept on SD under `/launcher`. Moving an existing board to the new layout requires USB once (`scripts/migrate_layout.py`).
-
-## Module Lifecycle (`firmware/core/module_manager/module_manager.h`)
-Metadata-only OS registry (native downloadable executable plugins remain **disabled**):
-`DISCOVERED -> VALIDATING -> DEPENDENCIES_CHECKED -> INITIALIZING -> SELF_TEST -> READY -> RUNNING -> STOPPING -> OFFLINE`.
-
-Every registered module declares `id`, `title`, `version`, `phase_label`, `hw_note`, `gpio_pins`, `deps`, `min_fw_ver`, `flash_est_kb`, `ram_est_kb`, `permissions`, `build_profile`, and `lifecycle`.

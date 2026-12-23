@@ -12,7 +12,7 @@
 
 OverSeer lives in its own flash slot and keeps one app next to it. **RESET brings you back**, whatever the app does with the screen. It is native ESP-IDF 5.5.3 with LVGL 8.3, made for the **Sunton `ESP32-2432S024R`** (2.4" "CYD", 4 MB flash, no PSRAM). Nine more boards build, but are [not tested yet](HARDWARE_COMPATIBILITY.md).
 
-![Screens: Home, Get apps, versions, install, Files, Settings, App space, Web access](docs/images/screens.png)
+![Screens: Home, Get apps, app info, install, Downloads, My apps, installed app, Advanced, Files, Settings, Web access, idle eye](docs/images/screens.png)
 
 ![Web page: ASCII eye, installed app and app list](docs/images/web.png)
 
@@ -23,6 +23,8 @@ OverSeer lives in its own flash slot and keeps one app next to it. **RESET bring
 | | |
 | :--- | :--- |
 | **Get apps** | On the `ESP32-2432S024R`, starts with **Picks**: apps with a build for this board. Also browse the [LauncherHub](https://launcherhub.net) list with descriptions, on the screen or the web page, then install, or download several to the SD card in the background. Downloads go on after a restart |
+| **Updates for apps** | Looks about once a day for newer versions of the apps on the SD card that came from the list, and downloads them all with one button |
+| **App switcher** | Installed apps stay on the SD card. Switch to another one in about 10 to 20 seconds, with its data |
 | **Manage apps** | See the installed version, check for updates, go back to an older version, or remove the app with its data |
 | **Compatibility** | Each app gets its own settings partition and the data partitions it expects. For apps with a separate build for this board, OverSeer picks that one, so touch works |
 | **Other sources** | `.bin` files on the SD card, any `https://` address, or a file sent straight from your browser |
@@ -35,11 +37,12 @@ OverSeer lives in its own flash slot and keeps one app next to it. **RESET bring
 | **Remote access** | Reach the web page from outside through your own private network, without an open router port. [How](docs/REMOTE_ACCESS.md) |
 | **Safe updates** | Launcher updates must be signed with your key. A bad one rolls back by itself |
 | **Recovery** | The bootloader repairs a damaged partition table and stops an app that crashes again and again. A launcher backup is kept on the SD card |
+| **Radio switches** | Keep newly installed apps from starting Wi-Fi or Bluetooth. [Limits](KNOWN_ISSUES.md) |
 | **Display fixes** | Corrects a known sideways picture during the install, and can turn apps by 180 degrees |
 | **RESET button** | Brings OverSeer back, or stays in the app: your choice |
 | **Self-destruct** | Erase the board from the web page, or by itself when you do not check in. Off until you set a code at the screen |
 | **Clock** | Time in the title bar and a large ASCII clock, with time zones and summer time |
-| **Comfort** | Autostart, screen sleep, four themes, large buttons |
+| **Comfort** | Autostart, screen sleep or an idle eye, upright picture, four themes, large buttons. Ready about 1.5 s after a return from an app; the start animation can be switched off |
 
 ## Get started
 
@@ -84,7 +87,7 @@ The launcher changes the partition table for each app, so an app gets the data a
 
 ## Status
 
-Tested on the board: app list, installs from the internet and SD card (up to 4 MB images with data), data save and restore, file manager, return with RESET and with BOOT, a large app (Tactility with its data) with interrupted switches and a damaged copy, HTTPS page and its PIN lock.
+Tested on the board: app list, downloads that go on after a restart or a broken connection, the update check for apps, the Wi-Fi and Bluetooth switches with one app, installs from the internet and SD card (up to 4 MB images with data), data save and restore, file manager, return with RESET and with BOOT, a large app (Tactility with its data) with interrupted switches and a damaged copy, HTTPS page and its PIN lock.
 
 Not tested on the board yet: a real self-destruct, how corrected and turned pictures look, web page actions after login, a device joining the hotspot, a signed launcher update on the new flash layout, and how each third-party app runs. Known problems: [KNOWN_ISSUES.md](KNOWN_ISSUES.md).
 

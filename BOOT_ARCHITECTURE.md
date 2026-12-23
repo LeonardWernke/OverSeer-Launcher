@@ -26,7 +26,7 @@ app_main() [firmware/main/main.c]
    |-- 7. Display (ILI9341 HSPI + LEDC BL + ID4 probe) + Touch (XPT2046) + LVGL Boot Screen
    |-- 8. Diagnostics Manager & Offline Boot Health Gate (flash, partitions, app img, HW compat, NVS, heap >=32 KB)
    |--    (NEVER requires Wi-Fi, GitHub, SNTP, SD, or touch — auto-rolls back PENDING_VERIFY on critical fail!)
-   |-- 9. Module Registry (14 Phase 2-7 placeholders + Settings Core) + per-boot Web Admin PIN
+   |-- 9. Web Admin PIN
    |
    +--> If BOOT held OR crash_fails >= 3 OR critical health gate failed:
    |        --> OFFLINE RECOVERY MODE (diag snapshot, logs, Restore, Rollback, Reboot; Wi-Fi OFF)
