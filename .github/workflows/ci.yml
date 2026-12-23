@@ -4,7 +4,6 @@ on:
   push:
     branches: [ main ]
   pull_request:
-    branches: [ main ]
 
 # Private signing keys are intentionally NEVER exposed to ordinary CI jobs.
 permissions:
