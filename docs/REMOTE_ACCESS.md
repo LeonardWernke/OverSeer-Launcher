@@ -26,7 +26,7 @@ your phone or laptop --(private network)--> computer at home --(HTTPS, checked c
 
    It prints an `https://` address that works only for devices in your private network.
 
-Any other VPN into your home works as well. With a VPN that reaches the whole home network, you do not need the bridge: open the board's own address.
+Any other VPN into your home works as well. If it uses its own host name, start the bridge with `--name <host name>`. With a VPN that reaches the whole home network, you do not need the bridge: open the board's own address.
 
 ## Keep it safe
 

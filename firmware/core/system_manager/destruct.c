@@ -235,7 +235,15 @@ bool rlp_destruct_poll(void) {
             if (s_st.on_min % SAVE_MIN == 0U) changed = true;
         }
         d.on_min = s_st.on_min;
-        if (s_grace_end == 0 && rlp_dead_left_min(&d, now) == 0U) {
+        const bool over = rlp_dead_left_min(&d, now) == 0U;
+        if (s_grace_end > 0 && !over && s_fire_at == 0) {
+            /* The clock was wrong and has been corrected */
+            s_grace_end = 0;
+            s_st.late = 0;
+            changed = true;
+            rlp_log_event(RLP_LOG_WARN, "dead", "Clock corrected: countdown stopped");
+        }
+        if (s_grace_end == 0 && over) {
             s_grace_end = t + (int64_t)(s_st.late ? SHORT_GRACE_S : RLP_DESTRUCT_GRACE_S) * 1000000;
             s_st.late = 1;
             changed = true;

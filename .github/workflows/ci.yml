@@ -125,6 +125,12 @@ jobs:
             -o /tmp/test_destruct_logic
           /tmp/test_destruct_logic
           gcc -std=gnu11 -Wall -Wextra -Werror \
+            -Itests/stubs -Ifirmware/core \
+            tests/test_destruct.c \
+            firmware/core/system_manager/destruct_logic.c \
+            -o /tmp/test_destruct
+          /tmp/test_destruct
+          gcc -std=gnu11 -Wall -Wextra -Werror \
             -Ifirmware/core -Iloader \
             tests/test_app_fix_logic.c \
             firmware/core/app_manager/app_fix_logic.c \

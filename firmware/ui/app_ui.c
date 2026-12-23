@@ -1028,12 +1028,12 @@ void rlp_app_ui_show_wipe_error(const char *msg) {
     lv_obj_clear_flag(scr, LV_OBJ_FLAG_SCROLLABLE);
 
     lv_obj_t *t = ui_label(scr, 0, 0, ui_disp_w() - 16, &lv_font_montserrat_20, p.text,
-                           "Wipe incomplete");
+                           msg ? "Wipe incomplete" : "Update incomplete");
     lv_obj_set_style_text_align(t, LV_TEXT_ALIGN_CENTER, 0);
     lv_obj_align(t, LV_ALIGN_CENTER, 0, -36);
 
     lv_obj_t *s = ui_label(scr, 0, 0, ui_disp_w() - 32, &lv_font_montserrat_12, p.muted,
-                           msg ? msg : "Erase or verify failed");
+                           msg ? msg : "Please restart.");
     lv_label_set_long_mode(s, LV_LABEL_LONG_WRAP);
     lv_obj_set_style_text_align(s, LV_TEXT_ALIGN_CENTER, 0);
     lv_obj_align(s, LV_ALIGN_CENTER, 0, 4);

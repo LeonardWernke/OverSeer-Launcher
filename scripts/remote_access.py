@@ -38,6 +38,12 @@ def parse_cert(text: str) -> bytes:
     return raw
 
 
+def host_ok(host: str, extra: str) -> bool:
+    """A foreign name that points to this computer (DNS rebinding) must not reach the board."""
+    name = host.rsplit(":", 1)[0].lower().rstrip(".")
+    return name in ("127.0.0.1", "localhost") or name.endswith(".ts.net") or (extra != "" and name == extra.lower())
+
+
 class WrongBoard(Exception):
     pass
 
@@ -63,7 +69,8 @@ class BoardConnection(http.client.HTTPSConnection):
 class Bridge(ThreadingHTTPServer):
     daemon_threads = True
 
-    def __init__(self, listen, board: str, port: int, pin: bytes):
+    def __init__(self, listen, board: str, port: int, pin: bytes, name: str = ""):
+        self.name = name
         self.board, self.port, self.pin = board, port, pin
         self.one = threading.Lock()  # The board has memory for one request at a time
         super().__init__(listen, Handler)
@@ -88,6 +95,8 @@ class Handler(BaseHTTPRequestHandler):
         # A page of another site must not use the bridge through the browser of the user.
         if self.headers.get("Sec-Fetch-Site", "same-origin") not in ("same-origin", "none"):
             return self._fail(403, "Open this address directly.")
+        if not host_ok(self.headers.get("Host", ""), self.server.name):
+            return self._fail(403, "Unknown name. Start the bridge with --name for your own one.")
         if not self.path.startswith("/") or self.headers.get("Transfer-Encoding"):
             return self._fail(400, "Bad request")
         try:
@@ -147,6 +156,7 @@ def main() -> int:
     ap.add_argument("--board", required=True, help="IPv4 address of the board")
     ap.add_argument("--cert", required=True, help="Fingerprint from Settings > Web access")
     ap.add_argument("--port", type=int, default=8480, help="Port on this computer (default 8480)")
+    ap.add_argument("--name", default="", help="Host name of your own reverse proxy or VPN, if it is not *.ts.net")
     a = ap.parse_args()
     try:
         board = str(ipaddress.IPv4Address(a.board))
@@ -154,7 +164,7 @@ def main() -> int:
     except ValueError as e:
         ap.error(str(e))
     try:
-        srv = Bridge(("127.0.0.1", a.port), board, 443, pin)
+        srv = Bridge(("127.0.0.1", a.port), board, 443, pin, a.name)
     except (OSError, socket.error) as e:
         print(f"Cannot use port {a.port}: {e}", file=sys.stderr)
         return 1

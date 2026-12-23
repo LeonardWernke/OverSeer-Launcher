@@ -269,23 +269,32 @@ static esp_err_t erase_and_verify_part(esp_partition_type_t type,
     return ESP_OK;
 }
 
-/* Files of OverSeer on the card. The names in a folder are read anew after each delete. */
+/* Files of OverSeer on the card. The names in a folder are read anew after each delete.
+ * Whatever cannot be deleted stays at the front of the folder and is skipped: the rest still goes. */
 static bool delete_tree(char *path, size_t cap, int depth) {
     DIR *d = depth < 4 ? opendir(path) : NULL;
     if (!d) return false;
     const size_t len = strlen(path);
-    bool ok = true;
+    uint32_t kept = 0;
+    uint32_t at = 0;
     struct dirent *e;
-    while (ok && (e = readdir(d)) != NULL) {
+    while ((e = readdir(d)) != NULL) {
+        if (at++ < kept) continue;
+        bool ok;
         if ((size_t)snprintf(path + len, cap - len, "/%s", e->d_name) >= cap - len) ok = false;
         else if (e->d_type == DT_DIR) ok = delete_tree(path, cap, depth + 1);
         else ok = unlink(path) == 0;
         path[len] = '\0';
         feed_wdt_if_subscribed();
+        if (!ok) {
+            kept++;
+            continue;
+        }
         rewinddir(d);
+        at = 0;
     }
     closedir(d);
-    return ok && rmdir(path) == 0;
+    return kept == 0U && rmdir(path) == 0;
 }
 
 static esp_err_t wipe(bool with_sd, bool decoy) {
@@ -368,7 +377,7 @@ static esp_err_t wipe(bool with_sd, bool decoy) {
         char msg[112];
         snprintf(msg, sizeof(msg), "Failed: %s.%s", failed, with_sd ? "" : " SD card was not touched.");
         rlp_log_event(RLP_LOG_ERR, "wipe", "Device wipe incomplete: %s", failed);
-        rlp_app_ui_show_wipe_error(msg);
+        rlp_app_ui_show_wipe_error(decoy ? NULL : msg);
         rlp_update_release_op(RLP_FLASH_OP_WIPE);
         return ESP_FAIL;
     }

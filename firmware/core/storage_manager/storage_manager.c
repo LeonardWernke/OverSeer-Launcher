@@ -113,8 +113,7 @@ void rlp_storage_sd_unmount(void) {
 esp_err_t rlp_storage_ensure_sd_layout(void) {
     if (!s_info.sd_ok) return ESP_ERR_INVALID_STATE;
     const char *dirs[] = {
-        "/sdcard/firmware", "/sdcard/launcher", "/sdcard/backups", "/sdcard/libs",
-        "/sdcard/apps", "/sdcard/reports", "/sdcard/recovery"
+        "/sdcard/firmware", "/sdcard/launcher"
     };
     for (size_t i = 0; i < sizeof(dirs) / sizeof(dirs[0]); ++i) {
         struct stat st;

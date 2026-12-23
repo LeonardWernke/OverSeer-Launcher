@@ -57,6 +57,8 @@ What it cannot do:
 - The switch works **only while OverSeer runs**. While an app runs or the power is off, nothing is erased; OverSeer catches up at its next start when the clock is set.
 - While the switch is on, autostart waits: OverSeer has to run to get the time.
 - The board has no clock battery. Without Wi-Fi, only the time OverSeer was switched on counts.
+- The reminder and the 15 minute countdown are visible to anyone who holds the board, also with the red herring. Only the erasing itself is hidden.
+- Wrong codes lock the check-in as well. If someone keeps entering wrong ones, you cannot check in for up to an hour.
 - Other files on the SD card stay. Deleted files on a card can often be recovered with special tools.
 - Someone who takes the board can keep it without power, or read the flash with a USB cable.
 

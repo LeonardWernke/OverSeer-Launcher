@@ -1,0 +1,161 @@
+/* The whole life of the dead man's switch on the PC, with a clock the test can turn. Nothing is erased:
+ * rlp_destruct_poll() only says when the UI task would do it. */
+#include <stdio.h>
+#include <string.h>
+#include <time.h>
+
+static time_t s_clock; /* Seconds, 0: not set */
+#define time(x) s_clock
+#include "../firmware/core/system_manager/destruct.c"
+#undef time
+
+static int64_t         s_now;
+static uint8_t         s_flash[256];
+static size_t          s_flash_len;
+static bool            s_flash_bad;
+static rlp_wipe_mark_t s_mark;
+static int             s_bad;
+
+int64_t esp_timer_get_time(void) { return s_now; }
+void esp_fill_random(void *b, size_t n) { memset(b, 0x5A, n); }
+SemaphoreHandle_t xSemaphoreCreateMutex(void) { static int m; return &m; }
+void xSemaphoreTake(SemaphoreHandle_t s, int w) { (void)w; if ((*s)++) { printf("DEADLOCK\n"); s_bad++; } }
+void xSemaphoreGive(SemaphoreHandle_t s) { (*s)--; }
+void rlp_log_event(int l, const char *t, const char *f, ...) { (void)l; (void)t; (void)f; }
+rlp_wipe_mark_t rlp_update_get_wipe_mark(void) { return s_mark; }
+int mbedtls_pkcs5_pbkdf2_hmac_ext(int md, const unsigned char *pw, size_t n, const unsigned char *salt, size_t sl,
+                                  unsigned int r, unsigned int kl, unsigned char *out) {
+    (void)md; (void)sl; (void)r;
+    memset(out, 0, kl);
+    for (size_t i = 0; i < n; ++i) out[i] = (unsigned char)(pw[i] ^ salt[i]);
+    return 0;
+}
+esp_err_t nvs_open(const char *ns, int m, nvs_handle_t *h) { (void)ns; (void)m; *h = 1; return ESP_OK; }
+esp_err_t nvs_get_blob(nvs_handle_t h, const char *k, void *o, size_t *n) {
+    (void)h; (void)k;
+    if (!s_flash_len) return ESP_ERR_NOT_FOUND;
+    memcpy(o, s_flash, s_flash_len);
+    *n = s_flash_len;
+    return ESP_OK;
+}
+esp_err_t nvs_set_blob(nvs_handle_t h, const char *k, const void *i, size_t n) {
+    (void)h; (void)k;
+    if (s_flash_bad) return ESP_FAIL;
+    memcpy(s_flash, i, n);
+    s_flash_len = n;
+    return ESP_OK;
+}
+esp_err_t nvs_commit(nvs_handle_t h) { (void)h; return ESP_OK; }
+void nvs_close(nvs_handle_t h) { (void)h; }
+
+#define CHECK(x) do { if (!(x)) { printf("FAIL line %d: %s\n", __LINE__, #x); s_bad++; } } while (0)
+
+/* Restart: RAM is lost, flash stays. The clock starts unset. */
+static void restart(void) {
+    memset(&s_st, 0, sizeof(s_st));
+    s_now = s_locked_until = s_grace_end = s_fire_at = s_min_mark = s_next_poll = 0;
+    s_clock = 0;
+    rlp_destruct_init();
+}
+
+/* Lets time pass in steps of 10 s. True: it would erase now. */
+static bool run(int64_t seconds) {
+    for (int64_t i = 0; i < seconds; i += 10) {
+        s_now += 10000000;
+        if (s_clock) s_clock += 10;
+        if (rlp_destruct_poll()) return true;
+    }
+    return false;
+}
+
+static rlp_destruct_status_t st(void) { rlp_destruct_status_t s; rlp_destruct_get(&s); return s; }
+
+static void fresh(uint8_t days, bool remote) {
+    s_flash_len = 0;
+    s_mark = RLP_WIPE_MARK_NONE;
+    restart();
+    s_clock = 1800000000;
+    CHECK(rlp_destruct_set_code("246802") == ESP_OK);
+    CHECK(rlp_destruct_config("246802", remote, true, days) == ESP_OK);
+}
+
+int main(void) {
+    const int64_t H = 3600, D = 86400;
+
+    /* Off: nothing ever happens */
+    restart();
+    s_clock = 1800000000;
+    CHECK(!run(40 * D));
+    CHECK(rlp_destruct_fire("246802", false) == ESP_ERR_NOT_FOUND);
+    fresh(0, true);
+    CHECK(!run(40 * D));
+
+    /* Reminder, countdown, erase */
+    fresh(3, false);
+    CHECK(!run(2 * D - H) && !st().warn);
+    CHECK(!run(2 * H) && st().warn && !st().grace);
+    CHECK(!run(23 * H) && st().grace && st().grace_s <= 900U);
+    CHECK(run(16 * 60));
+
+    /* The code stops the countdown and starts the time again */
+    fresh(1, false);
+    CHECK(!run(D + 60) && st().grace);
+    CHECK(rlp_destruct_check_in("246801") == ESP_ERR_INVALID_CRC && st().grace);
+    CHECK(rlp_destruct_check_in("246802") == ESP_OK && !st().grace);
+    CHECK(!run(D - 120));
+
+    /* Restarts do not gain time: a long absence, then a shorter countdown */
+    fresh(1, false);
+    CHECK(!run(D + 60) && st().grace);
+    restart();
+    s_clock = 1800000000 + 2 * D;
+    CHECK(!run(20) && st().grace && st().grace_s <= 120U);
+    CHECK(run(130));
+
+    /* Without a clock only the time switched on counts */
+    fresh(1, false);
+    restart();
+    CHECK(!run(12 * H) && !st().grace && !st().clock_set);
+    restart();
+    CHECK(!run(11 * H) && !st().grace);
+    CHECK(run(2 * H));
+
+    /* A clock that jumps ahead and is corrected must not erase */
+    fresh(3, false);
+    CHECK(!run(H));
+    s_clock += 400 * D;
+    CHECK(!run(60) && st().grace);
+    s_clock -= 400 * D;
+    CHECK(!run(20) && !st().grace);
+    CHECK(!run(D));
+
+    /* The web page needs its permission */
+    fresh(0, false);
+    CHECK(rlp_destruct_fire("246802", true) == ESP_ERR_NOT_ALLOWED && !run(60));
+    fresh(0, true);
+    CHECK(rlp_destruct_fire("246801", true) == ESP_ERR_INVALID_CRC && !run(60));
+    CHECK(rlp_destruct_fire("246802", true) == ESP_OK && run(20) && st().decoy);
+
+    /* Lock: kept over a restart, longer each time, and no free tries when the flash is broken */
+    fresh(0, true);
+    for (int i = 0; i < 5; ++i) CHECK(rlp_destruct_fire("246801", true) == ESP_ERR_INVALID_CRC);
+    CHECK(rlp_destruct_fire("246802", true) == ESP_ERR_INVALID_STATE && st().locked_s == 60U);
+    restart();
+    CHECK(rlp_destruct_fire("246802", true) == ESP_ERR_INVALID_STATE);
+    run(70);
+    CHECK(rlp_destruct_fire("246801", true) == ESP_ERR_INVALID_CRC && st().locked_s == 120U);
+    run(130);
+    s_flash_bad = true;
+    CHECK(rlp_destruct_fire("246802", true) == ESP_FAIL && !run(20));
+    s_flash_bad = false;
+    CHECK(rlp_destruct_check_in("246802") == ESP_OK);
+
+    /* An erase that lost power goes on, also when the settings are gone already */
+    s_flash_len = 0;
+    s_mark = RLP_WIPE_MARK_DECOY;
+    restart();
+    CHECK(run(10) && st().decoy);
+
+    printf(s_bad ? "%d problems\n" : "PASS self-destruct life cycle\n", s_bad);
+    return s_bad != 0;
+}

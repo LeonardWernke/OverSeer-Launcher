@@ -85,7 +85,12 @@ def main():
     assert seen[-1][2]["x-rlp-token"] == "t" and seen[-1][2]["x-rlp-csrf"] == "c"
     assert ask(port, "GET", "/busy")[0].status == 429
 
+    for host in ("localhost:8480", "home.tail1234.ts.net"):
+        assert ask(port, "GET", "/", headers={"Host": host})[0].status == 200, host
     n = len(seen)
+    for host in ("evil.example", "evil-ts.net", "ts.net.evil.example", "127.0.0.1.evil.example"):
+        assert ask(port, "GET", "/", headers={"Host": host})[0].status == 403, host
+    assert ra.host_ok("board.home:443", "board.home") and not ra.host_ok("", "")
     assert ask(port, "POST", "/x", b"1", {"Sec-Fetch-Site": "cross-site"})[0].status == 403
     assert ask(port, "POST", "/x", b"", {"Content-Length": "99999999"})[0].status == 413
     wrong = start(ra.Bridge(("127.0.0.1", 0), "127.0.0.1", bport, bytes(8)))

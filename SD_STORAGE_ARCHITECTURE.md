@@ -10,7 +10,7 @@ RL_STORAGE
  │    ├── rlp_keys : Key version + persistent revocation list
  │    └── rlp_sec  : Isolated write-only GitHub PAT (never backed up/exported)
  │
- ├── SPIFFS (/storage, 345 KB usable internal flash)
+ ├── SPIFFS (/storage, 64 KB partition `seerfs`)
  │    ├── release_pub.pem / release_pub.bak   (protected)
  │    ├── pending_pub.pem / pending_pub.tmp   (protected)
  │    ├── config_backup.bin / .tmp            (protected, atomic swap)
@@ -19,11 +19,8 @@ RL_STORAGE
  │
  └── microSD (/sdcard, optional VSPI: SCK=18, MOSI=23, MISO=19, CS=5)
       ├── /sdcard/firmware/   (staged firmware binaries + manifests + .sig)
-      ├── /sdcard/backups/    (config & diagnostic report backups)
-      ├── /sdcard/libs/       (verified resource/metadata bundles)
-      ├── /sdcard/apps/       (future application data packages)
-      ├── /sdcard/reports/    (exported logs & CSV/JSON reports)
-      └── /sdcard/recovery/   (offline recovery assets)
+      ├── /sdcard/launcher/   (backup of the launcher)
+      └── /sdcard/overseer/   (app data, large app and the launcher copy it needs; erased by a self-destruct)
 ```
 
 ## Reliability Rules
