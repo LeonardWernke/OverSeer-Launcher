@@ -20,6 +20,7 @@ typedef struct {
     void      (*on_status)(void *user, int status, uint32_t total_len);
     bool      (*on_data)(void *user, const uint8_t *data, size_t len);
     bool      (*should_cancel)(void *user);
+    bool        background; /* Pauses while any other request runs, if the server can resume */
 } rlp_http_stream_cfg_t;
 
 typedef struct {
@@ -30,6 +31,14 @@ typedef struct {
     bool     aborted;
     char     err[48];
 } rlp_http_stream_res_t;
+
+/* At the start, before the first request. */
+void rlp_http_stream_init(void);
+/* Around any other secure request: most boards have memory for one at a time. */
+void rlp_http_turn_take(void);
+void rlp_http_turn_give(void);
+/* Enough free memory for one more beside a running one? */
+bool rlp_http_room_for_two(void);
 
 /* Start SNTP once and wait up to wait_ms for a valid wall clock (required by TLS). */
 bool rlp_http_ensure_sntp(uint32_t wait_ms);

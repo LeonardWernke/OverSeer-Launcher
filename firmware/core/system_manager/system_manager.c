@@ -5,6 +5,7 @@
 #include <string.h>
 #include <sys/stat.h>
 #include <unistd.h>
+#include "app_manager/app_download.h"
 #include "app_manager/app_space.h"
 #include "app_ui.h"
 #include "esp_ota_ops.h"
@@ -313,6 +314,7 @@ static esp_err_t wipe(bool with_sd, bool decoy) {
     rlp_log_event(RLP_LOG_WARN, "wipe", "Starting device wipe (settings, files, app and its data; SD %s)",
                   with_sd ? "files too" : "kept");
     rlp_web_stop();
+    rlp_dl_cancel_all();
     rlp_net_stop();
     rlp_log_enable_file(false);
 

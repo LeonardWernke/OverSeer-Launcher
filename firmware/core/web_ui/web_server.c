@@ -8,6 +8,7 @@
 #include <strings.h>
 #include <sys/stat.h>
 #include <unistd.h>
+#include "app_manager/app_download.h"
 #include "app_manager/app_data.h"
 #include "app_manager/app_prefs.h"
 #include "app_manager/app_space.h"
@@ -948,6 +949,8 @@ static esp_err_t h_system(httpd_req_t *req) {
         send_json(req, "{\"ok\":true,\"msg\":\"Rebooting into Safe Mode\"}", 200);
         vTaskDelay(pdMS_TO_TICKS(200));
         rlp_sys_request_safe_mode("web_ui");
+    } else if (strcmp(a, "reboot") == 0 && rlp_dl_busy()) {
+        send_json(req, "{\"ok\":false,\"msg\":\"Downloads are running. Wait or cancel them\"}", 409);
     } else if (strcmp(a, "reboot") == 0) {
         send_json(req, "{\"ok\":true,\"msg\":\"Rebooting\"}", 200);
         vTaskDelay(pdMS_TO_TICKS(200));
@@ -1303,12 +1306,15 @@ static esp_err_t h_app_url(httpd_req_t *req) {
     snprintf(from.version, sizeof(from.version), "%.23s", json_str(root, "version"));
     snprintf(from.date, sizeof(from.date), "%.10s", json_str(root, "date"));
     esp_err_t err = rlp_inst_start_listed(url, name, flags, from.fid[0] ? &from : NULL);
+    if (err == ESP_OK && (flags & RLP_INST_F_SAVE_SD)) rlp_dl_hold();
     if (root) cJSON_Delete(root);
-    const char *msg = (err == ESP_OK) ? "Started. This page is offline until the download ends"
+    const char *msg = (err == ESP_OK) ? (flags & RLP_INST_F_SAVE_SD) ? "Added. Starts in 10 s"
+                                    : "Started. This page is offline until the download ends"
                     : (err == ESP_ERR_INVALID_ARG) ? "Need https:// URL"
                     : (err == ESP_ERR_NOT_FOUND) ? "No SD card"
                     : (err == ESP_ERR_NOT_ALLOWED) ? "Unsigned apps disabled"
-                    : "Busy or error";
+                    : (err == ESP_ERR_NO_MEM && (flags & RLP_INST_F_SAVE_SD)) ? "The download list is full"
+                    : "Busy, or already on its way";
     char resp[112];
     snprintf(resp, sizeof(resp), "{\"ok\":%s,\"msg\":\"%s\"}", err == ESP_OK ? "true" : "false", msg);
     send_json(req, resp, err == ESP_OK ? 200 : 400);
@@ -1348,6 +1354,19 @@ static esp_err_t h_app_status(httpd_req_t *req) {
     cJSON_AddNumberToObject(root, "space", rlp_wide_max_bytes());
     cJSON_AddBoolToObject(root, "large", plan.wide);
     cJSON_AddBoolToObject(root, "allowUnsigned", rlp_sec_get_allow_unsigned_apps());
+    rlp_dl_item_t *dl = malloc(sizeof(*dl) * RLP_DL_MAX);
+    const size_t dl_n = dl ? rlp_dl_list(dl, RLP_DL_MAX) : 0U;
+    cJSON *da = cJSON_AddArrayToObject(root, "dl");
+    for (size_t i = 0; i < dl_n; ++i) {
+        cJSON *o = cJSON_CreateObject();
+        cJSON_AddNumberToObject(o, "id", dl[i].id);
+        cJSON_AddNumberToObject(o, "state", dl[i].state);
+        cJSON_AddNumberToObject(o, "pct", dl[i].pct);
+        cJSON_AddStringToObject(o, "name", dl[i].name);
+        cJSON_AddStringToObject(o, "msg", dl[i].msg);
+        cJSON_AddItemToArray(da, o);
+    }
+    free(dl);
     cJSON *d = cJSON_AddObjectToObject(root, "data");
     cJSON_AddBoolToObject(d, "busy", ds.busy);
     cJSON_AddNumberToObject(d, "pct", ds.pct);
@@ -1382,6 +1401,16 @@ static esp_err_t h_app_action(httpd_req_t *req) {
         rlp_inst_cancel();
         err = ESP_OK;
         msg = "Cancelling...";
+    } else if (strcmp(a, "dl_cancel") == 0 || strcmp(a, "dl_retry") == 0) {
+        const cJSON *ji = cJSON_GetObjectItem(root, "id");
+        const uint16_t id = cJSON_IsNumber(ji) ? (uint16_t)ji->valuedouble : 0U;
+        err = ESP_OK;
+        if (a[3] == 'c') rlp_dl_cancel(id);
+        else err = rlp_dl_retry(id);
+        msg = (err == ESP_OK) ? "Done" : "Not in the list";
+    } else if (strcmp(a, "start") == 0 && rlp_dl_busy()) {
+        err = ESP_ERR_INVALID_STATE;
+        msg = "Downloads are running. Wait or cancel them";
     } else if (strcmp(a, "remove") == 0) {
         err = rlp_inst_remove_app();
         msg = (err == ESP_OK) ? "Removed" : "Busy or failed";

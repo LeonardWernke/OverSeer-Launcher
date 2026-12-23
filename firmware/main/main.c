@@ -1,5 +1,6 @@
 #include <stdint.h>
 #include <stdio.h>
+#include "app_manager/app_download.h"
 #include "app_manager/app_install.h"
 #include "app_manager/app_prefs.h"
 #include "app_manager/app_space.h"
@@ -16,6 +17,7 @@
 #include "hardware_manager/hardware_manager.h"
 #include "logging_manager/logging_manager.h"
 #include "lvgl.h"
+#include "network_manager/http_stream.h"
 #include "network_manager/network_manager.h"
 #include "rlp_brand.h"
 #include "rlp_version.h"
@@ -120,7 +122,9 @@ void app_main(void) {
     rlp_pref_init();
     rlp_clock_apply_zone();
     rlp_sd_fw_init();
+    rlp_http_stream_init();
     rlp_inst_init();
+    rlp_dl_init();
     rlp_launcher_bkp_init();
     rlp_crypto_recover_key_files();
 

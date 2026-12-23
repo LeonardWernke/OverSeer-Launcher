@@ -324,6 +324,15 @@ void ui_clear_refs(void) {
     g_ta_a = g_ta_b = g_ta_c = g_ta_d = NULL;
 }
 
+/* Downloads first; on Home the time opens the clock. */
+static void on_hdr_tap(lv_event_t *e) {
+    (void)e;
+    uint8_t n = 0, bad = 0;
+    rlp_dl_counts(&n, &bad, NULL);
+    if (n > 0U || bad > 0U) ui_open_view(RLP_VIEW_DOWNLOADS);
+    else if (g_view == RLP_VIEW_HOME) ui_open_view(RLP_VIEW_CLOCK);
+}
+
 void ui_update_hdr_wifi(void) {
     if (!g_hdr_wifi || !lv_obj_is_valid(g_hdr_wifi)) return;
     ui_palette_t p = ui_pal();
@@ -347,6 +356,11 @@ void ui_update_hdr_wifi(void) {
         net = now[0] ? "Scan" : "Scanning";
         col = p.text;
     }
+    uint8_t dl_n = 0, dl_bad = 0, dl_pct = 0;
+    rlp_dl_counts(&dl_n, &dl_bad, &dl_pct);
+    if (dl_n > 0U) snprintf(now, sizeof(now), LV_SYMBOL_DOWNLOAD " %u%%", (unsigned)dl_pct);
+    else if (dl_bad > 0U) snprintf(now, sizeof(now), LV_SYMBOL_WARNING);
+    if ((dl_n > 0U || dl_bad > 0U) && ns.connected) net = LV_SYMBOL_WIFI;
     snprintf(txt, sizeof(txt), "%s%s%s", now, now[0] ? " " : "", net);
     lv_color_t c = lv_color_hex(col);
     if (lv_obj_get_style_text_color(g_hdr_wifi, LV_PART_MAIN).full != c.full) {
@@ -372,11 +386,30 @@ bool ui_get_installed_app_display(char *out, size_t out_sz) {
     return false;
 }
 
+/* A restart loses running downloads, so it needs a second tap within 4 s. */
+static bool stop_downloads_ok(void) {
+    static uint32_t s_until = 0;
+    uint8_t n = 0;
+    rlp_dl_counts(&n, NULL, NULL);
+    if (n == 0U) return true;
+    if (s_until == 0U || (int32_t)(s_until - lv_tick_get()) <= 0) {
+        char m[48];
+        snprintf(m, sizeof(m), "Stops %u download%s. Tap again", (unsigned)n, n == 1U ? "" : "s");
+        ui_show_toast(m);
+        s_until = lv_tick_get() + 4000U;
+        return false;
+    }
+    s_until = 0;
+    rlp_dl_cancel_all();
+    return true;
+}
+
 void ui_launch_installed_app(void) {
     if (rlp_inst_is_busy() || rlp_launcher_bkp_is_restoring()) {
         ui_show_toast("Wait for current job");
         return;
     }
+    if (!stop_downloads_ok()) return;
     rlp_launcher_bkp_cancel();
     rlp_launcher_bkp_wait_idle(1000U);
     const rlp_ota_status_t *ota = rlp_update_get_status();
@@ -849,11 +882,9 @@ lv_obj_t *ui_frame(const char *title, rlp_view_t back_to, bool show_back,
     g_hdr_wifi = ui_label(hdr, 0, 0, wifi_w, &lv_font_montserrat_12, p.muted, "");
     lv_obj_set_style_text_align(g_hdr_wifi, LV_TEXT_ALIGN_RIGHT, 0);
     lv_obj_align(g_hdr_wifi, LV_ALIGN_RIGHT_MID, -UI_PAD, 0);
-    if (!show_back) { /* Home: tap the time to open the clock */
-        lv_obj_add_flag(g_hdr_wifi, LV_OBJ_FLAG_CLICKABLE);
-        lv_obj_set_ext_click_area(g_hdr_wifi, 12);
-        lv_obj_add_event_cb(g_hdr_wifi, ui_on_nav, LV_EVENT_CLICKED, (void *)(uintptr_t)RLP_VIEW_CLOCK);
-    }
+    lv_obj_add_flag(g_hdr_wifi, LV_OBJ_FLAG_CLICKABLE);
+    lv_obj_set_ext_click_area(g_hdr_wifi, 12);
+    lv_obj_add_event_cb(g_hdr_wifi, on_hdr_tap, LV_EVENT_CLICKED, NULL);
     ui_update_hdr_wifi();
 
     lv_obj_t *body = lv_obj_create(scr);
@@ -891,6 +922,7 @@ lv_obj_t *ui_frame(const char *title, rlp_view_t back_to, bool show_back,
  * ========================================================================= */
 static void on_sys_reboot(lv_event_t *e) {
     (void)e;
+    if (!stop_downloads_ok()) return;
     rlp_sys_safe_restart("ui");
 }
 
@@ -1096,6 +1128,7 @@ void ui_open_view(rlp_view_t v) {
         case RLP_VIEW_FILES:          ui_render_files(); break;
         case RLP_VIEW_FILE_SHEET:     ui_render_file_sheet(); break;
         case RLP_VIEW_INSTALL:        ui_render_install(); break;
+        case RLP_VIEW_DOWNLOADS:      ui_render_downloads(); break;
         case RLP_VIEW_SETTINGS:       ui_render_settings(); break;
         case RLP_VIEW_WIFI:           ui_render_wifi(); break;
         case RLP_VIEW_WEB_ACCESS:     ui_render_web_access(); break;
@@ -1391,7 +1424,7 @@ void rlp_app_ui_tick(void) {
     rlp_inst_status_t is;
     rlp_inst_get_status(&is);
     bool want_web = web_en && (s_hs_active || rlp_net_is_connected()) && (s_dl_ticks < 4) &&
-                    !(is.busy && is.src == RLP_INST_SRC_URL);
+                    !(is.busy && is.src == RLP_INST_SRC_URL) && !rlp_dl_needs_web_memory();
     if (want_web && !rlp_web_is_running()) rlp_web_start();
     else if (!want_web && rlp_web_is_running()) rlp_web_stop();
 
@@ -1448,6 +1481,7 @@ void rlp_app_ui_tick(void) {
     }
 
     if ((++s_slow_ticks & 1U) == 0U) {
+        rlp_dl_tick();
         ui_cfg_update_live();
     }
     ui_update_hdr_wifi();

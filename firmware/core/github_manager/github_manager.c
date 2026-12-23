@@ -6,6 +6,7 @@
 #include <string.h>
 #include <strings.h>
 #include <time.h>
+#include "app_manager/app_download.h"
 #include "app_manager/app_install.h"
 #include "app_manager/app_space.h"
 #include "cJSON.h"
@@ -218,8 +219,10 @@ static esp_err_t https_get_text(const char *url, http_text_ctx_t *ctx, int *out_
             .user_data = ctx,
             .crt_bundle_attach = esp_crt_bundle_attach,
         };
+        rlp_http_turn_take();
         esp_http_client_handle_t c = esp_http_client_init(&cfg);
         if (!c) {
+            rlp_http_turn_give();
             memset(pat, 0, sizeof(pat));
             if (out_err) snprintf(out_err, err_len, "HTTP init");
             return ESP_FAIL;
@@ -238,6 +241,7 @@ static esp_err_t https_get_text(const char *url, http_text_ctx_t *ctx, int *out_
         err = esp_http_client_perform(c);
         status = esp_http_client_get_status_code(c);
         esp_http_client_cleanup(c);
+        rlp_http_turn_give();
 
         if (err == ESP_OK && status == 200 && !ctx->bad_content_type && !ctx->oom && !ctx->overflow) break;
         if (ctx->oom || ctx->overflow || ctx->bad_content_type) break;
@@ -890,6 +894,12 @@ esp_err_t rlp_gh_start_download_install(const rlp_gh_release_t *rel) {
     if (ota->home_layout && ota->running_in_ota1) {
         xSemaphoreTake(s_lock, portMAX_DELAY);
         snprintf(s_status.status_msg, sizeof(s_status.status_msg), "Update not finished");
+        xSemaphoreGive(s_lock);
+        return ESP_ERR_INVALID_STATE;
+    }
+    if (rlp_dl_busy()) { /* Memory, and the restart at the end would stop them */
+        xSemaphoreTake(s_lock, portMAX_DELAY);
+        snprintf(s_status.status_msg, sizeof(s_status.status_msg), "Wait for the app downloads");
         xSemaphoreGive(s_lock);
         return ESP_ERR_INVALID_STATE;
     }

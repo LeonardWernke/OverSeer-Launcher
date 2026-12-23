@@ -6,6 +6,7 @@
 #include "app_ui.h"
 #include "app_manager/app_catalog.h"
 #include "app_manager/app_data.h"
+#include "app_manager/app_download.h"
 #include "app_manager/app_install.h"
 #include "app_manager/app_prefs.h"
 #include "app_manager/app_space.h"
@@ -194,6 +195,7 @@ void ui_render_app_manage(void);
 void ui_render_files(void);
 void ui_render_file_sheet(void);
 void ui_render_install(void);
+void ui_render_downloads(void);
 
 /* Screen renderers & helpers (ui_cfg.c) */
 void ui_cfg_on_enter(rlp_view_t v, rlp_view_t prev);

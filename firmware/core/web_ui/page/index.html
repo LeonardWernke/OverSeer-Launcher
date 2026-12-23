@@ -57,6 +57,7 @@ input[type=color]{width:100%;height:44px;padding:3px;background:var(--bg);border
 a{color:var(--ac)}.vh{position:absolute;left:0;top:0;width:1px!important;height:1px;min-height:0!important;padding:0!important;opacity:0;overflow:hidden}
 .pg{font:14px var(--mono);color:var(--ac);white-space:nowrap;overflow:hidden;margin:8px 0 2px}
 .l{border-top:1px solid var(--bd);margin-top:12px}
+.dl{display:flex;gap:8px;align-items:center;padding:8px 0;border-bottom:1px solid var(--bd)}.dl>div{flex:1;min-width:0;overflow-wrap:anywhere}.dl p{margin:0}
 .i{display:flex;align-items:center;gap:8px;flex-wrap:wrap;padding:8px 0;border-bottom:1px solid var(--bd)}
 .n{flex:1 1 150px;min-width:0;word-break:break-word;text-align:left}
 button.n{background:none;border:0;padding:8px 0;cursor:pointer}button.n:hover{color:var(--ac)}
@@ -111,6 +112,7 @@ dialog::backdrop{background:#000a}dialog .bs{justify-content:flex-end;margin-top
 <p class="mu" id="amsg"></p>
 <div class="bs"><button class="b a" id="astart">Start</button><button class="b a" id="aupd" hidden>Update</button><button class="b" id="avers" hidden>Versions</button><button class="b" id="aremove">Remove</button><button class="b r" id="acancel" hidden>Cancel</button></div>
 <div id="adata" hidden><h3>App data and settings</h3><div class="bs"><button class="b sm" id="dsave">Save to the SD card</button><button class="b sm" id="drest">Restore</button><button class="b sm" id="dclr">Clear</button></div></div></div>
+<div class="c" id="dls" hidden><h2>Downloads</h2><div class="l" id="dll"></div></div>
 <div class="c"><h2>Install an app</h2>
 <p class="note" id="unsig" hidden>Unsigned apps are off. Turn them on at the board: Settings &gt; Unsigned apps. You can still save a download to the SD card.</p>
 <div class="seg" id="src" role="tablist"><button role="tab" data-s="list">App list</button><button role="tab" data-s="file">File</button><button role="tab" data-s="url">Web address</button></div>
@@ -280,10 +282,15 @@ function destruct(x){const w=!!(x&&(x.warn||x.grace));show("dwarn",w);if(w)text(
 if(!x||!x.code){text("dstat","Off. Set a code at the screen: Settings > Advanced > Self-destruct.");show("dnote",false);show("dchk",false);show("dfire",false);return}
 text("dstat",(x.grace?"Erasing in "+mmss(x.graceS)+". Check in now.":x.days>0?"On. Dead man's switch: "+x.days+(x.days==1?" day":" days")+" ("+dleft(x.leftMin)+").":"On. Dead man's switch: off.")+(x.decoy?" Red herring is on.":""));
 show("dnote",!x.remote);show("dchk",true);show("dfire",!!x.remote)}
+/* state: 0 waiting, 1 running, 2 done, 3 failed */
+const DLT="Added to the downloads. They start 10 seconds after the last one you add. Then this page is offline until they are done. The board shows the progress.";let dlk="";function downloads(l){l=l||[];show("dls",l.length>0);const k=JSON.stringify(l);if(k==dlk)return;dlk=k;const act2=(a,id)=>async()=>{await act("/api/app/action",{action:a,id});await app()};
+$("dll").replaceChildren(...l.map(d=>{const r=el("div","dl"),t=el("div");t.append(el("b","",d.name),el("p","mu",d.state==1?d.pct+" %":d.msg));r.append(t);
+if(d.state==3){const b=el("button","b sm","Try again");b.onclick=act2("dl_retry",d.id);r.append(b)}
+const x=el("button","b sm",d.state<2?"Cancel":"Hide");x.onclick=act2("dl_cancel",d.id);r.append(x);return r}))}
 async function app(){const a=await api("/api/app/status");if(a.down||a.busy==null)return;const job=a.busy?a:a.data.busy?a.data:null;
 text("aname",a.appName||"No app installed");show("abusy",!!job);if(job){bar("abar",job.pct);text("atxt",(a.busy&&a.name?a.name+": ":"")+(job.msg||"Working")+(a.busy&&a.totalKb?" ("+a.doneKb+" / "+a.totalKb+" KB)":""))}
 text("amsg",job?"":wasBusy||!a.doneOk?a.msg||"":"");if(wasBusy&&!a.busy)toast(a.msg||"Finished",!a.doneOk);wasBusy=a.busy;
-inst=a;show("astart",!!a.appName&&!job);show("aremove",!!a.appName&&!job);show("adata",!!a.appName&&!job&&a.hasData);$("dsave").disabled=!a.sd;$("drest").disabled=!a.saved;fresh(!!job);show("acancel",a.busy);
+downloads(a.dl);inst=a;show("astart",!!a.appName&&!job);show("aremove",!!a.appName&&!job);show("adata",!!a.appName&&!job&&a.hasData);$("dsave").disabled=!a.sd;$("drest").disabled=!a.saved;fresh(!!job);show("acancel",a.busy);
 if(src=="list"&&!turn)list();show("unsig",!a.allowUnsigned);unsigned=!!a.allowUnsigned;gate(!!job)}
 let unsigned=true,jobOn=false;function gate(job){jobOn=job;fit();$("igo").disabled=job||working||(!unsigned&&!(src=="url"&&$("isave").checked))}
 
@@ -335,14 +342,14 @@ function forBoard(f){const w=(last&&last.words||[]).filter(x=>x),u=f.toUpperCase
 function fit(){const v=ver(),stop=jobOn||working||!v;$("cgo").disabled=stop||v.big||!unsigned;$("csd").disabled=stop;const ft=!v?"":v.big?"Too big for this board.":v.bare?"Installs without its data files: the app may not save settings.":v.large?"Fits. Uses the SD card, so it starts about 10 seconds later.":"Fits.";text("cfit",!v?"":(v.bytes>0?size(v.bytes)+". ":"")+ft);
 show("cboard",!!v&&!v.mine);if(v)text("cboard",v.other?"Made for another board model. The picture should work, but touch probably does not.":"The file does not say which board it is for. Touch may not work.")}
 const get=(flags,good)=>fetchApp(pick,vers[$("cver").value],flags,good);
-async function fetchApp(a,v,flags,good){if(!a||!v)return;const j=await act("/api/app/url",{url:v.file,name:a.name.slice(0,63),flags,fid:a.fid,version:str(v.version),date:day(v)},good);if(j.ok)text("imsg","This page goes offline during the download. The board shows the progress.")}
+async function fetchApp(a,v,flags,good){if(!a||!v)return;const j=await act("/api/app/url",{url:v.file,name:a.name.slice(0,63),flags,fid:a.fid,version:str(v.version),date:day(v)},good);if(j.ok)text("imsg",flags&4?DLT:"This page goes offline during the download. The board shows the progress.");if(j.ok&&flags&4)app()}
 $("cq").oninput=draw;$("co").onchange=list;$("cretry").onclick=list;$("cver").onchange=fit;$("cback").onclick=()=>{pick=null;show("cd",false);show("cl",true)};
-on("cgo",async()=>{await get(($("cstart").checked?1:0)|(ver().bare?2:0),"Download started");fit()});on("csd",async()=>{await get(4,"Download started");fit()});
+on("cgo",async()=>{await get(($("cstart").checked?1:0)|(ver().bare?2:0),"Download started");fit()});on("csd",async()=>{await get(4,"Added");fit()});
 let chosen=null;function choose(f){chosen=f||null;text("dname",f?f.name+"  ("+size(f.size)+")":"Choose a .bin file, or drop it here");text("imsg","")}
 $("ifile").onchange=()=>choose($("ifile").files[0]);
 ["dragover","dragleave","drop"].forEach(n=>$("drop").addEventListener(n,e=>{e.preventDefault();$("drop").classList.toggle("on",n=="dragover");if(n=="drop")choose(e.dataTransfer.files[0])}));
 $("igo").onclick=async()=>{const fl=($("istart").checked?1:0)|($("iskip").checked?2:0),b=$("igo");if(src=="url"){const u=$("iurl").value.trim(),s=$("isave").checked;if(!/^https:\/\//.test(u)){toast("The address must start with https://",true);return}
-b.disabled=true;const n=$("iname").value.trim()||decodeURIComponent(u.split(/[?#]/)[0].split("/").pop()||"").slice(0,63)||"app";const j=await act("/api/app/url",{url:u,name:n,flags:s?4:fl},"Download started");text("imsg",j.ok?"This page goes offline during the download. The board shows the progress.":"");gate(false);return}
+b.disabled=true;const n=$("iname").value.trim()||decodeURIComponent(u.split(/[?#]/)[0].split("/").pop()||"").slice(0,63)||"app";const j=await act("/api/app/url",{url:u,name:n,flags:s?4:fl},s?"Added":"Download started");text("imsg",j.ok?s?DLT:"This page goes offline during the download. The board shows the progress.":"");gate(false);if(s)app();return}
 if(!chosen){toast("Choose a file first",true);return}
 b.disabled=true;text("imsg","Keep this page open.");const j=await send("/api/app/push?name="+encodeURIComponent(chosen.name)+"&flags="+fl,chosen,"ibar");text("imsg",j.msg);toast(j.msg,!j.ok);if(j.ok){$("ifile").value="";choose(null);text("imsg",j.msg)}gate(false);poll()};
 

@@ -17,6 +17,7 @@ idf_component_register(
         "../core/app_manager/app_wide.c"
         "../core/app_manager/app_stream_logic.c"
         "../core/app_manager/app_install.c"
+        "../core/app_manager/app_download.c"
         "../core/app_manager/app_catalog_logic.c"
         "../core/app_manager/app_catalog.c"
         "../core/app_manager/sd_files_logic.c"

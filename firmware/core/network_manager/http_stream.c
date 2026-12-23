@@ -10,9 +10,12 @@
 #include "esp_crt_bundle.h"
 #include "esp_http_client.h"
 #include "esp_sntp.h"
+#include "esp_system.h"
 #include "freertos/FreeRTOS.h"
+#include "freertos/semphr.h"
 #include "freertos/task.h"
 #include "logging_manager/logging_manager.h"
+#include "mbedtls/platform.h"
 #include "network_manager/network_manager.h"
 #include "rlp_brand.h"
 #include "rlp_version.h"
@@ -47,6 +50,93 @@ void rlp_http_clock_changed(void) {
     else if (rlp_net_is_connected()) rlp_http_ensure_sntp(0);
 }
 
+/* ---- memory for secure connections ----
+ * Each one needs about 35 KB, more while it starts. Two of them left a 4 MB ESP32 with 2 KB, and the
+ * card driver crashed. So requests take turns, unless the board has much more memory. A background
+ * request makes room for the others: it closes its connection and goes on later where it stopped. */
+#define TLS_ROOM_FOR_TWO 140000U
+/* The receive buffer stays reserved while requests run: later the memory has no piece of this size. */
+#define TLS_BLOCK_MIN 12000U
+#define TLS_BLOCK_MAX 17408U
+
+static SemaphoreHandle_t s_lock = NULL;
+static StaticSemaphore_t s_lock_mem;
+static uint8_t           s_active = 0;  /* Open connections, with s_lock */
+static atomic_int        s_waiting = 0; /* Requests of the user that wait for a turn */
+static uint8_t          *s_block = NULL;
+static uint8_t           s_block_users = 0;
+static atomic_bool       s_block_used = false;
+
+static void *tls_calloc(size_t n, size_t sz) {
+    size_t len;
+    if (__builtin_mul_overflow(n, sz, &len)) return NULL;
+    if (len >= TLS_BLOCK_MIN && len <= TLS_BLOCK_MAX && !atomic_exchange(&s_block_used, true)) {
+        if (s_block) return memset(s_block, 0, len);
+        atomic_store(&s_block_used, false);
+    }
+    return calloc(n, sz);
+}
+
+static void tls_free(void *p) {
+    if (p && p == s_block) atomic_store(&s_block_used, false);
+    else free(p);
+}
+
+void rlp_http_stream_init(void) {
+    if (s_lock) return;
+    s_lock = xSemaphoreCreateMutexStatic(&s_lock_mem);
+    mbedtls_platform_set_calloc_free(tls_calloc, tls_free);
+}
+
+static void block_hold(bool on) {
+    xSemaphoreTake(s_lock, portMAX_DELAY);
+    if (on) {
+        if (s_block_users++ == 0U && !s_block) s_block = malloc(TLS_BLOCK_MAX);
+    } else if (--s_block_users == 0U && !atomic_exchange(&s_block_used, true)) {
+        free(s_block);
+        s_block = NULL;
+        atomic_store(&s_block_used, false);
+    }
+    xSemaphoreGive(s_lock);
+}
+
+bool rlp_http_room_for_two(void) { return esp_get_free_heap_size() >= TLS_ROOM_FOR_TWO; }
+
+static bool turn_try(void) {
+    xSemaphoreTake(s_lock, portMAX_DELAY);
+    const bool ok = s_active == 0U || rlp_http_room_for_two();
+    if (ok) s_active++;
+    xSemaphoreGive(s_lock);
+    return ok;
+}
+
+void rlp_http_turn_take(void) {
+    atomic_fetch_add(&s_waiting, 1);
+    while (!turn_try()) vTaskDelay(pdMS_TO_TICKS(50));
+    atomic_fetch_sub(&s_waiting, 1);
+}
+
+void rlp_http_turn_give(void) {
+    xSemaphoreTake(s_lock, portMAX_DELAY);
+    s_active--;
+    xSemaphoreGive(s_lock);
+}
+
+/* False: cancelled while it waited. */
+static bool turn_for(const rlp_http_stream_cfg_t *cfg) {
+    if (!cfg->background) atomic_fetch_add(&s_waiting, 1);
+    bool ok = false;
+    while (!(cfg->should_cancel && cfg->should_cancel(cfg->user))) {
+        if ((!cfg->background || atomic_load(&s_waiting) == 0) && turn_try()) {
+            ok = true;
+            break;
+        }
+        vTaskDelay(pdMS_TO_TICKS(50));
+    }
+    if (!cfg->background) atomic_fetch_sub(&s_waiting, 1);
+    return ok;
+}
+
 #define HS_PROGRESS 65536U /* Bytes since the last break that count as progress */
 
 typedef struct {
@@ -57,15 +147,26 @@ typedef struct {
     bool                         status_notified;
     bool                         insecure_redir;
     bool                         resp_started;
+    bool                         paused;
+    bool                         stopped;
+    bool                         can_resume; /* The server said that it knows Range */
 } hs_ctx_t;
+
+/* esp_http_client ignores what the data callback returns and would read on to the end of the file. */
+static esp_err_t stop_reading(hs_ctx_t *h, esp_http_client_event_t *evt) {
+    h->stopped = true;
+    esp_http_client_close(evt->client);
+    return ESP_FAIL;
+}
 
 static esp_err_t hs_evt_cb(esp_http_client_event_t *evt) {
     hs_ctx_t *h = (hs_ctx_t *)evt->user_data;
     if (!h) return ESP_OK;
+    if (h->stopped) return ESP_FAIL;
 
     if (h->cfg->should_cancel && h->cfg->should_cancel(h->cfg->user)) {
         h->res->cancelled = true;
-        return ESP_FAIL;
+        return evt->event_id == HTTP_EVENT_ON_DATA ? stop_reading(h, evt) : ESP_FAIL;
     }
 
     if (evt->event_id == HTTP_EVENT_HEADER_SENT || evt->event_id == HTTP_EVENT_REDIRECT) {
@@ -85,6 +186,9 @@ static esp_err_t hs_evt_cb(esp_http_client_event_t *evt) {
         if (strcasecmp(evt->header_key, "Content-Length") == 0) {
             unsigned long v = strtoul(evt->header_value, NULL, 10);
             if (v > 0 && v <= UINT32_MAX) h->cur_clen = (uint32_t)v;
+        }
+        if (strcasecmp(evt->header_key, "Accept-Ranges") == 0) {
+            h->can_resume = strcasecmp(evt->header_value, "bytes") == 0;
         }
         if (h->cfg->on_header) {
             h->cfg->on_header(h->cfg->user, evt->header_key, evt->header_value);
@@ -112,14 +216,19 @@ static esp_err_t hs_evt_cb(esp_http_client_event_t *evt) {
         if (limit > 0 && (uint32_t)evt->data_len > limit - h->res->received) {
             h->res->aborted = true;
             snprintf(h->res->err, sizeof(h->res->err), "File larger than expected");
-            return ESP_FAIL;
+            return stop_reading(h, evt);
         }
 
         if (h->cfg->on_data && !h->cfg->on_data(h->cfg->user, (const uint8_t *)evt->data, (size_t)evt->data_len)) {
             h->res->aborted = true;
-            return ESP_FAIL;
+            return stop_reading(h, evt);
         }
         h->res->received += (uint32_t)evt->data_len;
+        if (h->cfg->background && h->can_resume && h->res->received < h->res->total_len &&
+            atomic_load(&s_waiting) > 0 && !rlp_http_room_for_two()) {
+            h->paused = true;
+            return stop_reading(h, evt);
+        }
     }
     return ESP_OK;
 }
@@ -164,10 +273,13 @@ esp_err_t rlp_http_stream_get(const rlp_http_stream_cfg_t *cfg, rlp_http_stream_
     h.cfg = cfg;
     h.res = res;
 
+    block_hold(true);
     esp_err_t err = ESP_FAIL;
     uint32_t last_received = res->received;
     for (uint8_t attempt = 0; attempt <= cfg->max_retries; ++attempt) {
-        if (attempt > 0) {
+        if (h.paused) { /* Not a failure: go on when the others are done */
+            h.paused = false;
+        } else if (attempt > 0) {
             /* A weak link breaks often but gets on: give up only when it stands still. */
             if (res->received - last_received >= HS_PROGRESS) attempt = 1;
             last_received = res->received;
@@ -187,6 +299,7 @@ esp_err_t rlp_http_stream_get(const rlp_http_stream_cfg_t *cfg, rlp_http_stream_
         h.status_notified = false;
         h.insecure_redir = false;
         h.resp_started = false;
+        h.stopped = false;
 
         esp_http_client_config_t hcfg = {
             .url = cfg->url,
@@ -199,8 +312,13 @@ esp_err_t rlp_http_stream_get(const rlp_http_stream_cfg_t *cfg, rlp_http_stream_
             .user_data = &h,
             .crt_bundle_attach = esp_crt_bundle_attach,
         };
+        if (!turn_for(cfg)) {
+            res->cancelled = true;
+            break;
+        }
         esp_http_client_handle_t c = esp_http_client_init(&hcfg);
         if (!c) {
+            rlp_http_turn_give();
             err = ESP_ERR_NO_MEM;
             continue;
         }
@@ -224,12 +342,18 @@ esp_err_t rlp_http_stream_get(const rlp_http_stream_cfg_t *cfg, rlp_http_stream_
         err = esp_http_client_perform(c);
         res->last_status = esp_http_client_get_status_code(c);
         esp_http_client_cleanup(c);
+        rlp_http_turn_give();
 
         if (res->cancelled || res->aborted || h.insecure_redir) break;
+        if (h.paused) {
+            attempt--; /* The loop adds one again */
+            continue;
+        }
 
         uint32_t target = cfg->expected_size ? cfg->expected_size : res->total_len;
         if (err == ESP_OK && res->last_status == h.want_status &&
             (target == 0 || res->received == target)) {
+            block_hold(false);
             return ESP_OK;
         }
         if (err == ESP_OK) {
@@ -238,6 +362,8 @@ esp_err_t rlp_http_stream_get(const rlp_http_stream_cfg_t *cfg, rlp_http_stream_
             if (res->last_status != h.want_status && res->last_status < 500) break;
         }
     }
+
+    block_hold(false);
 
     if (res->cancelled && !res->err[0]) {
         snprintf(res->err, sizeof(res->err), "Cancelled by user");

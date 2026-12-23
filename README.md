@@ -22,7 +22,7 @@ OverSeer lives in its own flash slot and keeps one app next to it. **RESET bring
 
 | | |
 | :--- | :--- |
-| **Get apps** | On the `ESP32-2432S024R`, starts with **Picks**: apps with a build for this board. Also browse the [LauncherHub](https://launcherhub.net) list with descriptions, on the screen or the web page, then install or save to the SD card |
+| **Get apps** | On the `ESP32-2432S024R`, starts with **Picks**: apps with a build for this board. Also browse the [LauncherHub](https://launcherhub.net) list with descriptions, on the screen or the web page, then install, or download several to the SD card in the background |
 | **Manage apps** | See the installed version, check for updates, go back to an older version, or remove the app with its data |
 | **Compatibility** | Each app gets its own settings partition and the data partitions it expects. For apps with a separate build for this board, OverSeer picks that one, so touch works |
 | **Other sources** | `.bin` files on the SD card, any `https://` address, or a file sent straight from your browser |

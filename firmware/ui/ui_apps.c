@@ -123,6 +123,7 @@ static void load_apps_page(bool force_mount) {
 
     uint32_t skipped = 0;
     size_t n = 0;
+    if (force_mount && rlp_dl_busy()) force_mount = false; /* The card is in use: only read it again */
     if (force_mount) {
         esp_err_t err = rlp_sd_fw_rescan_mount(tmp, RLP_SD_FW_MAX_FILES, &n, &skipped);
         if (err == ESP_ERR_INVALID_STATE) {
@@ -250,6 +251,120 @@ static void resolve_manage_app(void) {
     }
 }
 
+/* =========================================================================
+ * DOWNLOADS
+ * ========================================================================= */
+static uint8_t    s_dl_pg = 0;
+static uint32_t   s_dl_sig = 0;
+static rlp_view_t s_dl_back = RLP_VIEW_HOME;
+static uint16_t   s_dl_id[UI_PER_MAX];
+static lv_obj_t  *s_dl_sub[UI_PER_MAX]; /* Valid only while the view is open */
+
+static uint32_t dl_sig(const rlp_dl_item_t *it, size_t n) {
+    uint32_t h = (uint32_t)n;
+    for (size_t i = 0; i < n; ++i) h = h * 31U + it[i].id * 8U + (uint32_t)it[i].state;
+    return h;
+}
+
+static void dl_sub(char *out, size_t cap, const rlp_dl_item_t *it) {
+    if (it->state != RLP_DL_RUNNING) snprintf(out, cap, "%s", it->msg);
+    else if (it->total_kb > 0U) {
+        snprintf(out, cap, "%u%%  %lu / %lu KB", (unsigned)it->pct, (unsigned long)it->done_kb, (unsigned long)it->total_kb);
+    } else snprintf(out, cap, "%s", it->done_kb > 0U ? it->msg : "Connecting...");
+}
+
+static void tick_downloads(void) {
+    char m[80];
+    if (rlp_dl_take_event(m, sizeof(m))) {
+        ui_show_toast(m);
+        s_apps_dirty = true;
+        if (g_view == RLP_VIEW_APPS) ui_open_view(RLP_VIEW_APPS);
+    }
+    static uint32_t s_at = 0;
+    if (g_view != RLP_VIEW_DOWNLOADS || lv_tick_get() - s_at < 500U) return;
+    s_at = lv_tick_get();
+    rlp_dl_item_t *it = malloc(sizeof(*it) * RLP_DL_MAX);
+    if (!it) return;
+    const size_t n = rlp_dl_list(it, RLP_DL_MAX);
+    const bool same = dl_sig(it, n) == s_dl_sig;
+    const uint8_t per = ui_per_page();
+    for (size_t i = 0; same && i < per && s_dl_pg * per + i < n; ++i) {
+        char t[64];
+        dl_sub(t, sizeof(t), &it[s_dl_pg * per + i]);
+        if (s_dl_sub[i] && strcmp(lv_label_get_text(s_dl_sub[i]), t) != 0) ui_set_san(s_dl_sub[i], t);
+    }
+    free(it);
+    if (!same) ui_open_view(RLP_VIEW_DOWNLOADS);
+}
+
+static void on_dl_prev(lv_event_t *e) { (void)e; if (s_dl_pg > 0U) s_dl_pg--; ui_open_view(RLP_VIEW_DOWNLOADS); }
+static void on_dl_next(lv_event_t *e) { (void)e; s_dl_pg++; ui_open_view(RLP_VIEW_DOWNLOADS); }
+
+static void on_dl_clear(lv_event_t *e) {
+    (void)e;
+    rlp_dl_clear_ended();
+    ui_open_view(RLP_VIEW_DOWNLOADS);
+}
+
+static void on_dl_x(lv_event_t *e) {
+    rlp_dl_cancel(s_dl_id[(uintptr_t)lv_event_get_user_data(e)]);
+    ui_open_view(RLP_VIEW_DOWNLOADS);
+}
+
+/* Failed: try again. Finished: to the app. */
+static void on_dl_row(lv_event_t *e) {
+    const uint16_t id = s_dl_id[(uintptr_t)lv_event_get_user_data(e)];
+    if (rlp_dl_retry(id) == ESP_OK) {
+        ui_open_view(RLP_VIEW_DOWNLOADS);
+        return;
+    }
+    rlp_dl_item_t *it = malloc(sizeof(*it) * RLP_DL_MAX);
+    const size_t n = it ? rlp_dl_list(it, RLP_DL_MAX) : 0U;
+    bool done = false;
+    for (size_t i = 0; i < n; ++i) if (it[i].id == id && it[i].state == RLP_DL_DONE) done = true;
+    free(it);
+    if (done) ui_open_view(RLP_VIEW_APPS);
+}
+
+void ui_render_downloads(void) {
+    lv_coord_t cw, ch;
+    lv_obj_t *body = ui_frame("Downloads", s_dl_back, true, &cw, &ch);
+    const lv_coord_t nav_y = ch - ui_btn_h() - 4;
+    const uint8_t per = ui_per_page();
+    rlp_dl_item_t *it = malloc(sizeof(*it) * RLP_DL_MAX);
+    const size_t n = it ? rlp_dl_list(it, RLP_DL_MAX) : 0U;
+    s_dl_sig = dl_sig(it, n);
+    rlp_dl_mark_seen();
+    memset(s_dl_sub, 0, sizeof(s_dl_sub));
+    if (n == 0U) {
+        free(it);
+        ui_empty_state(body, 6, cw, ch - 12, "No downloads. Finished apps are in My apps.",
+                       "My apps", ui_on_nav, (void *)(uintptr_t)RLP_VIEW_APPS);
+        return;
+    }
+    const uint16_t pages = (uint16_t)((n + per - 1U) / per);
+    if (s_dl_pg >= pages) s_dl_pg = (uint8_t)(pages - 1U);
+    const lv_coord_t rh = ui_is_big() ? 56 : 44;
+    for (size_t i = 0; i < per && s_dl_pg * per + i < n; ++i) {
+        const rlp_dl_item_t *d = &it[s_dl_pg * per + i];
+        ui_row_t r;
+        memset(&r, 0, sizeof(r));
+        snprintf(r.title, sizeof(r.title), "%.39s", d->name);
+        dl_sub(r.sub, sizeof(r.sub), d);
+        if (d->state == RLP_DL_FAILED) {
+            snprintf(r.tag, sizeof(r.tag), "Try again");
+            r.danger_tag = true;
+        }
+        const lv_coord_t y = 6 + (lv_coord_t)i * (rh + UI_GAP);
+        lv_obj_t *row = ui_row_btn(body, 0, y, cw - rh - UI_GAP, rh, &r, on_dl_row, (void *)(uintptr_t)i);
+        s_dl_sub[i] = lv_obj_get_child(row, -1); /* The small text is the last one */
+        ui_btn_surface(body, cw - rh, y, rh, rh, LV_SYMBOL_CLOSE, on_dl_x, (void *)(uintptr_t)i);
+        s_dl_id[i] = d->id;
+    }
+    free(it);
+    ui_pager(body, nav_y, cw, s_dl_pg, pages, on_dl_prev, on_dl_next, "Clear", on_dl_clear, false);
+}
+
 void ui_apps_on_leave(rlp_view_t prev, rlp_view_t next) {
     if (is_cat_view(prev) && !is_cat_view(next)) {
         rlp_cat_release();
@@ -273,6 +388,10 @@ void ui_apps_on_leave(rlp_view_t prev, rlp_view_t next) {
 }
 
 void ui_apps_on_enter(rlp_view_t v, rlp_view_t prev) {
+    if (v == RLP_VIEW_DOWNLOADS && prev != RLP_VIEW_DOWNLOADS) {
+        s_dl_pg = 0;
+        s_dl_back = is_cat_view(prev) ? RLP_VIEW_GET_APPS : prev == RLP_VIEW_APPS ? RLP_VIEW_APPS : RLP_VIEW_HOME;
+    }
     if (v == RLP_VIEW_APPS && (prev != RLP_VIEW_APPS || s_apps_dirty)) {
         if (!rlp_inst_is_busy()) load_apps_page(false);
     } else if (v == RLP_VIEW_GET_APPS && prev != RLP_VIEW_GET_APPS && prev != RLP_VIEW_GET_APP_DETAIL) {
@@ -453,6 +572,7 @@ void ui_apps_tick_fast(void) {
     }
 
     tick_app_upd_bg(&ist, &bks);
+    tick_downloads();
 }
 
 /* =========================================================================
@@ -1068,6 +1188,13 @@ static void on_ver_step(lv_event_t *e) {
     ui_open_view(RLP_VIEW_GET_APP_DETAIL);
 }
 
+static void set_origin(rlp_inst_origin_t *o, const char *fid, const rlp_cat_version_t *v) {
+    memset(o, 0, sizeof(*o));
+    snprintf(o->fid, sizeof(o->fid), "%.39s", fid ? fid : "");
+    snprintf(o->version, sizeof(o->version), "%.23s", v->version);
+    snprintf(o->date, sizeof(o->date), "%.10s", v->date);
+}
+
 static void start_listed_install(const char *fid, const char *name, const rlp_cat_version_t *v) {
     bool no_data = false, too_big = false;
     ver_fit_word(v, &no_data, &too_big);
@@ -1076,10 +1203,7 @@ static void start_listed_install(const char *fid, const char *name, const rlp_ca
         return;
     }
     rlp_inst_origin_t from;
-    memset(&from, 0, sizeof(from));
-    snprintf(from.fid, sizeof(from.fid), "%.39s", fid ? fid : "");
-    snprintf(from.version, sizeof(from.version), "%.23s", v->version);
-    snprintf(from.date, sizeof(from.date), "%.10s", v->date);
+    set_origin(&from, fid, v);
     esp_err_t err = rlp_inst_start_listed(
         v->url, name,
         (uint8_t)(RLP_INST_F_START | (no_data ? RLP_INST_F_NO_DATA : 0U)),
@@ -1098,9 +1222,14 @@ static void on_cat_save_sd(lv_event_t *e) {
     (void)e;
     if (s_ver_sel >= s_ver_cnt) return;
     const rlp_cat_version_t *v = &s_ver_page[s_ver_sel];
-    esp_err_t err = rlp_inst_start_url(v->url, s_sel_cat.name, RLP_INST_F_SAVE_SD);
-    if (err == ESP_OK) ui_open_view(RLP_VIEW_INSTALL);
-    else ui_show_toast(err == ESP_ERR_INVALID_STATE ? "Busy: job running" : "Download refused");
+    rlp_inst_origin_t from;
+    set_origin(&from, s_sel_cat.fid, v);
+    esp_err_t err = rlp_dl_add(v->url, s_sel_cat.name, &from);
+    ui_show_toast(err == ESP_OK ? "Downloading in the background"
+                  : err == ESP_ERR_INVALID_STATE ? "Already on its way"
+                  : err == ESP_ERR_NOT_FOUND ? "No SD card found"
+                  : err == ESP_ERR_NO_MEM ? "The download list is full" : "Download refused");
+    ui_update_hdr_wifi();
 }
 
 void ui_render_get_app_detail(void) {
@@ -1200,7 +1329,7 @@ void ui_render_get_app_detail(void) {
     lv_obj_t *ib = ui_btn_accent(body, 0, act_y, bw + 12, bh, "Install", on_cat_install, NULL);
     if (too_big) ui_disable_btn(ib);
     ui_btn_surface(body, bw + 12 + UI_GAP, act_y, cw - (bw + 12 + UI_GAP) - 52 - UI_GAP, bh,
-                   "Save", on_cat_save_sd, NULL);
+                   "Download", on_cat_save_sd, NULL);
     ui_btn_surface(body, cw - 52, act_y, 52, bh, "More", ui_on_nav, (void *)(uintptr_t)RLP_VIEW_GET_APP_INFO);
 }
 

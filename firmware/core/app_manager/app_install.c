@@ -1,4 +1,5 @@
 #include "app_manager/app_install.h"
+#include "app_manager/app_download.h"
 #include "app_manager/app_fix_logic.h"
 
 #include <limits.h>
@@ -42,7 +43,6 @@
 #define RLP_INST_SECTOR_SZ   4096U
 #define RLP_INST_NVS_NS      "rlp_app"
 #define RLP_INST_NVS_ORIGIN  "origin"
-#define RLP_INST_FW_DIR      "/sdcard/firmware"
 
 /* Internal sync helpers provided by app_data.c. */
 extern esp_err_t rlp_data_backup_sync(const char *app_name, const rlp_space_plan_t *plan,
@@ -96,7 +96,7 @@ typedef struct {
     char                   app_version[32];
 
     FILE                  *save_fp;
-    char                   save_dst[128];
+    char                   save_dst[RLP_FW_PATH_MAX];
     char                   save_tmp[136];
     bool                   copying;     /* Also keep raw incoming bytes on SD */
     bool                   save_failed; /* SD copy dropped; install continues */
@@ -153,11 +153,6 @@ static void set_name(inst_ctx_t *c, const char *name) {
     }
 }
 
-static bool sd_has_room(uint32_t need) {
-    uint64_t tb = 0, fb = 0;
-    return esp_vfs_fat_info("/sdcard", &tb, &fb) != ESP_OK || need <= fb;
-}
-
 static void drop_save(inst_ctx_t *c, bool failed) {
     if (c->save_fp) {
         fclose(c->save_fp);
@@ -172,18 +167,16 @@ static void drop_save(inst_ctx_t *c, bool failed) {
     if (failed) c->save_failed = true;
 }
 
-static void setup_save_paths(inst_ctx_t *c, bool copying) {
-    char safe[RLP_INST_NAME_MAX + 1U];
-    rlp_fml_safe_fw_name(c->name, safe, sizeof(safe));
-    snprintf(c->save_dst, sizeof(c->save_dst), "%s/%s", RLP_INST_FW_DIR, safe);
+static void setup_copy_paths(inst_ctx_t *c) {
+    rlp_fw_pick_path(c->name, c->origin.fid, c->save_dst);
     snprintf(c->save_tmp, sizeof(c->save_tmp), "%s.part", c->save_dst);
-    c->copying = copying;
+    c->copying = true;
 }
 
 static void save_copy_write(inst_ctx_t *c, const uint8_t *data, size_t len) {
     if (!c->copying || len == 0U) return;
     if (!c->save_fp) {
-        if (c->total_file_size > 0U && !sd_has_room(c->total_file_size)) {
+        if (c->total_file_size > 0U && !rlp_fw_has_room(c->total_file_size)) {
             drop_save(c, true);
             return;
         }
@@ -198,16 +191,6 @@ static void save_copy_write(inst_ctx_t *c, const uint8_t *data, size_t len) {
     }
 }
 
-static bool rename_over_sd(const char *tmp, const char *dst) {
-    struct stat st;
-    if (stat(dst, &st) == 0) {
-        char sig[136];
-        if (snprintf(sig, sizeof(sig), "%s.sig", dst) < (int)sizeof(sig)) unlink(sig);
-        unlink(dst);
-    }
-    return rename(tmp, dst) == 0;
-}
-
 static void save_copy_finish(inst_ctx_t *c) {
     if (!c->copying) return;
     bool ok = false;
@@ -216,7 +199,7 @@ static void save_copy_finish(inst_ctx_t *c) {
         ok = (fclose(c->save_fp) == 0) && ok;
         c->save_fp = NULL;
     }
-    if (ok) ok = rename_over_sd(c->save_tmp, c->save_dst);
+    if (ok) ok = rlp_fw_rename_over(c->save_tmp, c->save_dst);
     if (ok) {
         c->save_tmp[0] = '\0';
         c->copying = false;
@@ -225,51 +208,9 @@ static void save_copy_finish(inst_ctx_t *c) {
     }
 }
 
-static void write_src_sidecar(const char *bin_path, const char *name,
-                              const rlp_inst_origin_t *org, const char *app_id) {
-    if (!bin_path || !bin_path[0]) return;
-    rlp_fml_src_t sc;
-    memset(&sc, 0, sizeof(sc));
-    if (name && name[0]) snprintf(sc.name, sizeof(sc.name), "%.63s", name);
-    if (org && org->fid[0]) {
-        snprintf(sc.fid, sizeof(sc.fid), "%.39s", org->fid);
-        snprintf(sc.version, sizeof(sc.version), "%.23s", org->version);
-        snprintf(sc.date, sizeof(sc.date), "%.10s", org->date);
-    }
-    if (app_id && app_id[0]) snprintf(sc.app, sizeof(sc.app), "%.16s", app_id);
-    struct { char text[RLP_FML_SRC_FILE_MAX]; char dst[216]; char tmp[224]; } *w = malloc(sizeof(*w));
-    if (!w) return;
-    const size_t len = rlp_fml_src_format(&sc, w->text, sizeof(w->text));
-    snprintf(w->dst, sizeof(w->dst), "%.200s.src", bin_path);
-    snprintf(w->tmp, sizeof(w->tmp), "%s.part", w->dst);
-    FILE *f = len > 0U ? fopen(w->tmp, "wb") : NULL;
-    bool ok = f && fwrite(w->text, 1, len, f) == len;
-    if (f && fclose(f) != 0) ok = false;
-    if (ok) {
-        unlink(w->dst);
-        ok = rename(w->tmp, w->dst) == 0;
-    }
-    if (f && !ok) unlink(w->tmp);
-    free(w);
-    if (!ok) rlp_log_event(RLP_LOG_WARN, "inst", "Could not write .src sidecar");
-}
-
-static bool load_src(const char *bin_path, rlp_fml_src_t *out) {
-    char path[216];
-    if (snprintf(path, sizeof(path), "%s.src", bin_path) >= (int)sizeof(path)) return false;
-    FILE *f = fopen(path, "rb");
-    if (!f) return false;
-    char *buf = (char *)malloc(RLP_FML_SRC_FILE_MAX + 1U); /* One more: a longer file is refused */
-    const size_t got = buf ? fread(buf, 1, RLP_FML_SRC_FILE_MAX + 1U, f) : 0U;
-    fclose(f);
-    const bool ok = got > 0U && rlp_fml_src_parse(buf, got, out);
-    free(buf);
-    return ok;
-}
-
 static void read_src_sidecar(inst_ctx_t *c) {
     rlp_fml_src_t sc;
-    if (!load_src(c->path, &sc)) return;
+    if (!rlp_fw_load_src(c->path, &sc)) return;
     if (sc.name[0]) {
         set_name(c, sc.name);
         if (s_lock) {
@@ -282,21 +223,6 @@ static void read_src_sidecar(inst_ctx_t *c) {
     snprintf(c->origin.version, sizeof(c->origin.version), "%.23s", sc.version);
     snprintf(c->origin.date, sizeof(c->origin.date), "%.10s", sc.date);
     snprintf(c->sd_app_id, sizeof(c->sd_app_id), "%.16s", sc.app);
-}
-
-/* A file of this name may belong to another app: then the copy gets a number. The list tells its
- * apps apart. For other sources the name decides, as in any copy of a file. */
-static void setup_copy_paths(inst_ctx_t *c) {
-    setup_save_paths(c, true);
-    const size_t base = strlen(c->save_dst) - 4U; /* Without .bin */
-    struct stat st;
-    for (int n = 2; n < 10 && stat(c->save_dst, &st) == 0; ++n) {
-        rlp_fml_src_t sc;
-        const char *fid = load_src(c->save_dst, &sc) ? sc.fid : "";
-        if (strcmp(fid, c->origin.fid) == 0) return;
-        snprintf(c->save_dst + base, sizeof(c->save_dst) - base, "-%d.bin", n);
-        snprintf(c->save_tmp, sizeof(c->save_tmp), "%s.part", c->save_dst);
-    }
 }
 
 static void free_sha_contexts(inst_ctx_t *c) {
@@ -1010,7 +936,7 @@ static bool cb_done(void *user, uint32_t app_len, const uint32_t data_len[RLP_SP
         const char *sd_file = (c->src == RLP_INST_SRC_SD) ? c->path
                             : (c->save_dst[0] && !c->save_failed) ? c->save_dst
                             : NULL;
-        if (sd_file) write_src_sidecar(sd_file, save_name, &c->origin, app_id);
+        if (sd_file) rlp_fw_write_src(sd_file, save_name, &c->origin, app_id);
         rlp_sd_fw_note_installed(sd_file != NULL);
     }
 
@@ -1081,7 +1007,11 @@ static void finish_job(inst_ctx_t *c, bool start_after) {
     snprintf(final_msg, sizeof(final_msg), "%.79s",
              c->msg[0] ? c->msg : (final_err == ESP_OK ? "Installed" : "Install failed"));
 
-    if (final_err == ESP_OK && start_after && !(c->flags & RLP_INST_F_SAVE_SD)) {
+    if (final_err == ESP_OK && start_after && rlp_dl_busy()) { /* The start would stop them */
+        start_after = false;
+        snprintf(final_msg, sizeof(final_msg), "Installed. Not started: downloads are running");
+    }
+    if (final_err == ESP_OK && start_after) {
         if (s_lock) {
             xSemaphoreTake(s_lock, portMAX_DELAY);
             rlp_update_release_op(RLP_FLASH_OP_SD_INSTALL);
@@ -1255,42 +1185,20 @@ static bool url_on_data(void *user, const uint8_t *data, size_t len) {
         set_err(c, ESP_ERR_INVALID_STATE, "Cancelled");
         return false;
     }
-    if (c->flags & RLP_INST_F_SAVE_SD) {
-        if (!c->save_fp) {
-            if (c->total_file_size > 0 && !sd_has_room(c->total_file_size)) {
-                set_err(c, ESP_ERR_NO_MEM, "Not enough SD space");
-                return false;
-            }
-            c->save_fp = fopen(c->save_tmp, "wb");
-            if (!c->save_fp) {
-                set_err(c, ESP_FAIL, "Cannot create SD file");
-                return false;
-            }
-        }
-        if (fwrite(data, 1, len, c->save_fp) != len) {
-            set_err(c, ESP_FAIL, "SD write failed");
-            return false;
-        }
-    } else {
-        save_copy_write(c, data, len);
-        rlp_str_err_t se = rlp_stream_feed(&c->stream, data, len);
-        if (se != RLP_STR_OK) {
-            if (c->err == ESP_OK) set_err(c, ESP_ERR_IMAGE_INVALID, rlp_stream_err_str(se));
-            return false;
-        }
+    save_copy_write(c, data, len);
+    rlp_str_err_t se = rlp_stream_feed(&c->stream, data, len);
+    if (se != RLP_STR_OK) {
+        if (c->err == ESP_OK) set_err(c, ESP_ERR_IMAGE_INVALID, rlp_stream_err_str(se));
+        return false;
     }
     c->streamed_bytes += (uint32_t)len;
     if (c->total_file_size > 0) {
-        uint8_t pct = (uint8_t)(((uint64_t)c->streamed_bytes *
-                                 ((c->flags & RLP_INST_F_SAVE_SD) ? 99ULL : 90ULL)) /
-                                c->total_file_size);
+        uint8_t pct = (uint8_t)(((uint64_t)c->streamed_bytes * 90ULL) / c->total_file_size);
         if (pct != c->last_pct) {
-            update_progress(c, pct, c->streamed_bytes,
-                            (c->flags & RLP_INST_F_SAVE_SD) ? "Saving to SD..." : "Downloading app...");
+            update_progress(c, pct, c->streamed_bytes, "Downloading app...");
         }
     } else {
-        update_progress(c, 0, c->streamed_bytes,
-                        (c->flags & RLP_INST_F_SAVE_SD) ? "Saving to SD..." : "Downloading app...");
+        update_progress(c, 0, c->streamed_bytes, "Downloading app...");
     }
     return true;
 }
@@ -1314,14 +1222,8 @@ static void url_task(void *arg) {
         return;
     }
 
-    if (c->flags & RLP_INST_F_SAVE_SD) {
-        setup_save_paths(c, false);
-    } else {
-        if (rlp_storage_sd_available() && rlp_pref_get(RLP_PREF_KEEP_APPS)) {
-            setup_copy_paths(c);
-        }
-        rlp_stream_init(&c->stream, &kStreamCbs, c);
-    }
+    if (rlp_storage_sd_available() && rlp_pref_get(RLP_PREF_KEEP_APPS)) setup_copy_paths(c);
+    rlp_stream_init(&c->stream, &kStreamCbs, c);
 
     rlp_http_stream_cfg_t hcfg = {
         .url = c->url,
@@ -1340,25 +1242,6 @@ static void url_task(void *arg) {
         if (c->err == ESP_OK) {
             set_err(c, herr, hres.err[0] ? hres.err : "Download failed");
         }
-    } else if (c->flags & RLP_INST_F_SAVE_SD) {
-        bool ok = false;
-        if (c->save_fp) {
-            ok = (fflush(c->save_fp) == 0);
-            ok = (fclose(c->save_fp) == 0) && ok;
-            c->save_fp = NULL;
-        }
-        if (ok) {
-            ok = rename_over_sd(c->save_tmp, c->save_dst);
-        }
-        if (ok) {
-            c->save_tmp[0] = '\0';
-            write_src_sidecar(c->save_dst, c->name, &c->origin, NULL);
-            c->verified_ok = true;
-            c->err = ESP_OK;
-            snprintf(c->msg, sizeof(c->msg), "Saved to /firmware");
-        } else {
-            set_err(c, ESP_FAIL, "SD save failed");
-        }
     } else {
         rlp_str_err_t fe = rlp_stream_finish(&c->stream);
         if (fe != RLP_STR_OK && c->err == ESP_OK) {
@@ -1366,25 +1249,23 @@ static void url_task(void *arg) {
         }
     }
 
-    bool start = c->verified_ok && !(c->flags & RLP_INST_F_SAVE_SD) && (c->flags & RLP_INST_F_START);
+    bool start = c->verified_ok && (c->flags & RLP_INST_F_START);
     finish_job(c, start);
     if (web_was_on && !start) rlp_web_start();
     vTaskDelete(NULL);
 }
 
-static bool preflight_ok(uint8_t flags, const char **out_msg, esp_err_t *out_err) {
+static bool preflight_ok(const char **out_msg, esp_err_t *out_err) {
     const rlp_ota_status_t *ota = rlp_update_get_status();
-    if (!(flags & RLP_INST_F_SAVE_SD)) {
-        if (ota->home_layout && ota->running_in_ota1) {
-            *out_err = ESP_ERR_INVALID_STATE;
-            *out_msg = "Update not finished";
-            return false;
-        }
-        if (ota->pending_verify) {
-            *out_err = ESP_ERR_INVALID_STATE;
-            *out_msg = "Launcher is PENDING_VERIFY";
-            return false;
-        }
+    if (ota->home_layout && ota->running_in_ota1) {
+        *out_err = ESP_ERR_INVALID_STATE;
+        *out_msg = "Update not finished";
+        return false;
+    }
+    if (ota->pending_verify) {
+        *out_err = ESP_ERR_INVALID_STATE;
+        *out_msg = "Launcher is PENDING_VERIFY";
+        return false;
     }
     return true;
 }
@@ -1412,10 +1293,9 @@ esp_err_t rlp_inst_start_sd(const char *path, uint8_t flags) {
     if (!rlp_fml_path_ok(path)) return ESP_ERR_INVALID_ARG;
     if (!rlp_storage_sd_available()) return ESP_ERR_NOT_FOUND;
 
-    flags &= (uint8_t)(~RLP_INST_F_SAVE_SD);
     const char *why = NULL;
     esp_err_t perr = ESP_OK;
-    if (!preflight_ok(flags, &why, &perr)) {
+    if (!preflight_ok(&why, &perr)) {
         record_refusal(why, perr);
         return perr;
     }
@@ -1468,17 +1348,15 @@ esp_err_t rlp_inst_start_listed(const char *url, const char *name, uint8_t flags
     if (!url || strncmp(url, "https://", 8) != 0 || strlen(url) > RLP_INST_URL_MAX) {
         return ESP_ERR_INVALID_ARG;
     }
-    if ((flags & RLP_INST_F_SAVE_SD) && !rlp_storage_sd_available()) {
-        return ESP_ERR_NOT_FOUND;
-    }
-    if (!(flags & RLP_INST_F_SAVE_SD) && !rlp_sec_get_allow_unsigned_apps()) {
+    if (flags & RLP_INST_F_SAVE_SD) return rlp_dl_add(url, name, from);
+    if (!rlp_sec_get_allow_unsigned_apps()) {
         record_refusal("Unsigned apps disabled", ESP_ERR_NOT_ALLOWED);
         return ESP_ERR_NOT_ALLOWED;
     }
 
     const char *why = NULL;
     esp_err_t perr = ESP_OK;
-    if (!preflight_ok(flags, &why, &perr)) {
+    if (!preflight_ok(&why, &perr)) {
         record_refusal(why, perr);
         return perr;
     }
@@ -1528,10 +1406,9 @@ esp_err_t rlp_inst_push_begin(const char *name, uint32_t total, uint8_t flags) {
         record_refusal("Unsigned apps disabled", ESP_ERR_NOT_ALLOWED);
         return ESP_ERR_NOT_ALLOWED;
     }
-    flags &= (uint8_t)(~RLP_INST_F_SAVE_SD);
     const char *why = NULL;
     esp_err_t perr = ESP_OK;
-    if (!preflight_ok(flags, &why, &perr)) {
+    if (!preflight_ok(&why, &perr)) {
         record_refusal(why, perr);
         return perr;
     }

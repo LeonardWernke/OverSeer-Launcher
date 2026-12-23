@@ -36,7 +36,7 @@ esp_err_t rlp_sd_mount(const char *mount_point) {
 
     esp_vfs_fat_sdmmc_mount_config_t mount_cfg = {
         .format_if_mount_failed = false,
-        .max_files = 4,
+        .max_files = 8, /* Two downloads run beside an install */
         .allocation_unit_size = 16 * 1024,
     };
 

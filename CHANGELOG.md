@@ -2,12 +2,16 @@
 
 ## [Unreleased]
 ### Added
+- **Downloads in the background:** **Download** at an app puts it on a list of up to 8 and you go on using OverSeer. The top line shows the progress; tap it for the list, with cancel, try again and clear. Opening an app list or installing an app pauses the download, and it goes on where it stopped. The web page has the list too. It is offline while downloads run, and they start 10 s after the last one you add there.
+- Boards with much more free memory download two apps at once. The `ESP32-2432S024R` has memory for one secure connection, so it takes them one after the other. Two at once are not tested on hardware.
 - **App switcher:** apps you install from the internet or the web page also stay on the SD card, in `/firmware`. The play button in **My apps** switches to another one in about 10 to 20 seconds, with its data, settings and update information. Switch it off at **Settings > App space** or on the web page.
 - **Upright picture:** **Settings > Display > Upright** turns OverSeer to 240x320. Every screen has a layout for it, lists show one row more, and the touch calibration stays valid.
 - **Picks:** the first list in **Get apps** on the `ESP32-2432S024R`, on the screen and on the web page. It holds only apps with a build for this board: SquachWatch, CYD Guard and H@N Game Boy straight from their projects, and five from LauncherHub.
 - **Apps from any `https://` address in the list:** entries in `catalog/apps.json` can name a file directly (`url`, `author`).
 
 ### Fixed
+- **Broken downloads:** the memory got split up until the buffer of the secure connection did not fit any more, and the download had to connect again. That buffer now stays reserved.
+- **Cancel** stops a download at once. Before, the rest of the file was still read.
 - **Tactility 0.7:** touch works. The picture was upside down compared to the touch panel, and the app had no calibration. OverSeer now turns it and writes your touch calibration into its settings during the install.
 - Long names in setting rows get the space that a short value leaves.
 - **Faster Wi-Fi join:** OverSeer remembers the channel of your network and listens there first. On the test board it is online 4 to 5 s after the start, about 3 s earlier than before, if the router accepts it at once. It also signs off from the router before a restart.

@@ -5,6 +5,7 @@
 #include <stdio.h>
 #include <string.h>
 #include <sys/stat.h>
+#include "app_manager/app_download.h"
 #include "app_manager/app_install.h"
 #include "app_manager/app_wide.h"
 #include "app_manager/app_space.h"
@@ -136,7 +137,7 @@ esp_err_t rlp_sd_fw_rescan_mount(rlp_sd_fw_entry_t *out, size_t max_out,
                                  size_t *out_count, uint32_t *out_skipped_long) {
     if (out_count) *out_count = 0;
     if (out_skipped_long) *out_skipped_long = 0;
-    if (!rlp_launcher_bkp_yield()) return ESP_ERR_INVALID_STATE;
+    if (rlp_dl_busy() || !rlp_launcher_bkp_yield()) return ESP_ERR_INVALID_STATE;
     if (!rlp_update_claim_op(RLP_FLASH_OP_SD_CARD)) return ESP_ERR_INVALID_STATE;
     rlp_storage_sd_unmount();
     esp_err_t err = rlp_storage_sd_mount();
