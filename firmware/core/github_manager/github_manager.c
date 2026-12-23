@@ -684,6 +684,8 @@ static esp_err_t fetch_image(const char *url, http_ota_ctx_t *ctx, int *out_stat
     return err;
 }
 
+static bool s_dl_no_key_ok; /* The user agreed to an update that no key can check */
+
 static void download_task(void *arg) {
     (void)arg;
     s_cancel_dl = false;
@@ -701,7 +703,7 @@ static void download_task(void *arg) {
     rlp_txn_begin(s_dl_target.tag, cur->version, ota->alt_slot, ota->active_slot, s_dl_target.asset_size);
 
     /* Fail-closed preconditions BEFORE any network or flash work */
-    if (!has_key) {
+    if (!has_key && !s_dl_no_key_ok) {
         const char *st = rlp_sig_status_str(RLP_SIG_NO_PUBKEY);
         snprintf(logline, sizeof(logline), "ABORT %s %s", s_dl_target.tag, st);
         abort_download(false, 0, NULL, ki.key_id, st, "No trusted key", logline, NULL, st, "No trusted key");
@@ -721,7 +723,7 @@ static void download_task(void *arg) {
         vTaskDelete(NULL);
         return;
     }
-    if (s_dl_target.sig_url[0] == '\0') {
+    if (has_key && s_dl_target.sig_url[0] == '\0') {
         snprintf(logline, sizeof(logline), "ABORT %s SIG_MISSING", s_dl_target.tag);
         abort_download(false, 0, NULL, ki.key_id, "MISSING", "Missing .sig asset", logline, NULL, "MISSING", "Missing .sig");
         vTaskDelete(NULL);
@@ -773,7 +775,7 @@ static void download_task(void *arg) {
     /* Step 2: Retrieve detached ECDSA P-256 .sig asset BEFORE flashing */
     uint8_t sig_buf[256];
     size_t sig_len = 0;
-    {
+    if (has_key) {
         http_text_ctx_t sctx = { .max_cap = sizeof(sig_buf), .expect_json = false, .rl_rem = -1 };
         int sstat = 0;
         char serr[32] = {0};
@@ -850,7 +852,10 @@ static void download_task(void *arg) {
     /* Step 5: Verify ECDSA P-256 authenticity (checksum alone is NOT authenticity) */
     rlp_sig_status_t sig_st = rlp_crypto_verify_ecdsa(digest, sig_buf, sig_len);
     const char *sig_str = rlp_sig_status_str(sig_st);
-    if (sig_st != RLP_SIG_VERIFIED) {
+    /* Without a key there is nothing to check against. The user was told so and agreed at the board.
+     * With a key, or with one approved in the meantime, only a valid signature passes. */
+    const bool unchecked = s_dl_no_key_ok && !has_key && sig_st == RLP_SIG_NO_PUBKEY;
+    if (sig_st != RLP_SIG_VERIFIED && !unchecked) {
         const char *why = "Bad signature!";
         if (sig_st == RLP_SIG_NO_PUBKEY) why = "No trusted key";
         else if (sig_st == RLP_SIG_REVOKED_KEY) why = "Key revoked";
@@ -863,7 +868,8 @@ static void download_task(void *arg) {
     xSemaphoreTake(s_lock, portMAX_DELAY);
     snprintf(s_status.last_sig_status, sizeof(s_status.last_sig_status), "%s", sig_str);
     xSemaphoreGive(s_lock);
-    rlp_txn_update_state(RLP_TXN_SIGNATURE_VERIFIED, ctx.written, sha_pref, ki.key_id, sig_str, NULL);
+    if (unchecked) rlp_log_event(RLP_LOG_WARN, "gh", "%s installs without a signature check", s_dl_target.tag);
+    else rlp_txn_update_state(RLP_TXN_SIGNATURE_VERIFIED, ctx.written, sha_pref, ki.key_id, sig_str, NULL);
     rlp_txn_update_state(RLP_TXN_READY_TO_INSTALL, ctx.written, sha_pref, ki.key_id, sig_str, NULL);
 
     /* Step 6: Commit inactive slot using validated candidate metadata */
@@ -894,8 +900,9 @@ static void download_task(void *arg) {
     esp_restart();
 }
 
-esp_err_t rlp_gh_start_download_install(const rlp_gh_release_t *rel) {
+esp_err_t rlp_gh_start_download_install(const rlp_gh_release_t *rel, bool no_key_ok) {
     if (!rel || strncmp(rel->asset_url, "https://", 8) != 0) return ESP_ERR_INVALID_ARG;
+    if (!no_key_ok && !rlp_crypto_has_pubkey()) return ESP_ERR_NOT_ALLOWED;
     const rlp_ota_status_t *ota = rlp_update_get_status();
     if (ota->home_layout && ota->running_in_ota1) {
         xSemaphoreTake(s_lock, portMAX_DELAY);
@@ -912,6 +919,7 @@ esp_err_t rlp_gh_start_download_install(const rlp_gh_release_t *rel) {
         return ESP_ERR_INVALID_STATE;
     }
     s_dl_target = *rel;
+    s_dl_no_key_ok = no_key_ok;
     s_status.downloading = true;
     s_status.download_pct = 0;
     s_status.prompt_pending = false;

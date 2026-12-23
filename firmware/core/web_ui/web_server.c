@@ -705,8 +705,9 @@ static esp_err_t h_gh_action(httpd_req_t *req) {
     else if (strcmp(a, "update_now") == 0) {
         rlp_gh_release_t rel;
         if (rlp_gh_get_pending_release(&rel)) {
-            ok = (rlp_gh_start_download_install(&rel) == ESP_OK);
-            msg = ok ? "Update started" : "Busy";
+            esp_err_t err = rlp_gh_start_download_install(&rel, false);
+            ok = (err == ESP_OK);
+            msg = ok ? "Update started" : err == ESP_ERR_NOT_ALLOWED ? "No update key: confirm at the board" : "Busy";
         } else { ok = false; msg = "No pending update"; }
     } else { ok = false; msg = "Unknown action"; }
     if (root) cJSON_Delete(root);

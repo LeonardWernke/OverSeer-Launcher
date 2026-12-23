@@ -19,7 +19,8 @@
    - `Content-Type: text/html` rejected on JSON endpoints (captive-portal protection).
    - `manifest.json` validated pre-flash (board, hardware rev, bootloader major, `min_fw_version`, channel, downgrade, OTA size, 64-hex SHA-256, safe filenames).
    - ECDSA P-256 (`secp256r1`) DER signature checked over raw binary SHA-256 via `mbedTLS`. Checksums alone are never treated as authenticity.
-   - OTA is strictly **fail-closed**: missing trusted key, revoked key, missing `manifest.json`, missing `.sig`, or failed signature fetch aborts before any network or flash work. Installation proceeds only when `rlp_crypto_verify_ecdsa()` returns `RLP_SIG_VERIFIED`.
+   - With a trusted key, OTA is strictly **fail-closed**: revoked key, missing `manifest.json`, missing `.sig`, or failed signature fetch aborts before any network or flash work. Installation proceeds only when `rlp_crypto_verify_ecdsa()` returns `RLP_SIG_VERIFIED`.
+   - **Without a trusted key** nothing proves who made an update. The board shows a warning with the repository of the file, and only a touch on **Install anyway** at the board starts it (`no_key_ok`). The web page cannot. Manifest and SHA-256 are still required, but they come from the same place as the file, so they protect against errors, not against a fake. **Risk:** whoever controls the repository can then run code on the board. Approve a key to close this.
    - `manifest.json` itself is not signed. After signature verification, the version embedded in the signed image must equal the manifest version, so an old signed binary cannot be replayed under a newer manifest.
    - `RLP_SIG_REVOKED_KEY` blocks updates signed by keys listed in NVS `rlp_keys/revoked` (note: no UI/API exists yet to populate that list at runtime; see [KEY_PROVISIONING.md](KEY_PROVISIONING.md)).
 2. **Protected Key Provisioning & Trust-Reset Protection:**

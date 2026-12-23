@@ -51,7 +51,8 @@ bool rlp_txn_transition_allowed(uint8_t from_state, uint8_t to_state) {
         case RLP_TXN_REQUESTED:          return (to_state == RLP_TXN_DOWNLOADING);
         case RLP_TXN_DOWNLOADING:        return (to_state == RLP_TXN_DOWNLOADED);
         case RLP_TXN_DOWNLOADED:         return (to_state == RLP_TXN_HASH_VERIFIED);
-        case RLP_TXN_HASH_VERIFIED:      return (to_state == RLP_TXN_SIGNATURE_VERIFIED);
+        case RLP_TXN_HASH_VERIFIED:      return (to_state == RLP_TXN_SIGNATURE_VERIFIED ||
+                                                 to_state == RLP_TXN_READY_TO_INSTALL); /* No key, user agreed */
         case RLP_TXN_SIGNATURE_VERIFIED: return (to_state == RLP_TXN_READY_TO_INSTALL);
         case RLP_TXN_READY_TO_INSTALL:   return (to_state == RLP_TXN_INSTALLING);
         case RLP_TXN_INSTALLING:         return (to_state == RLP_TXN_PENDING_VERIFY);

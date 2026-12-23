@@ -236,11 +236,18 @@ def test_hardening_invariants() -> None:
     dl_fn = gh_c.split("static void download_task(", 1)[1].split("esp_err_t rlp_gh_start_download_install(", 1)[0]
     assert "else if (has_key)" not in dl_fn, "Optional manifest/.sig fallback must not exist"
     assert "has_manifest" not in dl_fn, "Manifest must always be required"
-    assert "if (!has_key)" in dl_fn and "if (ki.revoked)" in dl_fn
+    assert "if (!has_key && !s_dl_no_key_ok)" in dl_fn and "if (ki.revoked)" in dl_fn
     assert "RLP_SIG_NO_PUBKEY" in dl_fn and "RLP_SIG_REVOKED_KEY" in dl_fn
-    assert "sig_st != RLP_SIG_VERIFIED" in dl_fn, "OTA must install ONLY on RLP_SIG_VERIFIED"
+    # Without a key: only after the user agreed at the board. With a key nothing but a valid signature passes
+    assert "if (sig_st != RLP_SIG_VERIFIED && !unchecked)" in dl_fn
+    assert "unchecked = s_dl_no_key_ok && !has_key && sig_st == RLP_SIG_NO_PUBKEY;" in dl_fn
+    assert "rlp_gh_start_download_install(&rel, false)" in web_c and "rlp_gh_start_download_install(&rel, true)" not in web_c
+    cfg_ui = (ROOT / "firmware" / "ui" / "ui_cfg.c").read_text()
+    assert cfg_ui.count("rlp_gh_start_download_install(&g_ui_rel, true)") == 1
+    no_key_fn = cfg_ui.split("static void on_upd_no_key(", 1)[1].split("\n}\n", 1)[0]
+    assert no_key_fn.index("ui_at_board()") < no_key_fn.index("rlp_gh_start_download_install(")
     first_net = dl_fn.index("https_get_text(")
-    for pre in ["if (!has_key)", "if (ki.revoked)", "manifest_url[0] == '\\0'", "sig_url[0] == '\\0'"]:
+    for pre in ["if (!has_key && !s_dl_no_key_ok)", "if (ki.revoked)", "manifest_url[0] == '\\0'", "sig_url[0] == '\\0'"]:
         assert pre in dl_fn and dl_fn.index(pre) < first_net, f"Precondition missing before network: {pre}"
     start_fn = gh_c.split("esp_err_t rlp_gh_start_download_install(", 1)[1].split("void rlp_gh_cancel_download(", 1)[0]
     assert "s_status.downloading = false;" in start_fn, "Must reset s_status.downloading on xTaskCreate failure"

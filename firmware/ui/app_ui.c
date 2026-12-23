@@ -1135,6 +1135,7 @@ void ui_open_view(rlp_view_t v) {
         case RLP_VIEW_DATA_SIZE:      ui_render_data_size(); break;
         case RLP_VIEW_UPDATE:         ui_render_update(); break;
         case RLP_VIEW_UPDATE_PROMPT:  ui_render_update_prompt(); break;
+        case RLP_VIEW_UPDATE_NO_KEY:  ui_render_update_no_key(); break;
         case RLP_VIEW_RELEASE_NOTES:  ui_render_release_notes(); break;
         case RLP_VIEW_RELEASES:       ui_render_releases(); break;
         case RLP_VIEW_ADVANCED:       ui_render_advanced(); break;

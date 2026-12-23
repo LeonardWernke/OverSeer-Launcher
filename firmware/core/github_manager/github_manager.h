@@ -52,5 +52,7 @@ bool      rlp_gh_trigger_async(int op); /* 1=test, 2=releases, 3=check_updates *
 /* User decisions for update prompt — NEVER called automatically! */
 void rlp_gh_remind_later(void);
 void rlp_gh_decline_update(void);
-esp_err_t rlp_gh_start_download_install(const rlp_gh_release_t *rel);
+/* no_key_ok: install even when there is no trusted key to check the signature. Only after the user agreed
+ * at the board. Without it, ESP_ERR_NOT_ALLOWED. It changes nothing while a key is set. */
+esp_err_t rlp_gh_start_download_install(const rlp_gh_release_t *rel, bool no_key_ok);
 void rlp_gh_cancel_download(void);

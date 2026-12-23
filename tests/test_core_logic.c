@@ -170,7 +170,7 @@ static void test_txn_transition_matrix(void) {
         /* REQUESTED */    {false, false, true, false, false, false, false, false, false, false, false, true, false},
         /* DOWNLOADING */  {false, false, false, true, false, false, false, false, false, false, false, true, false},
         /* DOWNLOADED */   {false, false, false, false, true, false, false, false, false, false, false, true, false},
-        /* HASH_VERIFIED */{false, false, false, false, false, true, false, false, false, false, false, true, false},
+        /* HASH_VERIFIED */{false, false, false, false, false, true, true, false, false, false, false, true, false},
         /* SIGNATURE_VERIFIED */{false, false, false, false, false, false, true, false, false, false, false, true, false},
         /* READY_TO_INSTALL */{false, false, false, false, false, false, false, true, false, false, false, true, false},
         /* INSTALLING */   {false, false, false, false, false, false, false, false, true, false, false, true, false},

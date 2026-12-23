@@ -214,6 +214,7 @@ void ui_render_app_space(void);
 void ui_render_data_size(void);
 void ui_render_update(void);
 void ui_render_update_prompt(void);
+void ui_render_update_no_key(void);
 void ui_render_release_notes(void);
 void ui_render_releases(void);
 void ui_render_advanced(void);

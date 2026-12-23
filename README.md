@@ -35,7 +35,7 @@ OverSeer lives in its own flash slot and keeps one app next to it. **RESET bring
 | **Your hotspot** | Choose its name and password, or hide it |
 | **Privacy** | No account, no tracking, another hardware address in each Wi-Fi network. [What leaves the board](docs/PRIVACY.md) |
 | **Remote access** | Reach the web page from outside through your own private network, without an open router port. [How](docs/REMOTE_ACCESS.md) |
-| **Safe updates** | Launcher updates must be signed with your key. A bad one rolls back by itself |
+| **Safe updates** | With your key approved, only signed launcher updates install. Without one, the board warns first. A bad one rolls back by itself |
 | **Recovery** | The bootloader repairs a damaged partition table and stops an app that crashes again and again. A launcher backup is kept on the SD card |
 | **Radio switches** | Keep newly installed apps from starting Wi-Fi or Bluetooth. [Limits](KNOWN_ISSUES.md) |
 | **Display fixes** | Corrects a known sideways picture during the install, and can turn apps by 180 degrees |

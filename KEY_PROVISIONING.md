@@ -9,7 +9,7 @@ The signing key is an ECDSA P-256 (`secp256r1`) key pair with two files:
 - **`release_priv.pem` (private key):** Used only on your PC to sign firmware releases.
 - **`release_pub.pem` (public key):** Placed on the ESP32 so the board can verify every firmware download before installing it.
 
-The board refuses to download or install firmware unless it has a trusted public key and the signature checks out.
+With a trusted public key, the board installs only updates whose signature checks out. Without a key it cannot check who made an update: it warns, and installs only after **Install anyway** at the board.
 
 ## 1. Make a Key Pair Offline
 
@@ -92,7 +92,7 @@ Use this order:
 What the firmware supports today (`firmware/core/update_manager/crypto_verify.c`):
 
 - **Lost private key:** Old firmware on the board keeps running. You can switch to a new key by generating a new key pair offline, staging its `release_pub.pem`, and tapping **`Approve Key`** on the physical LCD. The board does not require the old key to sign a replacement.
-- **Remove a key without a new one:** **Settings > Launcher update > Remove key**. The board refuses that key from then on, and launcher updates stop until you approve another.
+- **Remove a key without a new one:** **Settings > Launcher update > Remove key**. The board refuses that key from then on, and launcher updates install unchecked, after a warning, until you approve another.
 - **Leaked private key:** Generate a new key pair offline, stage the new public key, and tap **`Approve Key`** on the LCD right away so the leaked key is no longer active.
 
 **What is missing in the code today:**

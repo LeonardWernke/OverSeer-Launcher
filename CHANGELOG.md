@@ -1,6 +1,8 @@
 # CHANGELOG
 
 ## [Unreleased]
+### Changed
+- **Launcher updates without a key:** if no key is approved, the board no longer stops with `No trusted key`. It shows a warning, and **Install anyway** installs the update. Board type, size and checksum are still checked. This works only at the board, not from the web page. With an approved key, only a valid signature installs, as before. An update from 2.2.0 to 2.3.0 over Wi-Fi without a key was tested on the `ESP32-2432S024R`.
 
 ## [2.3.0] — 2026-12-23 OverSeer
 ### Added

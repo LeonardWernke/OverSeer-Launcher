@@ -995,8 +995,20 @@ static void on_gh_test(lv_event_t *e)    { (void)e; start_gh_op(1); }
 static void on_dl_cancel(lv_event_t *e)  { (void)e; rlp_gh_cancel_download(); ui_show_toast("Cancelling..."); }
 static void on_upd_now(lv_event_t *e) {
     (void)e;
+    if (!rlp_crypto_has_pubkey()) {
+        ui_open_view(RLP_VIEW_UPDATE_NO_KEY);
+        return;
+    }
     if (rlp_gh_get_pending_release(&g_ui_rel)) {
-        rlp_gh_start_download_install(&g_ui_rel);
+        rlp_gh_start_download_install(&g_ui_rel, false);
+        ui_open_view(RLP_VIEW_UPDATE);
+    }
+}
+static void on_upd_no_key(lv_event_t *e) {
+    (void)e;
+    if (!ui_at_board()) return;
+    if (rlp_gh_get_pending_release(&g_ui_rel)) {
+        rlp_gh_start_download_install(&g_ui_rel, true);
         ui_open_view(RLP_VIEW_UPDATE);
     }
 }
@@ -1028,7 +1040,7 @@ static void on_key_reject(lv_event_t *e) {
 static void on_key_remove(lv_event_t *e) {
     if (!ui_at_board()) return;
     if (!ui_confirm_tap(e, UI_DANGER_BG, UI_DANGER_FG, "Tap again",
-                        "Updates stop until new key")) return;
+                        "Updates go unchecked then")) return;
     esp_err_t err = rlp_crypto_remove_key();
     ui_show_toast(err == ESP_OK ? "Key removed" : "Could not remove");
     g_refresh_view = true;
@@ -1126,6 +1138,37 @@ void ui_render_update_prompt(void) {
     y += bh + UI_GAP;
     ui_btn_surface(body, 0, y, hw, bh, "Notes", on_upd_notes, NULL);
     ui_btn_danger(body, hw + UI_GAP, y, hw, bh, "Decline", on_upd_decline, NULL);
+}
+
+void ui_render_update_no_key(void) {
+    ui_palette_t p = ui_pal();
+    lv_coord_t cw, ch;
+    lv_obj_t *body = ui_frame("No update key", RLP_VIEW_UPDATE_PROMPT, true, &cw, &ch);
+    if (!rlp_gh_get_pending_release(&g_ui_rel)) {
+        ui_open_view(RLP_VIEW_UPDATE);
+        return;
+    }
+    ui_set_san_fmt(ui_label(body, 0, 4, cw, &lv_font_montserrat_14, p.text, ""),
+                   "Nobody checked who made %s", g_ui_rel.tag);
+    /* From the address of the file itself: the source setting may have changed since the check */
+    char from[84] = "the source";
+    static const char kHub[] = "https://github.com/";
+    if (strncmp(g_ui_rel.asset_url, kHub, sizeof(kHub) - 1U) == 0) {
+        const char *a = g_ui_rel.asset_url + sizeof(kHub) - 1U;
+        const char *b = strchr(a, '/');
+        const char *c = b ? strchr(b + 1, '/') : NULL;
+        if (c) snprintf(from, sizeof(from), "%.*s", (int)(c - a), a);
+    }
+    lv_obj_t *l = ui_label(body, 0, ui_is_tall() ? 46 : 28, cw, &lv_font_montserrat_12, p.muted, "");
+    lv_label_set_long_mode(l, LV_LABEL_LONG_WRAP);
+    ui_set_san_fmt(l, "Without a key, OverSeer cannot tell if this file is genuine. A fake one controls the board "
+                      "and can read your saved passwords. Continue only if you trust %s.",
+                   from);
+    lv_coord_t bh = ui_btn_h();
+    lv_coord_t hw = (cw - UI_GAP) / 2;
+    ui_btn_danger(body, 0, ch - bh - 4, hw, bh, "Install anyway", on_upd_no_key, NULL);
+    ui_btn_surface(body, hw + UI_GAP, ch - bh - 4, hw, bh, "Cancel", ui_on_nav,
+                   (void *)(uintptr_t)RLP_VIEW_UPDATE_PROMPT);
 }
 
 void ui_render_release_notes(void) {
