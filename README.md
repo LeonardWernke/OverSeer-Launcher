@@ -91,7 +91,7 @@ The launcher changes the partition table for each app, so an app gets the data a
 
 Tested on the board: app list, downloads that go on after a restart or a broken connection, the update check for apps, the Wi-Fi and Bluetooth switches with one app, installs from the internet and SD card (up to 4 MB images with data), data save and restore, file manager, return with RESET and with BOOT, a large app (Tactility with its data) with interrupted switches and a damaged copy, HTTPS page and its PIN lock.
 
-Not tested on the board yet: a real self-destruct, the lock, the live screen, how corrected and turned pictures look, web page actions after login, a device joining the hotspot, a signed launcher update on the new flash layout, and how each third-party app runs. Known problems: [KNOWN_ISSUES.md](KNOWN_ISSUES.md).
+Not tested on the board yet: a real self-destruct, how corrected and turned pictures look, most web page actions after login, a device joining the hotspot, a signed launcher update on the new flash layout, and how each third-party app runs. Known problems: [KNOWN_ISSUES.md](KNOWN_ISSUES.md).
 
 ## Repository
 

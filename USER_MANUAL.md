@@ -96,7 +96,7 @@ The page can install apps, manage SD files, edit small text files, join Wi-Fi, c
 
 ### Live screen
 
-The **Screen** tab shows what is on the board's screen, and you can use it with mouse and keyboard: click to tap, drag to move, and type into a text field you clicked. Enter confirms, Escape goes back. It is not tested on a board yet.
+The **Screen** tab shows what is on the board's screen, and you can use it with mouse and keyboard: click to tap, drag to move, and type into a text field you clicked. Enter confirms, Escape goes back.
 
 - **Settings > Advanced > Web: live screen** at the board switches between **Control**, **View** and **Off**. The web page cannot change that.
 - Some things only work with a finger on the board: allowing unsigned apps, update keys, **Wipe device**, calibration, everything under **Lock, self-destruct**, and restoring a launcher copy.

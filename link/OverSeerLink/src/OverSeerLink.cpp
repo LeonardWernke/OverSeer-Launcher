@@ -345,6 +345,12 @@ void overseerLinkPoll(void) {
 
 struct link_point_t { int16_t x, y, z; }; /* Like TS_Point */
 
+/* The app turns raw values into positions itself, so this goes the other way. It aims at the middle of
+ * the pixel, because the app rounds down. */
+static int16_t raw_touch(long pos, long size, long from, long to) {
+    return (int16_t)(from + (2 * pos + 1) * (to - from) / (2 * size));
+}
+
 extern "C" {
 void __real__Z5setupv(void) __attribute__((weak));
 void __real__Z4loopv(void) __attribute__((weak));
@@ -387,13 +393,12 @@ bool __wrap__ZN19XPT2046_Touchscreen11tirqTouchedEv(void *t) {
     return overseerLinkTouch(NULL, NULL) || __real__ZN19XPT2046_Touchscreen11tirqTouchedEv(t);
 }
 
-/* The app turns raw values into positions itself, so this goes the other way. */
 link_point_t __wrap__ZN19XPT2046_Touchscreen8getPointEv(void *t) {
     uint16_t x, y;
     if (!s_scr || !overseerLinkTouch(&x, &y)) return __real__ZN19XPT2046_Touchscreen8getPointEv(t);
     link_point_t p;
-    p.x = (int16_t)map(x, 0, s_scr->width(), OVERSEER_LINK_RAW_X0, OVERSEER_LINK_RAW_X1);
-    p.y = (int16_t)map(y, 0, s_scr->height(), OVERSEER_LINK_RAW_Y0, OVERSEER_LINK_RAW_Y1);
+    p.x = raw_touch(x, s_scr->width(), OVERSEER_LINK_RAW_X0, OVERSEER_LINK_RAW_X1);
+    p.y = raw_touch(y, s_scr->height(), OVERSEER_LINK_RAW_Y0, OVERSEER_LINK_RAW_Y1);
     p.z = 2000;
     return p;
 }

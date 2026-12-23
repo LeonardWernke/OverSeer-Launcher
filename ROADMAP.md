@@ -7,7 +7,8 @@ What is done is in [CHANGELOG.md](CHANGELOG.md). Open problems are in [KNOWN_ISS
 - Test the new switches of the web page on a board.
 - A signed launcher update from 2.1.1.
 - A full self-destruct with **Erase whole SD card**.
-- The lock, **Disable after erase** and the live screen (added after 2.2.0).
+- **Disable after erase**, and the dead man's switch that locks (added after 2.2.0).
+- OverSeer Link in a real app, over Wi-Fi.
 
 ## Wanted
 - Tests on the other boards in [HARDWARE_COMPATIBILITY.md](HARDWARE_COMPATIBILITY.md).

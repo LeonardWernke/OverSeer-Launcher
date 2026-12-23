@@ -4,7 +4,7 @@ An app owns the whole chip while it runs, so OverSeer cannot show its screen. **
 
 **It works only for apps that you build from their source code.** Finished `.bin` files cannot be changed this way.
 
-> Not tested on a board yet. The PC tests run the real code against a simulated display and a real browser, and one app from the list ([Hacker News](https://github.com/Coreymillia/Hacker-News-Top-Stories-CYD)) builds with it unchanged.
+> Tested on the `ESP32-2432S024R` with small test apps for both display libraries: every pixel read back right, and login, clicks and **Back to OverSeer** worked. The requests came from the board itself, not over Wi-Fi. The page was tested in a browser on a PC. One app from the list ([Hacker News](https://github.com/Coreymillia/Hacker-News-Top-Stories-CYD)) builds with it unchanged, but has not run on a board yet.
 
 ## Add it to an app
 
@@ -29,8 +29,8 @@ Build the app, then install `.pio/build/<name>/firmware.bin` with OverSeer: **Ap
 
 | App uses | Picture | Mouse |
 |---|---|---|
-| TFT_eSPI | Yes | With its own `getTouch()` or XPT2046_Touchscreen |
-| Arduino_GFX ("GFX Library for Arduino") with an ILI9341 | Yes, about one full picture in a second | With XPT2046_Touchscreen |
+| TFT_eSPI | Yes, a full picture takes about 0.8 s | With its own `getTouch()` or XPT2046_Touchscreen |
+| Arduino_GFX ("GFX Library for Arduino") with an ILI9341 | Yes, a full picture takes about 0.6 s | With XPT2046_Touchscreen |
 | LovyanGFX, LVGL without one of the two above, ESP-IDF without Arduino | No | No |
 
 - It costs about 61 KB of flash and 3 KB of memory, and more while a page is open. Apps that do not use Wi-Fi yet get much larger.
