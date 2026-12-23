@@ -1,6 +1,8 @@
 # CHANGELOG
 
 ## [Unreleased]
+
+## [2.2.0] — 2026-12-23 OverSeer
 ### Added
 - **Downloads in the background:** **Download** at an app puts it on a list of up to 8 and you go on using OverSeer. The top line shows the progress; tap it for the list, with cancel, try again and clear. Opening an app list or installing an app pauses the download, and it goes on where it stopped. The web page has the list too. It is offline while downloads run, and they start 10 s after the last one you add there.
 - Boards with much more free memory download two apps at once. The `ESP32-2432S024R` has memory for one secure connection, so it takes them one after the other. Two at once are not tested on hardware.
@@ -8,6 +10,7 @@
 - **Updates for all apps on the card:** OverSeer looks about once a day for newer versions of the apps in `/firmware` that came from **Get apps**. **My apps** marks them, and one button downloads all updates. The web page shows them too.
 - **Start animation:** the eye now plays only after power-on, after RESET and at the first start. A return from an app or a restart goes straight on, about 3 s faster. **Settings > Advanced > Start animation** switches it off everywhere.
 - **Radio switches for apps:** **Settings > Advanced > Apps: Wi-Fi** and **Apps: Bluetooth**, also on the web page. If blocked, OverSeer changes the settings with which newly installed unsigned apps start that radio, so the start fails. **Manage app** shows what an app has and what is blocked. Only on the `ESP32-2432S024R`. Limits are in `KNOWN_ISSUES.md`.
+- **Self-destruct can erase the whole SD card:** a switch, off by default, for files that other apps leave on the card.
 - **Idle eye:** **Settings > Advanced > Idle screen** shows a dim eye that looks around instead of a dark screen when the display sleeps.
 - **App switcher:** apps you install from the internet or the web page also stay on the SD card, in `/firmware`. The play button in **My apps** switches to another one in about 10 to 20 seconds, with its data, settings and update information. Switch it off at **Settings > App space** or on the web page.
 - **Upright picture:** **Settings > Display > Upright** turns OverSeer to 240x320. Every screen has a layout for it, lists show one row more, and the touch calibration stays valid.
@@ -16,7 +19,6 @@
 
 ### Fixed
 - **Broken downloads:** the memory got split up until the buffer of the secure connection did not fit any more, and the download had to connect again. That buffer now stays reserved.
-- **Self-destruct can erase the whole SD card:** a switch, off by default, for files that other apps leave on the card.
 - **Self-destruct left apps on the SD card:** it erased only `/overseer`. Now `/firmware` and `/launcher` go too, app data and lists are overwritten before they are deleted, and background jobs stop first.
 - **Standing downloads:** a connection without data for 20 s is ended, and the download goes on from there. Before, it could stand still for almost a minute.
 - **Cancel** stops a download at once. Before, the rest of the file was still read.
