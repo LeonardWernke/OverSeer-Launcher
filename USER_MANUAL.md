@@ -10,7 +10,7 @@
 
 - **Home:** the installed app with **Start**, then **My apps**, **Get apps**, **Files**, **Settings**.
 - **My apps:** files in `/firmware`. Tap one for details and **Install**. Tap **Rescan** after changing the card.
-- **Get apps:** on the `ESP32-2432S024R`, it opens on **Picks** (apps with a build for this board, not checked). The order button cycles **Picks**, **Popular**, **Name**, **New** for the LauncherHub list. **Install** writes to flash, **Save** keeps the file on the card, **More** has the other options.
+- **Get apps:** on the `ESP32-2432S024R`, it opens on **Picks** (apps with a build for this board, not checked). The order button cycles **Picks**, **Popular**, **Name**, **New** for the LauncherHub list. **Install** writes to flash, **Save** keeps the file on the card, **Next** shows the next version, if the app has more than one.
 - **Files:** browse the card. **Edit** beside a folder, or a tap on a file, offers copy, move, rename and delete. To paste, open the target folder and tap **Paste**.
 - **Settings:** Wi-Fi, Web access, Display, Clock, Start-up, App space, Unsigned apps, Launcher update, Advanced.
 - **Upright:** **Settings > Display > Upright** turns the picture by 90 degrees. **Flip** turns it upside down. You do not need to calibrate again.

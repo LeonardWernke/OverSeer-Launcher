@@ -37,6 +37,7 @@ static rlp_cat_item_t    s_sel_cat;
 static rlp_cat_version_t s_ver_page[UI_PER_MAX];
 static size_t            s_ver_cnt       = 0;
 static uint8_t           s_ver_pg        = 0;
+static uint8_t           s_ver_total     = 0;
 static uint8_t           s_ver_sel       = 0;
 static rlp_view_t        s_ver_back      = RLP_VIEW_GET_APPS;
 
@@ -184,6 +185,9 @@ static void load_cat_list_req(void) {
 
 static void load_ver_slice(void) {
     uint8_t per = 1U;
+    /* Count the versions. The entry after the shown one serves as scratch space. */
+    s_ver_total = 0;
+    while (s_ver_total < RLP_CAT_MAX_VERSIONS && rlp_cat_versions(&s_ver_page[per], s_ver_total, 1U) == 1U) s_ver_total++;
     s_ver_cnt = rlp_cat_versions(s_ver_page, (size_t)s_ver_pg * per, per);
     if (s_ver_sel >= s_ver_cnt) s_ver_sel = 0;
 }
@@ -1121,7 +1125,12 @@ void ui_render_get_app_detail(void) {
                        strcmp(org.date, v->date) == 0;
         ui_row_t r;
         memset(&r, 0, sizeof(r));
-        snprintf(r.title, sizeof(r.title), "%.23s", v->version[0] ? v->version : "Version");
+        const char *vn = v->version[0] ? v->version : "Version";
+        if (s_ver_total > 1U) {
+            snprintf(r.title, sizeof(r.title), "%.23s  (%u/%u)", vn, (unsigned)(s_ver_pg + 1U), (unsigned)s_ver_total);
+        } else {
+            snprintf(r.title, sizeof(r.title), "%.23s", vn);
+        }
         if (v->file_size > 0U) {
             char sz[16];
             fmt_bytes(sz, sizeof(sz), v->file_size);
@@ -1156,7 +1165,8 @@ void ui_render_get_app_detail(void) {
     if (too_big) ui_disable_btn(ib);
     ui_btn_surface(body, bw + 12 + UI_GAP, act_y, cw - (bw + 12 + UI_GAP) - 52 - UI_GAP, bh,
                    "Save", on_cat_save_sd, NULL);
-    ui_btn_surface(body, cw - 52, act_y, 52, bh, "More", on_ver_cycle, NULL);
+    lv_obj_t *nb = ui_btn_surface(body, cw - 52, act_y, 52, bh, "Next", on_ver_cycle, NULL);
+    if (s_ver_total < 2U) ui_disable_btn(nb);
 }
 
 /* =========================================================================
