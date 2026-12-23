@@ -17,6 +17,7 @@
 #include "logging_manager/logging_manager.h"
 #include "mbedtls/platform.h"
 #include "network_manager/network_manager.h"
+#include "web_ui/web_server.h"
 #include "rlp_brand.h"
 #include "rlp_version.h"
 
@@ -102,6 +103,28 @@ static void block_hold(bool on) {
 
 bool rlp_http_room_for_two(void) { return esp_get_free_heap_size() >= TLS_ROOM_FOR_TWO; }
 
+/* A page open in a browser holds a secure connection too. Too little memory left for another one: the
+ * UI loop switches the web server off (rlp_http_wants_web_off) until a moment after the request. */
+#define WEB_ROOM      60000U
+#define WEB_OFF_WAIT  3000
+#define WEB_OFF_AFTER pdMS_TO_TICKS(3000)
+static atomic_bool       s_web_off = false;
+static volatile uint32_t s_ended = 0; /* Tick count */
+
+static void make_room(void) {
+    if (!rlp_web_is_running() || esp_get_free_heap_size() >= WEB_ROOM) return;
+    atomic_store(&s_web_off, true);
+    for (int ms = 0; ms < WEB_OFF_WAIT && rlp_web_is_running(); ms += 50) vTaskDelay(pdMS_TO_TICKS(50));
+}
+
+bool rlp_http_wants_web_off(void) {
+    if (!atomic_load(&s_web_off)) return false;
+    xSemaphoreTake(s_lock, portMAX_DELAY);
+    if (s_active == 0U && xTaskGetTickCount() - s_ended > WEB_OFF_AFTER) atomic_store(&s_web_off, false);
+    xSemaphoreGive(s_lock);
+    return atomic_load(&s_web_off);
+}
+
 static bool turn_try(void) {
     xSemaphoreTake(s_lock, portMAX_DELAY);
     const bool ok = s_active == 0U || rlp_http_room_for_two();
@@ -114,11 +137,13 @@ void rlp_http_turn_take(void) {
     atomic_fetch_add(&s_waiting, 1);
     while (!turn_try()) vTaskDelay(pdMS_TO_TICKS(50));
     atomic_fetch_sub(&s_waiting, 1);
+    make_room();
 }
 
 void rlp_http_turn_give(void) {
     xSemaphoreTake(s_lock, portMAX_DELAY);
     s_active--;
+    s_ended = xTaskGetTickCount();
     xSemaphoreGive(s_lock);
 }
 
@@ -134,6 +159,7 @@ static bool turn_for(const rlp_http_stream_cfg_t *cfg) {
         vTaskDelay(pdMS_TO_TICKS(50));
     }
     if (!cfg->background) atomic_fetch_sub(&s_waiting, 1);
+    if (ok) make_room();
     return ok;
 }
 
@@ -149,6 +175,7 @@ typedef struct {
     bool                         resp_started;
     bool                         paused;
     bool                         stopped;
+    char                         new_etag[64];
     bool                         can_resume; /* The server said that it knows Range */
 } hs_ctx_t;
 
@@ -171,6 +198,7 @@ static esp_err_t hs_evt_cb(esp_http_client_event_t *evt) {
 
     if (evt->event_id == HTTP_EVENT_HEADER_SENT || evt->event_id == HTTP_EVENT_REDIRECT) {
         h->cur_clen = 0;
+        h->new_etag[0] = '\0';
         h->status_notified = false;
         h->insecure_redir = false;
         return ESP_OK;
@@ -187,6 +215,10 @@ static esp_err_t hs_evt_cb(esp_http_client_event_t *evt) {
             unsigned long v = strtoul(evt->header_value, NULL, 10);
             if (v > 0 && v <= UINT32_MAX) h->cur_clen = (uint32_t)v;
         }
+        if (strcasecmp(evt->header_key, "ETag") == 0 && evt->header_value[0] == '"' &&
+            strlen(evt->header_value) < sizeof(h->new_etag)) { /* A weak one (W/) is no proof */
+            strcpy(h->new_etag, evt->header_value);
+        }
         if (strcasecmp(evt->header_key, "Accept-Ranges") == 0) {
             h->can_resume = strcasecmp(evt->header_value, "bytes") == 0;
         }
@@ -199,11 +231,21 @@ static esp_err_t hs_evt_cb(esp_http_client_event_t *evt) {
     if (evt->event_id == HTTP_EVENT_ON_DATA && evt->data && evt->data_len > 0) {
         int st = esp_http_client_get_status_code(evt->client);
         h->res->last_status = st;
+        if (h->want_status == 206 && st == 200) { /* The whole file: it has changed */
+            h->res->changed = true;
+            return stop_reading(h, evt);
+        }
         if (st != h->want_status) return ESP_OK;
 
         if (!h->status_notified) {
             h->status_notified = true;
             h->resp_started = true;
+            if (st == 200) strcpy(h->res->etag, h->new_etag);
+            if (st == 206 && h->cur_clen > 0 && h->res->total_len > 0 &&
+                h->cur_clen != h->res->total_len - h->res->received) {
+                h->res->changed = true;
+                return stop_reading(h, evt);
+            }
             if (st == 200 && h->cur_clen > 0 && h->res->total_len == 0) {
                 h->res->total_len = h->cur_clen;
             }
@@ -254,6 +296,7 @@ esp_err_t rlp_http_stream_get(const rlp_http_stream_cfg_t *cfg, rlp_http_stream_
     memset(res, 0, sizeof(*res));
     res->received = cfg->resume_from;
     res->total_len = cfg->expected_size;
+    if (cfg->etag && cfg->resume_from > 0) snprintf(res->etag, sizeof(res->etag), "%s", cfg->etag);
 
     if (strncmp(cfg->url, "https://", 8) != 0) {
         snprintf(res->err, sizeof(res->err), "HTTPS only");
@@ -337,6 +380,7 @@ esp_err_t rlp_http_stream_get(const rlp_http_stream_cfg_t *cfg, rlp_http_stream_
             char range[32];
             snprintf(range, sizeof(range), "bytes=%lu-", (unsigned long)res->received);
             esp_http_client_set_header(c, "Range", range);
+            if (res->etag[0]) esp_http_client_set_header(c, "If-Range", res->etag);
         }
 
         err = esp_http_client_perform(c);
@@ -344,7 +388,8 @@ esp_err_t rlp_http_stream_get(const rlp_http_stream_cfg_t *cfg, rlp_http_stream_
         esp_http_client_cleanup(c);
         rlp_http_turn_give();
 
-        if (res->cancelled || res->aborted || h.insecure_redir) break;
+        if (res->last_status == 416 && h.want_status == 206) res->changed = true;
+        if (res->cancelled || res->aborted || res->changed || h.insecure_redir) break;
         if (h.paused) {
             attempt--; /* The loop adds one again */
             continue;
@@ -367,6 +412,8 @@ esp_err_t rlp_http_stream_get(const rlp_http_stream_cfg_t *cfg, rlp_http_stream_
 
     if (res->cancelled && !res->err[0]) {
         snprintf(res->err, sizeof(res->err), "Cancelled by user");
+    } else if (res->changed) {
+        snprintf(res->err, sizeof(res->err), "File changed on the server");
     } else if (!res->err[0]) {
         if (res->last_status >= 400) snprintf(res->err, sizeof(res->err), "HTTP %d", res->last_status);
         else snprintf(res->err, sizeof(res->err), "%.24s", esp_err_to_name(err));

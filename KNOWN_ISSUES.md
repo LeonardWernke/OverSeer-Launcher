@@ -16,4 +16,4 @@
 13. **Upright picture:** only OverSeer itself turns. Installed apps draw as their authors made them.
 14. **Slight flicker:** if it also shows inside apps, OverSeer is not the cause: apps run alone and with full, steady light. Try another USB cable or charger first. A log line with `rst=BROWNOUT` proves that the supply is too weak: the voltage broke down when Wi-Fi or the backlight started.
 15. **Picks:** SquachWatch, CYD Guard and H@N Game Boy have a build for this board, but nobody here has run them on it yet.
-16. **Downloads:** a restart or the start of an app loses the list; OverSeer asks for a second tap first. A server that cannot continue a file does not let the download pause: an app list then waits until it is done.
+16. **Downloads:** a restart, an install or the start of an app interrupts a download, which goes on later. If the server gives no mark (`ETag`) for the file or cannot continue one, it starts again from the beginning. Such a server also does not let the download pause: an app list then waits until it is done.

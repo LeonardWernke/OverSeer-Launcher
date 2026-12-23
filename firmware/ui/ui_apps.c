@@ -48,9 +48,6 @@ typedef struct {
     bool available;
 } app_upd_cache_t;
 static app_upd_cache_t   s_app_upd;
-static bool              s_app_upd_checked = false;
-static bool              s_app_upd_bg      = false;
-static uint32_t          s_wifi_up_ms      = 0U;
 static char              s_mgr_fid[40];
 static bool              s_mgr_has_origin  = false;
 
@@ -116,6 +113,8 @@ static void sort_sd_entries(rlp_sd_fw_entry_t *arr, size_t n) {
 }
 
 static void load_apps_page(bool force_mount) {
+    /* The card is in use: only read it again. Stopping the job first could block the screen for seconds. */
+    if (rlp_dl_busy() || rlp_upd_busy()) force_mount = false;
     s_apps_page_cnt = 0;
     s_apps_total = 0;
     rlp_sd_fw_entry_t *tmp = (rlp_sd_fw_entry_t *)malloc(sizeof(rlp_sd_fw_entry_t) * RLP_SD_FW_MAX_FILES);
@@ -123,7 +122,6 @@ static void load_apps_page(bool force_mount) {
 
     uint32_t skipped = 0;
     size_t n = 0;
-    if (force_mount && rlp_dl_busy()) force_mount = false; /* The card is in use: only read it again */
     if (force_mount) {
         esp_err_t err = rlp_sd_fw_rescan_mount(tmp, RLP_SD_FW_MAX_FILES, &n, &skipped);
         if (err == ESP_ERR_INVALID_STATE) {
@@ -278,6 +276,7 @@ static void tick_downloads(void) {
     if (rlp_dl_take_event(m, sizeof(m))) {
         ui_show_toast(m);
         s_apps_dirty = true;
+        rlp_upd_files_changed();
         if (g_view == RLP_VIEW_APPS) ui_open_view(RLP_VIEW_APPS);
     }
     static uint32_t s_at = 0;
@@ -374,10 +373,6 @@ void ui_apps_on_leave(rlp_view_t prev, rlp_view_t next) {
     }
     if (prev == RLP_VIEW_HOME && next != RLP_VIEW_HOME) {
         g_autostart_active = false;
-        if (s_app_upd_bg) {
-            s_app_upd_bg = false;
-            if (!is_cat_view(next)) rlp_cat_release();
-        }
     }
     if (prev == RLP_VIEW_FILES && next != RLP_VIEW_FILES) {
         s_fm_mkdir_open = false;
@@ -443,60 +438,17 @@ void ui_apps_on_enter(rlp_view_t v, rlp_view_t prev) {
     }
 }
 
-static void tick_app_upd_bg(const rlp_inst_status_t *ist, const rlp_bkp_status_t *bks) {
-    bool wifi_ok = rlp_net_is_connected();
-    uint32_t now_ms = lv_tick_get();
-    if (wifi_ok) {
-        if (s_wifi_up_ms == 0U) s_wifi_up_ms = now_ms ? now_ms : 1U;
-    } else {
-        s_wifi_up_ms = 0U;
+static void tick_app_upd(const rlp_inst_status_t *ist, const rlp_bkp_status_t *bks) {
+    /* The check waits while the user reads the app list, which needs the network too. */
+    rlp_upd_tick(!g_autostart_active && !ist->busy && !bks->restoring && !is_cat_view(g_view) &&
+                 rlp_update_get_active_op() == RLP_FLASH_OP_NONE);
+    if (!rlp_upd_take_event()) return;
+    rlp_inst_origin_t org;
+    if (rlp_inst_app_origin(&org) && rlp_upd_of_installed(org.fid, s_app_upd.version, s_app_upd.date)) {
+        snprintf(s_app_upd.fid, sizeof(s_app_upd.fid), "%.39s", org.fid);
+        s_app_upd.available = true;
     }
-
-    if (s_app_upd_bg) {
-        if (g_view != RLP_VIEW_HOME) {
-            s_app_upd_bg = false;
-            return;
-        }
-        rlp_cat_state_t bst = rlp_cat_state(NULL, 0);
-        if (bst == RLP_CAT_READY) {
-            s_app_upd_bg = false;
-            bool found = false;
-            rlp_inst_origin_t org;
-            if (rlp_inst_app_origin(&org) && org.fid[0] != '\0') {
-                rlp_cat_version_t best;
-                if (find_newest_version(&best, NULL, NULL, true) &&
-                    rlp_cat_is_newer(org.date, best.date)) {
-                    snprintf(s_app_upd.fid, sizeof(s_app_upd.fid), "%.39s", org.fid);
-                    snprintf(s_app_upd.version, sizeof(s_app_upd.version), "%.23s", best.version);
-                    snprintf(s_app_upd.date, sizeof(s_app_upd.date), "%.10s", best.date);
-                    s_app_upd.available = true;
-                    found = true;
-                }
-            }
-            rlp_cat_release();
-            if (found && g_view == RLP_VIEW_HOME) g_refresh_view = true;
-        } else if (bst == RLP_CAT_FAILED || bst == RLP_CAT_IDLE) {
-            s_app_upd_bg = false;
-            if (bst == RLP_CAT_FAILED) rlp_cat_release();
-        }
-        return;
-    }
-
-    if (!s_app_upd_checked && g_view == RLP_VIEW_HOME && !g_autostart_active &&
-        wifi_ok && s_wifi_up_ms != 0U && (uint32_t)(now_ms - s_wifi_up_ms) > 20000U &&
-        !ist->busy && !bks->restoring) {
-        rlp_gh_status_t gs;
-        rlp_gh_get_status(&gs);
-        rlp_inst_origin_t org;
-        if (!gs.busy && !gs.downloading &&
-            rlp_cat_state(NULL, 0) == RLP_CAT_IDLE &&
-            rlp_inst_app_origin(&org) && org.fid[0] != '\0') {
-            s_app_upd_checked = true;
-            if (rlp_cat_load_versions(org.fid) == ESP_OK) {
-                s_app_upd_bg = true;
-            }
-        }
-    }
+    if (g_view == RLP_VIEW_HOME || g_view == RLP_VIEW_APPS) g_refresh_view = true;
 }
 
 /* =========================================================================
@@ -530,7 +482,10 @@ void ui_apps_tick_fast(void) {
             snprintf(g_last_inst_name, sizeof(g_last_inst_name), "%s",
                      g_was_bkp_restoring ? "Launcher backup" : ist.name);
             s_apps_dirty = true;
-            if (g_last_inst_ok) memset(&s_app_upd, 0, sizeof(s_app_upd));
+            if (g_last_inst_ok) {
+                memset(&s_app_upd, 0, sizeof(s_app_upd));
+                rlp_upd_files_changed();
+            }
             ui_open_view(RLP_VIEW_INSTALL);
         }
     }
@@ -571,7 +526,7 @@ void ui_apps_tick_fast(void) {
         }
     }
 
-    tick_app_upd_bg(&ist, &bks);
+    tick_app_upd(&ist, &bks);
     tick_downloads();
 }
 
@@ -794,6 +749,23 @@ static void on_app_play(lv_event_t *e) {
     start_sd_app_install(RLP_INST_F_START);
 }
 
+static void start_updates(const char *file) {
+    const uint8_t n = rlp_upd_download(file);
+    if (n == 0U) {
+        ui_show_toast("The download list is full");
+        return;
+    }
+    char m[48];
+    snprintf(m, sizeof(m), "Downloading %u update%s", (unsigned)n, n == 1U ? "" : "s");
+    ui_open_view(RLP_VIEW_DOWNLOADS);
+    ui_show_toast(m);
+}
+
+static void on_apps_update(lv_event_t *e) {
+    (void)e;
+    start_updates(NULL);
+}
+
 void ui_render_apps(void) {
     lv_coord_t cw, ch;
     lv_obj_t *body = ui_frame("My apps", RLP_VIEW_HOME, true, &cw, &ch);
@@ -844,7 +816,14 @@ void ui_render_apps(void) {
             } else if (!tall) {
                 snprintf(r.tag, sizeof(r.tag), "Ready");
             }
-            if (tall && usable && ent->installed) {
+            const bool upd = usable && rlp_upd_of_file(ent->name, NULL);
+            if (upd && !tall) {
+                snprintf(r.tag, sizeof(r.tag), "Update");
+                r.accent_tag = true;
+            }
+            if (tall && upd) {
+                snprintf(r.sub, sizeof(r.sub), "Update ready  %s", sz);
+            } else if (tall && usable && ent->installed) {
                 snprintf(r.sub, sizeof(r.sub), "Installed  %s", sz);
             } else {
                 snprintf(r.sub, sizeof(r.sub), "%s  %s", sz, ent->has_sig ? "Signed" : "Unsigned");
@@ -862,8 +841,11 @@ void ui_render_apps(void) {
         }
     }
 
+    const uint8_t upd = rlp_upd_count();
+    char all[20];
+    snprintf(all, sizeof(all), "Update %u", (unsigned)upd);
     ui_pager(body, nav_y, cw, s_apps_pg, n_pages, on_apps_prev, on_apps_next,
-             "Rescan", on_apps_rescan, false);
+             upd > 0U ? all : "Rescan", upd > 0U ? on_apps_update : on_apps_rescan, upd > 0U);
 }
 
 static void start_sd_app_install(uint8_t flags) {
@@ -887,6 +869,11 @@ static void on_detail_run(lv_event_t *e) {
         return;
     }
     start_sd_app_install(RLP_INST_F_START);
+}
+
+static void on_detail_update(lv_event_t *e) {
+    (void)e;
+    start_updates(s_sel_app.name);
 }
 
 static void on_detail_nodata(lv_event_t *e) {
@@ -959,7 +946,14 @@ void ui_render_app_detail(void) {
     } else if (s_sel_app.too_big || !s_sel_app.header_valid) {
         ui_btn_danger(body, 0, y, cw, bh, "Delete file", on_detail_delete, NULL);
     } else {
-        lv_obj_t *rb = ui_btn_accent(body, 0, y, cw, bh,
+        char ver[24];
+        const bool upd = rlp_upd_of_file(s_sel_app.name, ver);
+        const lv_coord_t rw = upd ? (cw - UI_GAP) / 2 : cw;
+        if (upd) {
+            ui_btn_accent(body, rw + UI_GAP, y, cw - rw - UI_GAP, bh, "Update", on_detail_update, NULL);
+            ui_set_san_fmt(wl, "Version %s is ready. The update replaces this file.", ver[0] ? ver : "?");
+        }
+        lv_obj_t *rb = ui_btn_accent(body, 0, y, rw, bh,
                                      s_sel_app.installed ? LV_SYMBOL_PLAY " Start" : LV_SYMBOL_PLAY " Run",
                                      on_detail_run, NULL);
         if (s_sel_app.too_big || !s_sel_app.header_valid) ui_disable_btn(rb);

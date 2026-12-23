@@ -48,6 +48,7 @@ typedef struct {
 
 static SemaphoreHandle_t s_lock = NULL;
 static volatile bool     s_cancel = false;
+static volatile bool     s_again = false; /* Stopped for something else: start again later */
 static rlp_bkp_status_t  s_status;
 
 static bool store_load(rlp_bkp_store_t *out) {
@@ -127,6 +128,7 @@ static void finish_auto(bkp_auto_ctx_t *ctx, uint8_t *buf, FILE *f,
     if (s_lock) {
         xSemaphoreTake(s_lock, portMAX_DELAY);
         s_status.backing_up = false;
+        s_again = err == ESP_ERR_INVALID_STATE || err == ESP_ERR_NO_MEM;
         s_status.last_err = err;
         if (msg) snprintf(s_status.msg, sizeof(s_status.msg), "%s", msg);
         xSemaphoreGive(s_lock);
@@ -505,6 +507,13 @@ void rlp_launcher_bkp_start_auto(void) {
         xSemaphoreTake(s_lock, portMAX_DELAY);
         s_status.backing_up = false;
         xSemaphoreGive(s_lock);
+    }
+}
+
+void rlp_launcher_bkp_resume(void) {
+    if (s_again && rlp_update_get_active_op() == RLP_FLASH_OP_NONE) {
+        s_again = false;
+        rlp_launcher_bkp_start_auto();
     }
 }
 

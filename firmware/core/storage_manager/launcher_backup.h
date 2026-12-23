@@ -25,6 +25,8 @@ typedef struct {
 
 void rlp_launcher_bkp_init(void);
 void rlp_launcher_bkp_start_auto(void);
+/* When nothing else runs: starts a stopped background backup again. */
+void rlp_launcher_bkp_resume(void);
 void rlp_launcher_bkp_cancel(void);
 /* Stop a background backup and wait for it. False while a restore runs or it does not stop. */
 bool rlp_launcher_bkp_yield(void);

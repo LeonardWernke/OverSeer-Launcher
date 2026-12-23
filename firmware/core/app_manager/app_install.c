@@ -1007,10 +1007,6 @@ static void finish_job(inst_ctx_t *c, bool start_after) {
     snprintf(final_msg, sizeof(final_msg), "%.79s",
              c->msg[0] ? c->msg : (final_err == ESP_OK ? "Installed" : "Install failed"));
 
-    if (final_err == ESP_OK && start_after && rlp_dl_busy()) { /* The start would stop them */
-        start_after = false;
-        snprintf(final_msg, sizeof(final_msg), "Installed. Not started: downloads are running");
-    }
     if (final_err == ESP_OK && start_after) {
         if (s_lock) {
             xSemaphoreTake(s_lock, portMAX_DELAY);
@@ -1083,6 +1079,7 @@ static bool read_sig_sidecar(inst_ctx_t *c) {
 static void sd_task(void *arg) {
     inst_ctx_t *c = (inst_ctx_t *)arg;
     struct stat st;
+    rlp_dl_suspend();
     if (stat(c->path, &st) != 0 || !S_ISREG(st.st_mode)) {
         set_err(c, ESP_ERR_NOT_FOUND, "File not found");
         finish_job(c, false);
@@ -1212,6 +1209,7 @@ static void url_task(void *arg) {
     }
 
     update_progress(c, 0, 0, "Connecting...");
+    rlp_dl_suspend();
     bool online = rlp_net_is_connected();
     if (!online || !rlp_http_ensure_sntp(15000)) {
         set_err(c, ESP_ERR_TIMEOUT, online ? "No time from the internet. Check the connection"

@@ -1,5 +1,6 @@
 #pragma once
-/* Downloads to /firmware on the SD card, in the background. Boards with enough free memory run
+/* Downloads to /firmware on the SD card, in the background. The list and half files outlive a restart.
+ * Boards with enough free memory run
  * RLP_DL_PARALLEL at a time, the others one after the other (http_stream.c). */
 #include <stdbool.h>
 #include <stddef.h>
@@ -25,15 +26,20 @@ typedef struct {
     char           msg[48];
 } rlp_dl_item_t;
 
-/* At the start, before any job: also deletes what an interrupted download left behind. */
+/* At the start, before any job. Deletes half files that belong to no entry. */
 void      rlp_dl_init(void);
 /* NOT_FOUND: no card. INVALID_STATE: this app is on its way already. NO_MEM: the list is full. */
 esp_err_t rlp_dl_add(const char *url, const char *name, const rlp_inst_origin_t *from);
+/* The same, but it replaces `file` in /firmware. */
+esp_err_t rlp_dl_add_file(const char *url, const char *name, const rlp_inst_origin_t *from, const char *file);
 size_t    rlp_dl_list(rlp_dl_item_t *out, size_t max); /* Oldest first */
 void      rlp_dl_cancel(uint16_t id);                  /* Or takes a finished one off the list */
 esp_err_t rlp_dl_retry(uint16_t id);
 void      rlp_dl_clear_ended(void);
 void      rlp_dl_cancel_all(void); /* Returns when nothing writes to the card any more, or after 11 s */
+/* Stops the running ones and frees their memory. They go on when no flash or card job is active, so
+ * claim that first (rlp_update_claim_op). Takes about 0.2 s, 11 s if the network hangs. */
+void      rlp_dl_suspend(void);
 /* `failed` counts the ones the user has not seen. Any pointer may be NULL. */
 void      rlp_dl_counts(uint8_t *active, uint8_t *failed, uint8_t *pct);
 void      rlp_dl_mark_seen(void);

@@ -119,6 +119,12 @@ jobs:
           /tmp/test_sd_files_logic
           gcc -std=gnu11 -Wall -Wextra -Werror \
             -Ifirmware/core \
+            tests/test_app_download_logic.c \
+            firmware/core/app_manager/app_download_logic.c \
+            -o /tmp/test_app_download_logic
+          /tmp/test_app_download_logic
+          gcc -std=gnu11 -Wall -Wextra -Werror \
+            -Ifirmware/core \
             tests/test_destruct_logic.c \
             firmware/core/system_manager/destruct_logic.c \
             -o /tmp/test_destruct_logic

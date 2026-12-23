@@ -3,6 +3,7 @@
 #include <stdbool.h>
 #include <stddef.h>
 #include <stdint.h>
+#include "app_manager/app_catalog_logic.h"
 #include "board.h"
 #include "esp_err.h"
 
@@ -35,6 +36,9 @@ typedef enum {
 /* Results stay in heap until rlp_cat_release(). Call release when the screen closes. */
 esp_err_t       rlp_cat_load_list(const char *query, rlp_cat_order_t order, uint8_t page); /* page from 1 */
 esp_err_t       rlp_cat_load_versions(const char *fid);
+/* Waits for the answer and leaves the results above alone. */
+esp_err_t       rlp_cat_fetch_versions(const char *fid, rlp_cat_l_version_t *out, size_t max, size_t *count,
+                                       bool (*should_stop)(void *));
 rlp_cat_state_t rlp_cat_state(char *msg, size_t cap);
 size_t          rlp_cat_items(rlp_cat_item_t *out, size_t first, size_t max, uint16_t *total);
 size_t          rlp_cat_versions(rlp_cat_version_t *out, size_t first, size_t max);

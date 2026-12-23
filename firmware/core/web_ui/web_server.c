@@ -9,6 +9,7 @@
 #include <sys/stat.h>
 #include <unistd.h>
 #include "app_manager/app_download.h"
+#include "app_manager/app_updates.h"
 #include "app_manager/app_data.h"
 #include "app_manager/app_prefs.h"
 #include "app_manager/app_space.h"
@@ -949,8 +950,6 @@ static esp_err_t h_system(httpd_req_t *req) {
         send_json(req, "{\"ok\":true,\"msg\":\"Rebooting into Safe Mode\"}", 200);
         vTaskDelay(pdMS_TO_TICKS(200));
         rlp_sys_request_safe_mode("web_ui");
-    } else if (strcmp(a, "reboot") == 0 && rlp_dl_busy()) {
-        send_json(req, "{\"ok\":false,\"msg\":\"Downloads are running. Wait or cancel them\"}", 409);
     } else if (strcmp(a, "reboot") == 0) {
         send_json(req, "{\"ok\":true,\"msg\":\"Rebooting\"}", 200);
         vTaskDelay(pdMS_TO_TICKS(200));
@@ -1356,6 +1355,9 @@ static esp_err_t h_app_status(httpd_req_t *req) {
     cJSON_AddBoolToObject(root, "allowUnsigned", rlp_sec_get_allow_unsigned_apps());
     rlp_dl_item_t *dl = malloc(sizeof(*dl) * RLP_DL_MAX);
     const size_t dl_n = dl ? rlp_dl_list(dl, RLP_DL_MAX) : 0U;
+    cJSON_AddNumberToObject(root, "upd", rlp_upd_count());
+    char upd_names[160];
+    if (rlp_upd_names(upd_names, sizeof(upd_names))) cJSON_AddStringToObject(root, "updNames", upd_names);
     cJSON *da = cJSON_AddArrayToObject(root, "dl");
     for (size_t i = 0; i < dl_n; ++i) {
         cJSON *o = cJSON_CreateObject();
@@ -1401,6 +1403,11 @@ static esp_err_t h_app_action(httpd_req_t *req) {
         rlp_inst_cancel();
         err = ESP_OK;
         msg = "Cancelling...";
+    } else if (strcmp(a, "upd_all") == 0) {
+        const uint8_t n = rlp_upd_download(NULL);
+        err = n > 0U ? ESP_OK : ESP_FAIL;
+        msg = n > 0U ? "Added to the downloads" : "The download list is full";
+        rlp_dl_hold();
     } else if (strcmp(a, "dl_cancel") == 0 || strcmp(a, "dl_retry") == 0) {
         const cJSON *ji = cJSON_GetObjectItem(root, "id");
         const uint16_t id = cJSON_IsNumber(ji) ? (uint16_t)ji->valuedouble : 0U;
@@ -1408,9 +1415,6 @@ static esp_err_t h_app_action(httpd_req_t *req) {
         if (a[3] == 'c') rlp_dl_cancel(id);
         else err = rlp_dl_retry(id);
         msg = (err == ESP_OK) ? "Done" : "Not in the list";
-    } else if (strcmp(a, "start") == 0 && rlp_dl_busy()) {
-        err = ESP_ERR_INVALID_STATE;
-        msg = "Downloads are running. Wait or cancel them";
     } else if (strcmp(a, "remove") == 0) {
         err = rlp_inst_remove_app();
         msg = (err == ESP_OK) ? "Removed" : "Busy or failed";

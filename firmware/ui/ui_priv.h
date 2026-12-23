@@ -10,6 +10,7 @@
 #include "app_manager/app_install.h"
 #include "app_manager/app_prefs.h"
 #include "app_manager/app_space.h"
+#include "app_manager/app_updates.h"
 #include "app_manager/sd_files.h"
 #include "configuration_manager/configuration_manager.h"
 #include "esp_err.h"

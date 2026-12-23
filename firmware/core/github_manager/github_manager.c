@@ -39,7 +39,7 @@
 static SemaphoreHandle_t s_lock = NULL;
 static SemaphoreHandle_t s_http_lock = NULL;
 static rlp_gh_status_t   s_status;
-static rlp_gh_release_t  s_releases[RLP_GH_MAX_RELEASES];
+static rlp_gh_release_t *s_releases = NULL; /* status.release_count of them */
 static rlp_gh_release_t  s_pending_rel;
 static volatile bool     s_cancel_dl = false;
 static bool              s_sntp_started = false;
@@ -290,7 +290,6 @@ static esp_err_t https_get_text(const char *url, http_text_ctx_t *ctx, int *out_
 
 void rlp_gh_init(void) {
     memset(&s_status, 0, sizeof(s_status));
-    memset(s_releases, 0, sizeof(s_releases));
     memset(&s_pending_rel, 0, sizeof(s_pending_rel));
     s_status.rate_limit_remaining = -1;
     snprintf(s_status.status_msg, sizeof(s_status.status_msg), "Offline / idle");
@@ -472,7 +471,13 @@ esp_err_t rlp_gh_fetch_releases(void) {
     xSemaphoreTake(s_lock, portMAX_DELAY);
     if (count > 0 || last_err == ESP_OK) {
         s_status.release_count = count;
-        if (count > 0) memcpy(s_releases, fetched, count * sizeof(rlp_gh_release_t));
+        free(s_releases);
+        s_releases = NULL;
+        if (count > 0) {
+            rlp_gh_release_t *fit = realloc(fetched, count * sizeof(rlp_gh_release_t));
+            s_releases = fit ? fit : fetched;
+            fetched = NULL;
+        }
         s_status.repo_reachable = true;
         snprintf(s_status.status_msg, sizeof(s_status.status_msg), "%u releases", (unsigned)count);
         xSemaphoreGive(s_lock);
@@ -682,6 +687,7 @@ static esp_err_t fetch_image(const char *url, http_ota_ctx_t *ctx, int *out_stat
 static void download_task(void *arg) {
     (void)arg;
     s_cancel_dl = false;
+    rlp_dl_suspend();
     char logline[144];
     char ui_msg[64];
     bool has_key = rlp_crypto_has_pubkey();
@@ -894,12 +900,6 @@ esp_err_t rlp_gh_start_download_install(const rlp_gh_release_t *rel) {
     if (ota->home_layout && ota->running_in_ota1) {
         xSemaphoreTake(s_lock, portMAX_DELAY);
         snprintf(s_status.status_msg, sizeof(s_status.status_msg), "Update not finished");
-        xSemaphoreGive(s_lock);
-        return ESP_ERR_INVALID_STATE;
-    }
-    if (rlp_dl_busy()) { /* Memory, and the restart at the end would stop them */
-        xSemaphoreTake(s_lock, portMAX_DELAY);
-        snprintf(s_status.status_msg, sizeof(s_status.status_msg), "Wait for the app downloads");
         xSemaphoreGive(s_lock);
         return ESP_ERR_INVALID_STATE;
     }

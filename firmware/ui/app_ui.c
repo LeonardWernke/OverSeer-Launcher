@@ -1,4 +1,5 @@
 #include "ui_priv.h"
+#include "network_manager/http_stream.h"
 
 #include <stdarg.h>
 #include <stdio.h>
@@ -386,30 +387,11 @@ bool ui_get_installed_app_display(char *out, size_t out_sz) {
     return false;
 }
 
-/* A restart loses running downloads, so it needs a second tap within 4 s. */
-static bool stop_downloads_ok(void) {
-    static uint32_t s_until = 0;
-    uint8_t n = 0;
-    rlp_dl_counts(&n, NULL, NULL);
-    if (n == 0U) return true;
-    if (s_until == 0U || (int32_t)(s_until - lv_tick_get()) <= 0) {
-        char m[48];
-        snprintf(m, sizeof(m), "Stops %u download%s. Tap again", (unsigned)n, n == 1U ? "" : "s");
-        ui_show_toast(m);
-        s_until = lv_tick_get() + 4000U;
-        return false;
-    }
-    s_until = 0;
-    rlp_dl_cancel_all();
-    return true;
-}
-
 void ui_launch_installed_app(void) {
     if (rlp_inst_is_busy() || rlp_launcher_bkp_is_restoring()) {
         ui_show_toast("Wait for current job");
         return;
     }
-    if (!stop_downloads_ok()) return;
     rlp_launcher_bkp_cancel();
     rlp_launcher_bkp_wait_idle(1000U);
     const rlp_ota_status_t *ota = rlp_update_get_status();
@@ -922,7 +904,6 @@ lv_obj_t *ui_frame(const char *title, rlp_view_t back_to, bool show_back,
  * ========================================================================= */
 static void on_sys_reboot(lv_event_t *e) {
     (void)e;
-    if (!stop_downloads_ok()) return;
     rlp_sys_safe_restart("ui");
 }
 
@@ -1424,7 +1405,8 @@ void rlp_app_ui_tick(void) {
     rlp_inst_status_t is;
     rlp_inst_get_status(&is);
     bool want_web = web_en && (s_hs_active || rlp_net_is_connected()) && (s_dl_ticks < 4) &&
-                    !(is.busy && is.src == RLP_INST_SRC_URL) && !rlp_dl_needs_web_memory();
+                    !(is.busy && is.src == RLP_INST_SRC_URL) && !rlp_dl_needs_web_memory() &&
+                    !rlp_http_wants_web_off();
     if (want_web && !rlp_web_is_running()) rlp_web_start();
     else if (!want_web && rlp_web_is_running()) rlp_web_stop();
 
@@ -1482,6 +1464,7 @@ void rlp_app_ui_tick(void) {
 
     if ((++s_slow_ticks & 1U) == 0U) {
         rlp_dl_tick();
+        if (!inst_busy && !rlp_dl_busy() && !rlp_upd_busy() && s_slow_ticks % 20U == 0U) rlp_launcher_bkp_resume();
         ui_cfg_update_live();
     }
     ui_update_hdr_wifi();

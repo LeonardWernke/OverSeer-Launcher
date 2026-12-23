@@ -112,6 +112,7 @@ dialog::backdrop{background:#000a}dialog .bs{justify-content:flex-end;margin-top
 <p class="mu" id="amsg"></p>
 <div class="bs"><button class="b a" id="astart">Start</button><button class="b a" id="aupd" hidden>Update</button><button class="b" id="avers" hidden>Versions</button><button class="b" id="aremove">Remove</button><button class="b r" id="acancel" hidden>Cancel</button></div>
 <div id="adata" hidden><h3>App data and settings</h3><div class="bs"><button class="b sm" id="dsave">Save to the SD card</button><button class="b sm" id="drest">Restore</button><button class="b sm" id="dclr">Clear</button></div></div></div>
+<div class="c" id="upds" hidden><h2>Updates</h2><p id="updt"></p><button class="b a" id="updgo">Download the updates</button></div>
 <div class="c" id="dls" hidden><h2>Downloads</h2><div class="l" id="dll"></div></div>
 <div class="c"><h2>Install an app</h2>
 <p class="note" id="unsig" hidden>Unsigned apps are off. Turn them on at the board: Settings &gt; Unsigned apps. You can still save a download to the SD card.</p>
@@ -287,10 +288,11 @@ const DLT="Added to the downloads. They start 10 seconds after the last one you 
 $("dll").replaceChildren(...l.map(d=>{const r=el("div","dl"),t=el("div");t.append(el("b","",d.name),el("p","mu",d.state==1?d.pct+" %":d.msg));r.append(t);
 if(d.state==3){const b=el("button","b sm","Try again");b.onclick=act2("dl_retry",d.id);r.append(b)}
 const x=el("button","b sm",d.state<2?"Cancel":"Hide");x.onclick=act2("dl_cancel",d.id);r.append(x);return r}))}
+on("updgo",async()=>{await act("/api/app/action",{action:"upd_all"});text("imsg",DLT);await app()});
 async function app(){const a=await api("/api/app/status");if(a.down||a.busy==null)return;const job=a.busy?a:a.data.busy?a.data:null;
 text("aname",a.appName||"No app installed");show("abusy",!!job);if(job){bar("abar",job.pct);text("atxt",(a.busy&&a.name?a.name+": ":"")+(job.msg||"Working")+(a.busy&&a.totalKb?" ("+a.doneKb+" / "+a.totalKb+" KB)":""))}
 text("amsg",job?"":wasBusy||!a.doneOk?a.msg||"":"");if(wasBusy&&!a.busy)toast(a.msg||"Finished",!a.doneOk);wasBusy=a.busy;
-downloads(a.dl);inst=a;show("astart",!!a.appName&&!job);show("aremove",!!a.appName&&!job);show("adata",!!a.appName&&!job&&a.hasData);$("dsave").disabled=!a.sd;$("drest").disabled=!a.saved;fresh(!!job);show("acancel",a.busy);
+downloads(a.dl);show("upds",a.upd>0);if(a.upd>0)text("updt",(a.upd==1?"One app":a.upd+" apps")+" on the SD card "+(a.upd==1?"has":"have")+" a newer version: "+a.updNames);inst=a;show("astart",!!a.appName&&!job);show("aremove",!!a.appName&&!job);show("adata",!!a.appName&&!job&&a.hasData);$("dsave").disabled=!a.sd;$("drest").disabled=!a.saved;fresh(!!job);show("acancel",a.busy);
 if(src=="list"&&!turn)list();show("unsig",!a.allowUnsigned);unsigned=!!a.allowUnsigned;gate(!!job)}
 let unsigned=true,jobOn=false;function gate(job){jobOn=job;fit();$("igo").disabled=job||working||(!unsigned&&!(src=="url"&&$("isave").checked))}
 

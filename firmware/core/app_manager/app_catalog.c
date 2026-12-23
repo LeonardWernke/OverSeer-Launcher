@@ -334,6 +334,53 @@ esp_err_t rlp_cat_load_versions(const char *fid) {
     return start_cat_job(j);
 }
 
+typedef struct {
+    rlp_cat_parser_t parser;
+    bool           (*should_stop)(void *);
+    char             url[192];
+} fetch_t;
+
+static bool fetch_data(void *user, const uint8_t *data, size_t len) {
+    return rlp_cat_parser_feed(&((fetch_t *)user)->parser, data, len) == RLP_CAT_PARSE_OK;
+}
+
+static bool fetch_stop(void *user) { return ((fetch_t *)user)->should_stop(NULL); }
+
+esp_err_t rlp_cat_fetch_versions(const char *fid, rlp_cat_l_version_t *out, size_t max, size_t *count,
+                                 bool (*should_stop)(void *)) {
+    *count = 0;
+#if RLP_HAS_APP_FIX
+    if (max > 0U && rlp_cat_direct_version(fid, out)) {
+        *count = 1;
+        return ESP_OK;
+    }
+#endif
+    fetch_t *f = calloc(1, sizeof(*f));
+    if (!f) return ESP_ERR_NO_MEM;
+    char enc[128];
+    int n = rlp_cat_url_encode(fid, enc, sizeof(enc)) ? snprintf(f->url, sizeof(f->url), "%s?fid=%s", RLP_CAT_API_BASE, enc) : 0;
+    esp_err_t err = n > 0 && (size_t)n < sizeof(f->url) ? ESP_OK : ESP_ERR_INVALID_SIZE;
+    if (err == ESP_OK) {
+        rlp_cat_parser_init_versions(&f->parser, out, max);
+        f->should_stop = should_stop;
+        const rlp_http_stream_cfg_t cfg = {
+            .url = f->url, .accept = "application/json", .timeout_ms = 15000, .buf_size = 2048, .max_retries = 1,
+            .user = f, .on_data = fetch_data, .should_cancel = fetch_stop, .background = true,
+        };
+        rlp_http_stream_res_t res;
+        err = rlp_http_stream_get(&cfg, &res);
+        if (err == ESP_OK && rlp_cat_parser_finish(&f->parser) != RLP_CAT_PARSE_OK) err = ESP_ERR_INVALID_RESPONSE;
+    }
+    for (size_t i = 0; err == ESP_OK && i < f->parser.ver_count; ++i) {
+        if (strncmp(out[i].url, "https://", 8) != 0) continue;
+        if (*count != i) out[*count] = out[i];
+        rlp_cat_swap_board(fid, out[*count].url, sizeof(out[*count].url));
+        (*count)++;
+    }
+    free(f);
+    return err;
+}
+
 rlp_cat_state_t rlp_cat_state(char *msg, size_t cap) {
     ensure_lock();
     xSemaphoreTake(s_lock, portMAX_DELAY);

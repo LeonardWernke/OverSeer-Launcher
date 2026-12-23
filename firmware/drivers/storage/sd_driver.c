@@ -1,12 +1,24 @@
 #include "storage/sd_driver.h"
 
+#include <stdlib.h>
 #include "board.h"
 #include "driver/spi_master.h"
+#include "esp_heap_caps.h"
 #include "esp_vfs_fat.h"
 #include "sdmmc_cmd.h"
 
 static sdmmc_card_t *s_card = NULL;
 static const char   *s_mount = "/sdcard";
+
+static bool reads_well(void) {
+    const size_t n = 8;
+    uint8_t *buf = heap_caps_malloc(n * 512U, MALLOC_CAP_DMA);
+    if (!buf) return true;
+    bool ok = true;
+    for (uint32_t at = 0; at < 128U && ok; at += n) ok = sdmmc_read_sectors(s_card, buf, at, n) == ESP_OK;
+    free(buf);
+    return ok;
+}
 
 esp_err_t rlp_sd_mount(const char *mount_point) {
     if (s_card) return ESP_OK;
@@ -14,7 +26,6 @@ esp_err_t rlp_sd_mount(const char *mount_point) {
 
     sdmmc_host_t host = SDSPI_HOST_DEFAULT();
     host.slot = RLP_SD_SPI_HOST;
-    host.max_freq_khz = 4000;
 
     spi_bus_config_t bus_cfg = {
         .mosi_io_num = RLP_SD_PIN_MOSI,
@@ -40,12 +51,20 @@ esp_err_t rlp_sd_mount(const char *mount_point) {
         .allocation_unit_size = 16 * 1024,
     };
 
-    err = esp_vfs_fat_sdspi_mount(s_mount, &host, &slot_cfg, &mount_cfg, &s_card);
-    if (err != ESP_OK) {
+    /* Reads and writes carry a checksum, so a wire that is too bad for a speed shows as an error. */
+    static const uint16_t khz[] = {20000, 10000, 4000};
+    for (size_t i = 0; i < sizeof(khz) / sizeof(khz[0]); ++i) {
+        host.max_freq_khz = khz[i];
+        err = esp_vfs_fat_sdspi_mount(s_mount, &host, &slot_cfg, &mount_cfg, &s_card);
+        if (err == ESP_OK && reads_well()) return ESP_OK;
+        if (err == ESP_OK) {
+            esp_vfs_fat_sdcard_unmount(s_mount, s_card);
+            err = ESP_ERR_INVALID_CRC;
+        }
         s_card = NULL;
-        return err;
+        if (err == ESP_ERR_TIMEOUT) break; /* No card */
     }
-    return ESP_OK;
+    return err;
 }
 
 void rlp_sd_unmount(void) {

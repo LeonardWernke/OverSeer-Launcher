@@ -16,7 +16,7 @@ OverSeer has no account and sends no usage data. This page lists everything that
 | Server | When | What it sees |
 | :--- | :--- | :--- |
 | `pool.ntp.org` | When Wi-Fi connects, then about every hour. With **Clock from internet** off: only if a download needs the time and the board has none | Your IP address |
-| `api.launcherhub.net` | When you open **Get apps** or look for app updates | Your IP address, your search, the app, the board type |
+| `api.launcherhub.net` | When you open **Get apps**, and by itself about once a day for updates of the installed app and the apps in `/firmware` that came from this list | Your IP address, your search, which of these apps you have, the board type |
 | The server with the app file, often GitHub | When you install or save an app | Your IP address, the file |
 | GitHub | When you look for launcher updates, or by itself if you switched that on | Your IP address, the repository, and your token if you set one |
 

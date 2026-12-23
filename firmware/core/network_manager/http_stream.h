@@ -20,6 +20,7 @@ typedef struct {
     void      (*on_status)(void *user, int status, uint32_t total_len);
     bool      (*on_data)(void *user, const uint8_t *data, size_t len);
     bool      (*should_cancel)(void *user);
+    const char *etag; /* With resume_from: go on only if the server still has this file */
     bool        background; /* Pauses while any other request runs, if the server can resume */
 } rlp_http_stream_cfg_t;
 
@@ -29,6 +30,8 @@ typedef struct {
     uint32_t received;
     bool     cancelled;
     bool     aborted;
+    bool     changed;  /* Resume impossible: the server has another file now, or cannot resume */
+    char     etag[64]; /* Of the file, "" if the server gave none that is good for a resume */
     char     err[48];
 } rlp_http_stream_res_t;
 
@@ -38,6 +41,8 @@ void rlp_http_stream_init(void);
 void rlp_http_turn_take(void);
 void rlp_http_turn_give(void);
 /* Enough free memory for one more beside a running one? */
+/* A request needs the memory of the web server. */
+bool rlp_http_wants_web_off(void);
 bool rlp_http_room_for_two(void);
 
 /* Start SNTP once and wait up to wait_ms for a valid wall clock (required by TLS). */
