@@ -1,15 +1,15 @@
 #pragma once
 
 #ifndef RLP_FW_VERSION
-#define RLP_FW_VERSION            "2.2.0"
+#define RLP_FW_VERSION            "2.3.0"
 #endif
 
 #define RLP_FW_MAJOR              2
-#define RLP_FW_MINOR              2
+#define RLP_FW_MINOR              3
 #define RLP_FW_PATCH              0
 
 #ifndef RLP_FW_BUILD_NUM
-#define RLP_FW_BUILD_NUM          220
+#define RLP_FW_BUILD_NUM          230
 #endif
 
 #ifndef RLP_FW_CHANNEL
