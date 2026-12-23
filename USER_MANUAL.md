@@ -9,7 +9,7 @@
 ## Screens
 
 - **Home:** the installed app with **Start**, then **My apps**, **Get apps**, **Files**, **Settings**.
-- **My apps:** files in `/firmware`. Tap one for details and **Install**. Tap **Rescan** after changing the card.
+- **My apps:** files in `/firmware`. Tap the play button to switch to an app at once, or tap the row for details and **Install**. Tap **Rescan** after changing the card. If the installed app has no file on the card, switching asks for a second tap.
 - **Get apps:** on the `ESP32-2432S024R`, it opens on **Picks** (apps with a build for this board, not checked). The order button cycles **Picks**, **Popular**, **Name**, **New** for the LauncherHub list. **Install** writes to flash, **Save** keeps the file on the card, The arrows beside the version choose another one. **More** shows the full description, size, file name and project page.
 - **Files:** browse the card. **Edit** beside a folder, or a tap on a file, offers copy, move, rename and delete. To paste, open the target folder and tap **Paste**.
 - **Settings:** Wi-Fi, Web access, Display, Clock, Start-up, App space, Unsigned apps, Launcher update, Advanced.

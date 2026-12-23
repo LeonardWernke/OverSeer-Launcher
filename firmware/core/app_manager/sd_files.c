@@ -301,7 +301,15 @@ static void fm_task(void *arg) {
         msg = "Name already used there";
     } else if (job->kind == FM_JOB_DELETE) {
         set_status(true, 10, ESP_OK, "Deleting...");
+        bool is_fw_file = strncmp(job->src, "/sdcard/firmware/", 17) == 0 &&
+                          rlp_fml_is_bin(job->src) &&
+                          stat(job->src, &st) == 0 && S_ISREG(st.st_mode);
         err = run_walk(WALK_DELETE, job->src, NULL, 0, &done_b);
+        if (err == ESP_OK && is_fw_file) {
+            char side[RLP_FM_PATH_MAX + 5U];
+            if (snprintf(side, sizeof(side), "%s.src", job->src) < (int)sizeof(side)) unlink(side);
+            if (snprintf(side, sizeof(side), "%s.sig", job->src) < (int)sizeof(side)) unlink(side);
+        }
         msg = (err == ESP_OK) ? "Deleted"
             : (err == ESP_ERR_INVALID_STATE) ? "Cancelled"
             : (err == ESP_ERR_INVALID_SIZE) ? "Folder too deep"

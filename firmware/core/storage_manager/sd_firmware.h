@@ -25,3 +25,6 @@ void rlp_sd_fw_init(void);
 size_t rlp_sd_fw_scan(rlp_sd_fw_entry_t *out, size_t max_out, uint32_t *out_skipped_long);
 esp_err_t rlp_sd_fw_rescan_mount(rlp_sd_fw_entry_t *out, size_t max_out,
                                  size_t *out_count, uint32_t *out_skipped_long);
+/* Cached check: true when the installed app has a matching file in /sdcard/firmware. */
+bool rlp_sd_fw_has_installed(void);
+void rlp_sd_fw_note_installed(bool on_card);

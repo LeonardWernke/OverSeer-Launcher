@@ -59,6 +59,73 @@ int main(void) {
     assert(rlp_fml_cmp_entries(false, "abc", false, "ABD") < 0);
     assert(rlp_fml_cmp_entries(false, "Same", false, "same") == 0);
 
+    uint8_t zero[32] = {0};
+    uint8_t elf[32] = {0x01, 0x23, 0x45, 0x67, 0x89, 0xAB, 0xCD, 0xEF};
+    uint8_t img[32] = {0xFE, 0xDC, 0xBA, 0x98, 0x76, 0x54, 0x32, 0x10};
+    char hex[17];
+    assert(rlp_fml_src_app_hex(elf, img, hex));
+    assert(strcmp(hex, "0123456789abcdef") == 0);
+    assert(rlp_fml_src_app_hex(zero, img, hex));
+    assert(strcmp(hex, "fedcba9876543210") == 0);
+    assert(!rlp_fml_src_app_hex(zero, zero, hex));
+    assert(hex[0] == '\0');
+
+    rlp_fml_src_t sc, parsed;
+    memset(&sc, 0, sizeof(sc));
+    strcpy(sc.name, "My App");
+    strcpy(sc.fid, "abc123");
+    strcpy(sc.version, "1.2.3");
+    strcpy(sc.date, "2026-12-22");
+    strcpy(sc.app, "0123456789ABCDEF");
+    char txt[RLP_FML_SRC_FILE_MAX];
+    size_t n = rlp_fml_src_format(&sc, txt, sizeof(txt));
+    assert(n > 0U);
+    assert(rlp_fml_src_parse(txt, n, &parsed));
+    assert(strcmp(parsed.name, "My App") == 0);
+    assert(strcmp(parsed.fid, "abc123") == 0);
+    assert(strcmp(parsed.version, "1.2.3") == 0);
+    assert(strcmp(parsed.date, "2026-12-22") == 0);
+    assert(strcmp(parsed.app, "0123456789abcdef") == 0);
+
+    const char *crlf = "name=Bruce\r\nunknown=ignored\r\n\r\nfid=xyz\r\nversion=2.0\r\ndate=2026-01-02";
+    assert(rlp_fml_src_parse(crlf, strlen(crlf), &parsed));
+    assert(strcmp(parsed.name, "Bruce") == 0);
+    assert(strcmp(parsed.fid, "xyz") == 0);
+    assert(strcmp(parsed.version, "2.0") == 0);
+    assert(strcmp(parsed.date, "2026-01-02") == 0);
+    assert(parsed.app[0] == '\0');
+
+    const char *bad_src[] = {
+        "",
+        "noequals\n",
+        "=noval\n",
+        "name=bad\tctrl\n",
+        "name=bad\x01" "ctrl\n",
+        "name=bad\x7f" "ctrl\n",
+        "name=bad\rmid\n",
+        "app=0123456789abcde\n",
+        "app=0123456789abcdef0\n",
+        "app=0123456789abcdeg\n",
+        "date=2026-12-221\n",
+        "version=123456789012345678901234\n",
+        "fid=1234567890123456789012345678901234567890\n",
+        "name=1234567890123456789012345678901234567890123456789012345678901234\n",
+    };
+    for (size_t i = 0; i < sizeof(bad_src) / sizeof(bad_src[0]); ++i) {
+        assert(!rlp_fml_src_parse(bad_src[i], strlen(bad_src[i]), &parsed));
+    }
+    assert(!rlp_fml_src_parse("name=a\0b\n", 9U, &parsed));
+    char huge[RLP_FML_SRC_FILE_MAX + 2U];
+    memset(huge, 'a', sizeof(huge) - 1U);
+    memcpy(huge, "x=", 2U);
+    huge[sizeof(huge) - 1U] = '\n';
+    assert(!rlp_fml_src_parse(huge, sizeof(huge), &parsed));
+
+    /* Format skips app when absent */
+    sc.app[0] = '\0';
+    n = rlp_fml_src_format(&sc, txt, sizeof(txt));
+    assert(n > 0U && strstr(txt, "app=") == NULL);
+
     printf("ALL SD FILES LOGIC TESTS PASSED!\n");
     return 0;
 }

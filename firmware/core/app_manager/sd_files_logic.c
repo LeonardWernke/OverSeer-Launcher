@@ -147,3 +147,129 @@ int rlp_fml_cmp_entries(bool a_dir, const char *a_name, bool b_dir, const char *
         if (ca == '\0') return 0;
     }
 }
+
+static bool has_nonzero_32(const uint8_t *p) {
+    if (!p) return false;
+    uint8_t acc = 0U;
+    for (size_t i = 0U; i < 32U; ++i) acc |= p[i];
+    return acc != 0U;
+}
+
+static bool is_hex_char(char c) {
+    return (c >= '0' && c <= '9') || (c >= 'a' && c <= 'f') || (c >= 'A' && c <= 'F');
+}
+
+static bool src_text_ok(const char *s, size_t len, size_t max_len) {
+    if (len > max_len) return false;
+    for (size_t i = 0U; i < len; ++i) {
+        unsigned char c = (unsigned char)s[i];
+        if (c < 0x20U || c == 0x7FU) return false;
+    }
+    return true;
+}
+
+static bool src_app_ok(const char *s, size_t len) {
+    if (len == 0U) return true;
+    if (len != RLP_FML_SRC_APP_LEN) return false;
+    for (size_t i = 0U; i < len; ++i) {
+        if (!is_hex_char(s[i])) return false;
+    }
+    return true;
+}
+
+bool rlp_fml_src_app_hex(const uint8_t elf_sha[32], const uint8_t img_sha[32], char out[17]) {
+    static const char kHex[] = "0123456789abcdef";
+    if (!out) return false;
+    out[0] = '\0';
+    const uint8_t *pick = has_nonzero_32(elf_sha) ? elf_sha
+                        : has_nonzero_32(img_sha) ? img_sha
+                        : NULL;
+    if (!pick) return false;
+    for (size_t i = 0U; i < 8U; ++i) {
+        out[i * 2U] = kHex[(pick[i] >> 4) & 0x0FU];
+        out[i * 2U + 1U] = kHex[pick[i] & 0x0FU];
+    }
+    out[RLP_FML_SRC_APP_LEN] = '\0';
+    return true;
+}
+
+static bool src_append_kv(char *out, size_t cap, size_t *pos, const char *key, const char *val, size_t max_len) {
+    if (!val || val[0] == '\0') return true;
+    size_t vlen = strlen(val);
+    if (!src_text_ok(val, vlen, max_len)) return true;
+    size_t klen = strlen(key);
+    if (*pos + klen + 1U + vlen + 2U > cap) return false;
+    memcpy(out + *pos, key, klen);
+    *pos += klen;
+    out[(*pos)++] = '=';
+    memcpy(out + *pos, val, vlen);
+    *pos += vlen;
+    out[(*pos)++] = '\n';
+    out[*pos] = '\0';
+    return true;
+}
+
+size_t rlp_fml_src_format(const rlp_fml_src_t *src, char *out, size_t cap) {
+    if (!src || !out || cap == 0U) return 0U;
+    out[0] = '\0';
+    size_t pos = 0U;
+    if (!src_append_kv(out, cap, &pos, "name", src->name, RLP_FML_SRC_NAME_MAX)) return 0U;
+    if (!src_append_kv(out, cap, &pos, "fid", src->fid, RLP_FML_SRC_FID_MAX)) return 0U;
+    if (!src_append_kv(out, cap, &pos, "version", src->version, RLP_FML_SRC_VER_MAX)) return 0U;
+    if (!src_append_kv(out, cap, &pos, "date", src->date, RLP_FML_SRC_DATE_MAX)) return 0U;
+    if (src->app[0] != '\0' && src_app_ok(src->app, strlen(src->app))) {
+        char app_lc[RLP_FML_SRC_APP_LEN + 1U];
+        for (size_t i = 0U; i < RLP_FML_SRC_APP_LEN; ++i) app_lc[i] = to_lower_ascii(src->app[i]);
+        app_lc[RLP_FML_SRC_APP_LEN] = '\0';
+        if (!src_append_kv(out, cap, &pos, "app", app_lc, RLP_FML_SRC_APP_LEN)) return 0U;
+    }
+    return pos;
+}
+
+static bool src_copy_field(char *dst, size_t max_len, const char *val, size_t vlen) {
+    if (vlen > max_len) return false;
+    memcpy(dst, val, vlen);
+    dst[vlen] = '\0';
+    return true;
+}
+
+bool rlp_fml_src_parse(const char *text, size_t len, rlp_fml_src_t *out) {
+    if (!out) return false;
+    memset(out, 0, sizeof(*out));
+    if (!text || len == 0U || len > RLP_FML_SRC_FILE_MAX) return false;
+
+    size_t i = 0U;
+    while (i < len) {
+        size_t start = i;
+        while (i < len && text[i] != '\n') i++;
+        size_t end = i;
+        if (i < len && text[i] == '\n') i++;
+        if (end > start && text[end - 1U] == '\r') end--;
+
+        size_t llen = end - start;
+        if (llen == 0U) continue;
+        const char *line = text + start;
+        if (!src_text_ok(line, llen, RLP_FML_SRC_FILE_MAX)) return false;
+
+        const char *eq = memchr(line, '=', llen);
+        if (!eq || eq == line) return false;
+        size_t klen = (size_t)(eq - line);
+        const char *val = eq + 1;
+        size_t vlen = llen - klen - 1U;
+
+        if (klen == 4U && memcmp(line, "name", 4U) == 0) {
+            if (!src_copy_field(out->name, RLP_FML_SRC_NAME_MAX, val, vlen)) return false;
+        } else if (klen == 3U && memcmp(line, "fid", 3U) == 0) {
+            if (!src_copy_field(out->fid, RLP_FML_SRC_FID_MAX, val, vlen)) return false;
+        } else if (klen == 7U && memcmp(line, "version", 7U) == 0) {
+            if (!src_copy_field(out->version, RLP_FML_SRC_VER_MAX, val, vlen)) return false;
+        } else if (klen == 4U && memcmp(line, "date", 4U) == 0) {
+            if (!src_copy_field(out->date, RLP_FML_SRC_DATE_MAX, val, vlen)) return false;
+        } else if (klen == 3U && memcmp(line, "app", 3U) == 0) {
+            if (!src_app_ok(val, vlen)) return false;
+            for (size_t k = 0U; k < vlen; ++k) out->app[k] = to_lower_ascii(val[k]);
+            out->app[vlen] = '\0';
+        }
+    }
+    return true;
+}

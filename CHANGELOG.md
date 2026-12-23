@@ -2,6 +2,7 @@
 
 ## [Unreleased]
 ### Added
+- **App switcher:** apps you install from the internet or the web page also stay on the SD card, in `/firmware`. The play button in **My apps** switches to another one in about 10 to 20 seconds, with its data, settings and update information. Switch it off at **Settings > App space** or on the web page.
 - **Upright picture:** **Settings > Display > Upright** turns OverSeer to 240x320. Every screen has a layout for it, lists show one row more, and the touch calibration stays valid.
 - **Picks:** the first list in **Get apps** on the `ESP32-2432S024R`, on the screen and on the web page. It holds only apps with a build for this board: SquachWatch, CYD Guard and H@N Game Boy straight from their projects, and five from LauncherHub.
 - **Apps from any `https://` address in the list:** entries in `catalog/apps.json` can name a file directly (`url`, `author`).
@@ -9,7 +10,7 @@
 ### Fixed
 - **Tactility 0.7:** touch works. The picture was upside down compared to the touch panel, and the app had no calibration. OverSeer now turns it and writes your touch calibration into its settings during the install.
 - Long names in setting rows get the space that a short value leaves.
-- **Faster Wi-Fi join:** OverSeer remembers the channel of your network and listens there first. On the test board it joins about 4.7 s after the start, before that often 10 to 16 s. It also signs off from the router before a restart.
+- **Faster Wi-Fi join:** OverSeer remembers the channel of your network and listens there first. On the test board it is online 4 to 5 s after the start, about 3 s earlier than before, if the router accepts it at once. It also signs off from the router before a restart.
 - **Web PIN lock:** a restart no longer ends the wait after wrong PINs. A new PIN at the screen still does.
 - **Large apps:** the loader's screen is upright too when OverSeer is.
 

@@ -16,6 +16,18 @@
 
 #define RLP_SD_FW_DIR "/sdcard/firmware"
 
+static volatile bool s_inst_on_card = false;
+static volatile bool s_inst_known = false;
+
+bool rlp_sd_fw_has_installed(void) {
+    return s_inst_known && s_inst_on_card && rlp_storage_sd_available();
+}
+
+void rlp_sd_fw_note_installed(bool on_card) {
+    s_inst_on_card = on_card;
+    s_inst_known = true;
+}
+
 static bool file_read_at(void *ctx, uint32_t off, void *buf, size_t len) {
     FILE *f = (FILE *)ctx;
     if (!f || !buf || off > (uint32_t)LONG_MAX) return false;
@@ -34,7 +46,10 @@ size_t rlp_sd_fw_scan(rlp_sd_fw_entry_t *out, size_t max_out, uint32_t *out_skip
     if (max_out > RLP_SD_FW_MAX_FILES) max_out = RLP_SD_FW_MAX_FILES;
 
     DIR *d = opendir(RLP_SD_FW_DIR);
-    if (!d) return 0;
+    if (!d) {
+        rlp_sd_fw_note_installed(false);
+        return 0;
+    }
 
     const rlp_ota_status_t *ota = rlp_update_get_status();
     uint8_t alt_sha[RLP_SD_FW_SHA256_LEN];
@@ -53,6 +68,7 @@ size_t rlp_sd_fw_scan(rlp_sd_fw_entry_t *out, size_t max_out, uint32_t *out_skip
 
     size_t count = 0;
     uint32_t skipped = 0;
+    bool found_installed = false;
     struct dirent *ent;
     char path[128];
     while ((ent = readdir(d)) != NULL) {
@@ -95,6 +111,7 @@ size_t rlp_sd_fw_scan(rlp_sd_fw_entry_t *out, size_t max_out, uint32_t *out_skip
                     e->too_big = info.app_size > rlp_wide_max_bytes();
                     e->header_valid = !e->too_big;
                     e->installed = (have_alt_sha && rlp_sd_fw_same_build(info.elf_sha256, alt_sha));
+                    if (e->installed) found_installed = true;
                     snprintf(e->app_name, sizeof(e->app_name), "%s", info.header.app_name);
                     snprintf(e->app_version, sizeof(e->app_version), "%s", info.header.app_version);
                 }
@@ -110,6 +127,7 @@ size_t rlp_sd_fw_scan(rlp_sd_fw_entry_t *out, size_t max_out, uint32_t *out_skip
     }
 
     closedir(d);
+    rlp_sd_fw_note_installed(found_installed);
     if (out_skipped_long) *out_skipped_long = skipped;
     return count;
 }

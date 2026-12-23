@@ -16,6 +16,7 @@ static const char *const kPrefKeys[RLP_PREF_COUNT] = {
     "auto_clock",
     "lcd_colors",
     "upright",
+    "keep_apps",
 };
 
 static const uint32_t kPrefDefaults[RLP_PREF_COUNT] = {
@@ -30,6 +31,7 @@ static const uint32_t kPrefDefaults[RLP_PREF_COUNT] = {
     1U, /* RLP_PREF_AUTO_CLOCK */
     0U, /* RLP_PREF_LCD_COLORS */
     0U, /* RLP_PREF_UPRIGHT */
+    1U, /* RLP_PREF_KEEP_APPS */
 };
 
 static uint32_t s_vals[RLP_PREF_COUNT];

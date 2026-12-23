@@ -418,6 +418,7 @@ static esp_err_t h_status(httpd_req_t *req) {
     cJSON_AddBoolToObject(root, "swap", RLP_HAS_APP_FIX != 0);
     cJSON_AddBoolToObject(root, "privateMac", rlp_pref_get(RLP_PREF_PRIVATE_MAC) != 0U);
     cJSON_AddBoolToObject(root, "autoClock", rlp_pref_get(RLP_PREF_AUTO_CLOCK) != 0U);
+    cJSON_AddBoolToObject(root, "keepApps", rlp_pref_get(RLP_PREF_KEEP_APPS) != 0U);
     cJSON_AddBoolToObject(root, "sdOk", st->sd_ok);
 
     cJSON *rp = cJSON_AddObjectToObject(root, "repo");
@@ -768,6 +769,10 @@ static esp_err_t h_settings(httpd_req_t *req) {
     if ((it = cJSON_GetObjectItem(root, "autoClock")) && cJSON_IsNumber(it)) {
         rlp_pref_set(RLP_PREF_AUTO_CLOCK, it->valuedouble ? 1U : 0U);
         rlp_http_clock_changed();
+        refresh_ui = true;
+    }
+    if ((it = cJSON_GetObjectItem(root, "keepApps")) && cJSON_IsNumber(it)) {
+        rlp_pref_set(RLP_PREF_KEEP_APPS, it->valuedouble ? 1U : 0U);
         refresh_ui = true;
     }
     cJSON_Delete(root);

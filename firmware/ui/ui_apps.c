@@ -655,6 +655,25 @@ static void on_app_open_detail(lv_event_t *e) {
     ui_open_view(RLP_VIEW_APP_DETAIL);
 }
 
+static void start_sd_app_install(uint8_t flags);
+
+static void on_app_play(lv_event_t *e) {
+    size_t idx = (size_t)(uintptr_t)lv_event_get_user_data(e);
+    if (idx >= s_apps_page_cnt) return;
+    const rlp_sd_fw_entry_t *ent = &s_apps_page[idx];
+    if (ent->installed) {
+        ui_launch_installed_app();
+        return;
+    }
+    char cur[RLP_INST_NAME_MAX + 1U];
+    if (rlp_inst_app_name(cur, sizeof(cur)) && !rlp_sd_fw_has_installed()) {
+        ui_palette_t p = ui_pal();
+        if (!ui_confirm_tap(e, p.surface, p.text, "Tap?", "Current app has no copy on card")) return;
+    }
+    s_sel_app = *ent;
+    start_sd_app_install(RLP_INST_F_START);
+}
+
 void ui_render_apps(void) {
     lv_coord_t cw, ch;
     lv_obj_t *body = ui_frame("My apps", RLP_VIEW_HOME, true, &cw, &ch);
@@ -674,9 +693,12 @@ void ui_render_apps(void) {
                        "No apps on the card yet. Download apps or copy .bin files to /firmware.",
                        "Get apps", ui_on_nav, (void *)(uintptr_t)RLP_VIEW_GET_APPS);
     } else {
+        bool tall = ui_is_tall();
         lv_coord_t rh = ui_is_big() ? 56 : 44;
         for (size_t i = 0; i < s_apps_page_cnt; ++i) {
             const rlp_sd_fw_entry_t *ent = &s_apps_page[i];
+            bool usable = ent->header_valid && !ent->too_big &&
+                          (ent->installed || ent->has_sig || allow_unsign);
             ui_row_t r;
             memset(&r, 0, sizeof(r));
             ui_format_friendly_name(ent->name, r.title, sizeof(r.title));
@@ -693,16 +715,30 @@ void ui_render_apps(void) {
                 snprintf(r.tag, sizeof(r.tag), "Invalid");
                 r.danger_tag = true;
             } else if (ent->installed) {
-                snprintf(r.tag, sizeof(r.tag), "Installed");
-                r.accent_tag = true;
+                if (!tall) {
+                    snprintf(r.tag, sizeof(r.tag), "Installed");
+                    r.accent_tag = true;
+                }
             } else if (!ent->has_sig && !allow_unsign) {
                 snprintf(r.tag, sizeof(r.tag), "Locked");
-            } else {
+            } else if (!tall) {
                 snprintf(r.tag, sizeof(r.tag), "Ready");
             }
-            snprintf(r.sub, sizeof(r.sub), "%s  %s", sz, ent->has_sig ? "Signed" : "Unsigned");
-            ui_row_btn(body, 0, 6 + (lv_coord_t)i * (rh + UI_GAP), cw, rh,
-                       &r, on_app_open_detail, (void *)(uintptr_t)i);
+            if (tall && usable && ent->installed) {
+                snprintf(r.sub, sizeof(r.sub), "Installed  %s", sz);
+            } else {
+                snprintf(r.sub, sizeof(r.sub), "%s  %s", sz, ent->has_sig ? "Signed" : "Unsigned");
+            }
+            lv_coord_t ry = 6 + (lv_coord_t)i * (rh + UI_GAP);
+            lv_coord_t rw = usable ? (cw - rh - UI_GAP) : cw;
+            ui_row_btn(body, 0, ry, rw, rh, &r, on_app_open_detail, (void *)(uintptr_t)i);
+            if (usable) {
+                if (ent->installed) {
+                    ui_btn_accent(body, cw - rh, ry, rh, rh, LV_SYMBOL_PLAY, on_app_play, (void *)(uintptr_t)i);
+                } else {
+                    ui_btn_surface(body, cw - rh, ry, rh, rh, LV_SYMBOL_PLAY, on_app_play, (void *)(uintptr_t)i);
+                }
+            }
         }
     }
 

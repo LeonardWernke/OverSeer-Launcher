@@ -860,6 +860,14 @@ static void on_space_keep_toggle(lv_event_t *e) {
     g_refresh_view = true;
 }
 
+static void on_space_keep_apps_toggle(lv_event_t *e) {
+    (void)e;
+    uint32_t v = rlp_pref_get(RLP_PREF_KEEP_APPS) ? 0U : 1U;
+    rlp_pref_set(RLP_PREF_KEEP_APPS, v);
+    ui_show_toast(v ? "Keep apps on card: On" : "Keep apps on card: Off");
+    g_refresh_view = true;
+}
+
 static void on_space_prev(lv_event_t *e) { (void)e; if (s_space_pg > 0U) s_space_pg--; ui_open_view(RLP_VIEW_APP_SPACE); }
 static void on_space_next(lv_event_t *e) { (void)e; if (s_space_pg < 1U) s_space_pg++; ui_open_view(RLP_VIEW_APP_SPACE); }
 
@@ -906,9 +914,22 @@ void ui_render_app_space(void) {
         lv_obj_t *bb = ui_btn_surface(body, hw + UI_GAP, y, hw, bh, ui_is_tall() ? "Restore" : "Restore launcher", on_space_bkp_restore, NULL);
         if (!rlp_launcher_bkp_has_any()) ui_disable_btn(bb);
         y += bh + UI_GAP;
-        ui_btn_surface(body, 0, y, cw, bh,
-                       rlp_pref_get(RLP_PREF_KEEP_DATA) ? "Keep app data: On" : "Keep app data: Off",
-                       on_space_keep_toggle, NULL);
+        if (ui_is_tall()) {
+            ui_btn_surface(body, 0, y, cw, bh,
+                           rlp_pref_get(RLP_PREF_KEEP_DATA) ? "Keep app data: On" : "Keep app data: Off",
+                           on_space_keep_toggle, NULL);
+            y += bh + UI_GAP;
+            ui_btn_surface(body, 0, y, cw, bh,
+                           rlp_pref_get(RLP_PREF_KEEP_APPS) ? "Keep apps on card: On" : "Keep apps on card: Off",
+                           on_space_keep_apps_toggle, NULL);
+        } else {
+            ui_btn_surface(body, 0, y, hw, bh,
+                           rlp_pref_get(RLP_PREF_KEEP_DATA) ? "Keep data: On" : "Keep data: Off",
+                           on_space_keep_toggle, NULL);
+            ui_btn_surface(body, hw + UI_GAP, y, hw, bh,
+                           rlp_pref_get(RLP_PREF_KEEP_APPS) ? "Keep apps: On" : "Keep apps: Off",
+                           on_space_keep_apps_toggle, NULL);
+        }
     }
     ui_pager(body, ch - bh - 4, cw, s_space_pg, 2U, on_space_prev, on_space_next, NULL, NULL, false);
 }

@@ -29,6 +29,7 @@
 #include "nvs.h"
 #include "rlp_brand.h"
 #include "storage_manager/launcher_backup.h"
+#include "storage_manager/sd_firmware.h"
 #include "storage_manager/sd_firmware_logic.h"
 #include "storage_manager/storage_manager.h"
 #include "update_manager/crypto_verify.h"
@@ -97,6 +98,9 @@ typedef struct {
     FILE                  *save_fp;
     char                   save_dst[128];
     char                   save_tmp[136];
+    bool                   copying;     /* Also keep raw incoming bytes on SD */
+    bool                   save_failed; /* SD copy dropped; install continues */
+    char                   sd_app_id[RLP_FML_SRC_APP_LEN + 1U];
 
     rlp_stream_t           stream;
     bool                   sized;       /* The size rule corrected the picture */
@@ -146,6 +150,152 @@ static void set_name(inst_ctx_t *c, const char *name) {
     snprintf(c->name, sizeof(c->name), "%.63s", name);
     for (char *p = c->name; *p; ++p) {
         if ((unsigned char)*p < 0x20U || *p == 0x7F) *p = ' ';
+    }
+}
+
+static bool sd_has_room(uint32_t need) {
+    uint64_t tb = 0, fb = 0;
+    return esp_vfs_fat_info("/sdcard", &tb, &fb) != ESP_OK || need <= fb;
+}
+
+static void drop_save(inst_ctx_t *c, bool failed) {
+    if (c->save_fp) {
+        fclose(c->save_fp);
+        c->save_fp = NULL;
+    }
+    if (c->save_tmp[0]) {
+        unlink(c->save_tmp);
+        c->save_tmp[0] = '\0';
+    }
+    c->save_dst[0] = '\0';
+    c->copying = false;
+    if (failed) c->save_failed = true;
+}
+
+static void setup_save_paths(inst_ctx_t *c, bool copying) {
+    char safe[RLP_INST_NAME_MAX + 1U];
+    rlp_fml_safe_fw_name(c->name, safe, sizeof(safe));
+    snprintf(c->save_dst, sizeof(c->save_dst), "%s/%s", RLP_INST_FW_DIR, safe);
+    snprintf(c->save_tmp, sizeof(c->save_tmp), "%s.part", c->save_dst);
+    c->copying = copying;
+}
+
+static void save_copy_write(inst_ctx_t *c, const uint8_t *data, size_t len) {
+    if (!c->copying || len == 0U) return;
+    if (!c->save_fp) {
+        if (c->total_file_size > 0U && !sd_has_room(c->total_file_size)) {
+            drop_save(c, true);
+            return;
+        }
+        c->save_fp = fopen(c->save_tmp, "wb");
+        if (!c->save_fp) {
+            drop_save(c, true);
+            return;
+        }
+    }
+    if (fwrite(data, 1, len, c->save_fp) != len) {
+        drop_save(c, true);
+    }
+}
+
+static bool rename_over_sd(const char *tmp, const char *dst) {
+    struct stat st;
+    if (stat(dst, &st) == 0) {
+        char sig[136];
+        if (snprintf(sig, sizeof(sig), "%s.sig", dst) < (int)sizeof(sig)) unlink(sig);
+        unlink(dst);
+    }
+    return rename(tmp, dst) == 0;
+}
+
+static void save_copy_finish(inst_ctx_t *c) {
+    if (!c->copying) return;
+    bool ok = false;
+    if (c->save_fp) {
+        ok = (fflush(c->save_fp) == 0);
+        ok = (fclose(c->save_fp) == 0) && ok;
+        c->save_fp = NULL;
+    }
+    if (ok) ok = rename_over_sd(c->save_tmp, c->save_dst);
+    if (ok) {
+        c->save_tmp[0] = '\0';
+        c->copying = false;
+    } else {
+        drop_save(c, true);
+    }
+}
+
+static void write_src_sidecar(const char *bin_path, const char *name,
+                              const rlp_inst_origin_t *org, const char *app_id) {
+    if (!bin_path || !bin_path[0]) return;
+    rlp_fml_src_t sc;
+    memset(&sc, 0, sizeof(sc));
+    if (name && name[0]) snprintf(sc.name, sizeof(sc.name), "%.63s", name);
+    if (org && org->fid[0]) {
+        snprintf(sc.fid, sizeof(sc.fid), "%.39s", org->fid);
+        snprintf(sc.version, sizeof(sc.version), "%.23s", org->version);
+        snprintf(sc.date, sizeof(sc.date), "%.10s", org->date);
+    }
+    if (app_id && app_id[0]) snprintf(sc.app, sizeof(sc.app), "%.16s", app_id);
+    struct { char text[RLP_FML_SRC_FILE_MAX]; char dst[216]; char tmp[224]; } *w = malloc(sizeof(*w));
+    if (!w) return;
+    const size_t len = rlp_fml_src_format(&sc, w->text, sizeof(w->text));
+    snprintf(w->dst, sizeof(w->dst), "%.200s.src", bin_path);
+    snprintf(w->tmp, sizeof(w->tmp), "%s.part", w->dst);
+    FILE *f = len > 0U ? fopen(w->tmp, "wb") : NULL;
+    bool ok = f && fwrite(w->text, 1, len, f) == len;
+    if (f && fclose(f) != 0) ok = false;
+    if (ok) {
+        unlink(w->dst);
+        ok = rename(w->tmp, w->dst) == 0;
+    }
+    if (f && !ok) unlink(w->tmp);
+    free(w);
+    if (!ok) rlp_log_event(RLP_LOG_WARN, "inst", "Could not write .src sidecar");
+}
+
+static bool load_src(const char *bin_path, rlp_fml_src_t *out) {
+    char path[216];
+    if (snprintf(path, sizeof(path), "%s.src", bin_path) >= (int)sizeof(path)) return false;
+    FILE *f = fopen(path, "rb");
+    if (!f) return false;
+    char *buf = (char *)malloc(RLP_FML_SRC_FILE_MAX + 1U); /* One more: a longer file is refused */
+    const size_t got = buf ? fread(buf, 1, RLP_FML_SRC_FILE_MAX + 1U, f) : 0U;
+    fclose(f);
+    const bool ok = got > 0U && rlp_fml_src_parse(buf, got, out);
+    free(buf);
+    return ok;
+}
+
+static void read_src_sidecar(inst_ctx_t *c) {
+    rlp_fml_src_t sc;
+    if (!load_src(c->path, &sc)) return;
+    if (sc.name[0]) {
+        set_name(c, sc.name);
+        if (s_lock) {
+            xSemaphoreTake(s_lock, portMAX_DELAY);
+            snprintf(s_status.name, sizeof(s_status.name), "%.63s", c->name);
+            xSemaphoreGive(s_lock);
+        }
+    }
+    snprintf(c->origin.fid, sizeof(c->origin.fid), "%.39s", sc.fid);
+    snprintf(c->origin.version, sizeof(c->origin.version), "%.23s", sc.version);
+    snprintf(c->origin.date, sizeof(c->origin.date), "%.10s", sc.date);
+    snprintf(c->sd_app_id, sizeof(c->sd_app_id), "%.16s", sc.app);
+}
+
+/* A file of this name may belong to another app: then the copy gets a number. The list tells its
+ * apps apart. For other sources the name decides, as in any copy of a file. */
+static void setup_copy_paths(inst_ctx_t *c) {
+    setup_save_paths(c, true);
+    const size_t base = strlen(c->save_dst) - 4U; /* Without .bin */
+    struct stat st;
+    for (int n = 2; n < 10 && stat(c->save_dst, &st) == 0; ++n) {
+        rlp_fml_src_t sc;
+        const char *fid = load_src(c->save_dst, &sc) ? sc.fid : "";
+        if (strcmp(fid, c->origin.fid) == 0) return;
+        snprintf(c->save_dst + base, sizeof(c->save_dst) - base, "-%d.bin", n);
+        snprintf(c->save_tmp, sizeof(c->save_tmp), "%s.part", c->save_dst);
     }
 }
 
@@ -267,6 +417,7 @@ static bool cb_header(void *user, const rlp_str_header_t *hdr) {
 
     c->is_launcher = rlp_update_is_launcher_name(hdr->app_name);
     if (c->is_launcher) {
+        if (c->copying) drop_save(c, false);
         if (!c->has_sig) {
             set_err(c, ESP_ERR_NOT_ALLOWED, "Launcher update needs signature");
             return false;
@@ -829,13 +980,17 @@ static bool cb_done(void *user, uint32_t app_len, const uint32_t data_len[RLP_SP
         rlp_sec_clear_last_app_name();
     }
 
+    char app_id[RLP_FML_SRC_APP_LEN + 1U];
+    rlp_fml_src_app_hex(c->stream.hdr.elf_sha256, flash_digest, app_id);
+    bool saved_wins = (c->src == RLP_INST_SRC_SD && c->sd_app_id[0] != '\0' &&
+                       app_id[0] != '\0' && strcmp(c->sd_app_id, app_id) == 0);
     if (!c->is_launcher && rlp_space_supported() && c->plan.count > 0 &&
         rlp_pref_get(RLP_PREF_KEEP_DATA) && rlp_storage_sd_available()) {
         bool any_shipped = false;
         for (uint8_t i = 0; i < c->plan.count; ++i) {
             if (c->data_non_ff[i]) any_shipped = true;
         }
-        if (!any_shipped && rlp_data_has_backup_for(save_name, &c->plan)) {
+        if ((!any_shipped || saved_wins) && rlp_data_has_backup_for(save_name, &c->plan)) {
             update_progress(c, 98, c->streamed_bytes, "Restoring saved data...");
             uint8_t rc = 0;
             char rmsg[48] = {0};
@@ -850,6 +1005,15 @@ static bool cb_done(void *user, uint32_t app_len, const uint32_t data_len[RLP_SP
     give_calibration(c);
 #endif
 
+    if (!c->is_launcher) {
+        save_copy_finish(c);
+        const char *sd_file = (c->src == RLP_INST_SRC_SD) ? c->path
+                            : (c->save_dst[0] && !c->save_failed) ? c->save_dst
+                            : NULL;
+        if (sd_file) write_src_sidecar(sd_file, save_name, &c->origin, app_id);
+        rlp_sd_fw_note_installed(sd_file != NULL);
+    }
+
     const char *sig_tag = (dec == RLP_SD_ALLOW_SIGNED) ? "SIGNED" : "UNSIGNED";
     if (restored) {
         snprintf(c->msg, sizeof(c->msg), "Installed (%s); data restored", sig_tag);
@@ -857,6 +1021,12 @@ static bool cb_done(void *user, uint32_t app_len, const uint32_t data_len[RLP_SP
         snprintf(c->msg, sizeof(c->msg), "Installed (%s); old data saved", sig_tag);
     } else {
         snprintf(c->msg, sizeof(c->msg), "Installed (%s)%s", sig_tag, c->sized ? "; picture corrected" : "");
+    }
+    if (c->save_failed) {
+        size_t ml = strlen(c->msg);
+        if (ml + 1U < sizeof(c->msg)) {
+            snprintf(c->msg + ml, sizeof(c->msg) - ml, "; SD copy failed");
+        }
     }
 
     char hist[128];
@@ -1009,6 +1179,8 @@ static void sd_task(void *arg) {
         return;
     }
 
+    read_src_sidecar(c);
+
     FILE *f = fopen(c->path, "rb");
     if (!f) {
         set_err(c, ESP_FAIL, "Cannot open firmware file");
@@ -1085,9 +1257,7 @@ static bool url_on_data(void *user, const uint8_t *data, size_t len) {
     }
     if (c->flags & RLP_INST_F_SAVE_SD) {
         if (!c->save_fp) {
-            uint64_t tb = 0, fb = 0;
-            if (c->total_file_size > 0 && esp_vfs_fat_info("/sdcard", &tb, &fb) == ESP_OK &&
-                c->total_file_size > fb) {
+            if (c->total_file_size > 0 && !sd_has_room(c->total_file_size)) {
                 set_err(c, ESP_ERR_NO_MEM, "Not enough SD space");
                 return false;
             }
@@ -1102,6 +1272,7 @@ static bool url_on_data(void *user, const uint8_t *data, size_t len) {
             return false;
         }
     } else {
+        save_copy_write(c, data, len);
         rlp_str_err_t se = rlp_stream_feed(&c->stream, data, len);
         if (se != RLP_STR_OK) {
             if (c->err == ESP_OK) set_err(c, ESP_ERR_IMAGE_INVALID, rlp_stream_err_str(se));
@@ -1144,11 +1315,11 @@ static void url_task(void *arg) {
     }
 
     if (c->flags & RLP_INST_F_SAVE_SD) {
-        char safe[RLP_INST_NAME_MAX + 1U];
-        rlp_fml_safe_fw_name(c->name, safe, sizeof(safe));
-        snprintf(c->save_dst, sizeof(c->save_dst), "%s/%s", RLP_INST_FW_DIR, safe);
-        snprintf(c->save_tmp, sizeof(c->save_tmp), "%s.part", c->save_dst);
+        setup_save_paths(c, false);
     } else {
+        if (rlp_storage_sd_available() && rlp_pref_get(RLP_PREF_KEEP_APPS)) {
+            setup_copy_paths(c);
+        }
         rlp_stream_init(&c->stream, &kStreamCbs, c);
     }
 
@@ -1177,11 +1348,11 @@ static void url_task(void *arg) {
             c->save_fp = NULL;
         }
         if (ok) {
-            unlink(c->save_dst);
-            ok = (rename(c->save_tmp, c->save_dst) == 0);
+            ok = rename_over_sd(c->save_tmp, c->save_dst);
         }
         if (ok) {
             c->save_tmp[0] = '\0';
+            write_src_sidecar(c->save_dst, c->name, &c->origin, NULL);
             c->verified_ok = true;
             c->err = ESP_OK;
             snprintf(c->msg, sizeof(c->msg), "Saved to /firmware");
@@ -1379,6 +1550,9 @@ esp_err_t rlp_inst_push_begin(const char *name, uint32_t total, uint8_t flags) {
     c->flags = flags;
     c->total_file_size = total;
     set_name(c, (name && name[0]) ? name : "upload.bin");
+    if (rlp_storage_sd_available() && rlp_pref_get(RLP_PREF_KEEP_APPS)) {
+        setup_copy_paths(c);
+    }
     rlp_stream_init(&c->stream, &kStreamCbs, c);
     s_push_ctx = c;
 
@@ -1404,6 +1578,7 @@ esp_err_t rlp_inst_push(const void *data, size_t len) {
         set_err(c, ESP_ERR_INVALID_STATE, "Cancelled");
         return c->err;
     }
+    save_copy_write(c, (const uint8_t *)data, len);
     rlp_str_err_t se = rlp_stream_feed(&c->stream, (const uint8_t *)data, len);
     c->streamed_bytes += (uint32_t)len;
     if (se != RLP_STR_OK) {
