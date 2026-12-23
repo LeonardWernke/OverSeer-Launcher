@@ -166,7 +166,7 @@ jobs:
         run: python3 scripts/host_tests.py
       - name: Build unsigned release metadata bundle (no private key in CI)
         run: |
-          python3 scripts/release.py --skip-build --version 2.1.0 --build 210 --out-dir release
+          python3 scripts/release.py --skip-build --version 2.1.1 --build 211 --out-dir release
           cat release/SHA256SUMS
       - name: Upload build artifacts
         uses: actions/upload-artifact@v4

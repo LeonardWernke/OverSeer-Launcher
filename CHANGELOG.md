@@ -1,6 +1,6 @@
 # CHANGELOG
 
-## [2.1.0] — 2026-12-22 OverSeer
+## [2.1.1] — 2026-12-22 OverSeer
 ### Changed
 - **Update source:** a board without a repository uses this one. It still installs only releases signed with a key you approved at the screen.
 - **New name:** RL Phantom 2.4 is now OverSeer, a general app launcher. Older builds still count as a launcher for updates.
