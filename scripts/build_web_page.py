@@ -114,12 +114,22 @@ def csp(page: bytes) -> str:
             f"img-src data:; connect-src 'self' {APP_LIST_HOST} {SEARCH_HOST}; base-uri 'none'; form-action 'none'; frame-ancestors 'none'")
 
 
+def packed(page: bytes) -> bytes:
+    """zopfli (pip install zopfli) finds shorter codes for the same gzip format: 1.2 KB less flash."""
+    try:
+        from zopfli.gzip import compress
+    except ImportError:
+        print("zopfli is not installed: the page takes about 1 KB more flash")
+        return gzip.compress(page, 9, mtime=0)
+    return compress(page, numiterations=100)
+
+
 def main() -> None:
     APP_HEADER.write_text(app_table(), encoding="ascii", newline="\n")
     VIEWER.parent.mkdir(exist_ok=True)
     VIEWER.write_bytes(read_viewer())
     page = read_page()
-    data = gzip.compress(page, 9, mtime=0)
+    data = packed(page)
     rows = [", ".join(f"0x{b:02x}" for b in data[i:i + 20]) for i in range(0, len(data), 20)]
     HEADER.write_text(
         "#pragma once\n/* Made by scripts/build_web_page.py from page/index.html. Do not edit. */\n#include <stdint.h>\n\n"

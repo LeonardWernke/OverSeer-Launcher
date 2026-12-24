@@ -78,6 +78,7 @@ def main() -> None:
     rows = "".join("    " + "".join(f"0x{b:02x}," for b in img[i:i + 24]) + "\n" for i in range(0, len(img), 24))
     HEADER.write_text("#pragma once\n/* Made by scripts/build_monitor.py from monitor/. Do not edit.\n"
                       f" * Sources: {source_hash()} */\n#include <stdint.h>\n\n"
+                      f"#define MONITOR_NET_BOX 0x{struct.unpack_from('<I', img, 20)[0]:08x}U /* Address of mon_net (monitor/vectors.S) */\n\n"
                       f"static const uint8_t k_monitor_image[{len(img)}] = {{\n{rows}}};\n", encoding="ascii", newline="\n")
     print(f"monitor: {len(img)} B")
 

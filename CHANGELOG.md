@@ -31,8 +31,9 @@
 - **`scripts/check_board.py`** no longer calls a genuine bootloader of another build wrong. It says that it cannot tell.
 - **The owner's code is asked once:** at the screen it then counts for five minutes from the last use, and ends when the display goes dark or the board locks. On the web page, checking in asks once per sign-in. **Erase now**, **Remove code** and unlocking always ask.
 - **The web page asks for the PIN less often:** an open page stays signed in for up to 8 hours instead of 30 minutes, and it stays signed in when you start an app or restart the board from it.
-- **Smaller launcher:** about 65 KB less on the `ESP32-2432S024R`. The fonts hold only the symbols that OverSeer shows, and drawing code for round corners, shadows and pictures is left out. The targets of the touch calibration and the scroll bars are now square.
+- **Smaller launcher:** about 95 KB less on the `ESP32-2432S024R`. The fonts hold only the symbols that OverSeer shows, and drawing code for round corners, shadows and pictures is left out. The targets of the touch calibration and the scroll bars are now square. The code for decimal numbers is replaced by a small one for the whole numbers that OverSeer needs, and all fonts share one kerning table.
 - **Less work in the background:** a timer that woke the processor 500 times a second is gone, the touch chip is asked less often, and files on the SD card are read in blocks of 4 KB instead of 128 bytes: 1 MB took 0.76 s instead of 1.5 s on the `ESP32-2432S024R`.
+- **Flash is erased in blocks of 64 KB** when an update moves to its place and when app data or the rest of a large app is written, instead of 16 times 4 KB: 256 KB took 1.25 s instead of 3.5 s on the `ESP32-2432S024R`.
 
 ### Fixed
 - **Settings that cannot be read were erased without a word**, the vault and the lock code too. The board now starts in **Recovery**, and only **Erase settings** there deletes them.

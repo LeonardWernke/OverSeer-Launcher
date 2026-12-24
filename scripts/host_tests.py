@@ -582,11 +582,13 @@ def test_no_non_ascii_string_literals() -> None:
 def test_small_printf() -> None:
     """The small printf (CONFIG_NEWLIB_NANO_FORMAT) prints rubbish for these formats."""
     bad = re.compile(r"PRI[diouxX]64|%[-+ #0]*[\d*]*(?:\.[\d*]+)?(?:ll|hh|z|j|t)[diouxX]")
+    decimal = re.compile(r"(?<!%)%[-+ #0]*[\d*]*(?:\.[\d*]+)?l?[aefgAEFG]|\b(?:strtof|strtold|atof)\(")
     for base in ("core", "ui", "drivers", "main"):
         for path in (ROOT / "firmware" / base).rglob("*.c"):
             for no, line in enumerate(path.read_text(encoding="utf-8").splitlines(), 1):
                 assert not bad.search(line), f"{path.relative_to(ROOT)}:{no}: format the small printf does not know"
-    print("  PASS printf formats (no 64-bit, size_t or char lengths)")
+                assert path.name == "small_numbers.c" or not decimal.search(line), f"{path.relative_to(ROOT)}:{no}: small_numbers.c has no decimals"
+    print("  PASS printf formats (no 64-bit, size_t or char lengths, no decimals)")
 
 
 def test_boards() -> None:
@@ -633,9 +635,8 @@ def test_fonts() -> None:
     if not build_fonts.LVGL.is_dir():
         print("  PASS symbols; SKIP fonts (LVGL not downloaded yet)")
         return
-    for size in build_fonts.SIZES:
-        assert build_fonts.path(size).read_text(encoding="utf-8") == build_fonts.build(size), \
-            f"font_{size}.c is old: run scripts/build_fonts.py"
+    for name, text in build_fonts.build().items():
+        assert (build_fonts.OUT / name).read_text(encoding="utf-8") == text, f"{name} is old: run scripts/build_fonts.py"
     print(f"  PASS fonts ({len(known)} symbols)")
 
 
