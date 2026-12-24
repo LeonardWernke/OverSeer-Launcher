@@ -24,6 +24,7 @@ OverSeer lives in its own flash slot and keeps one app next to it. **RESET bring
 | :--- | :--- |
 | **Get apps** | On the `ESP32-2432S024R`, starts with **Picks**: apps with a build for this board. Also browse the [LauncherHub](https://launcherhub.net) list with descriptions, on the screen or the web page, then install, or download several to the SD card in the background. Downloads go on after a restart |
 | **Updates for apps** | Looks about once a day for newer versions of the apps on the SD card that came from the list, and downloads them all with one button |
+| **Search** | Find apps, web pages, infrared codes, pictures, sounds, scripts and more on GitHub, in the app list and on the SD card, and download them to the card |
 | **App switcher** | Installed apps stay on the SD card. Switch to another one in about 10 to 20 seconds, with its data |
 | **Manage apps** | See the installed version, check for updates, go back to an older version, or remove the app with its data |
 | **Compatibility** | Each app gets its own settings partition and the data partitions it expects. For apps with a separate build for this board, OverSeer picks that one, so touch works |
@@ -41,6 +42,7 @@ OverSeer lives in its own flash slot and keeps one app next to it. **RESET bring
 | **Display fixes** | Corrects a known sideways picture during the install, and can turn apps by 180 degrees |
 | **RESET button** | Brings OverSeer back, or stays in the app: your choice |
 | **Live screen** | See OverSeer's screen in the browser and use it with mouse and keyboard. For running apps: [build them with OverSeer Link](docs/APP_LINK.md), one command on your PC |
+| **App monitor** | See the screen of finished apps over USB in the browser, and end any app with BOOT. New, off by default, [tried with two apps](KNOWN_ISSUES.md) |
 | **Lock** | Lock the board from the web page or the screen. It stays locked after a restart until your code is entered. **Lock when dark** locks only the screen when the display goes dark |
 | **Self-destruct** | Erase the board from the web page, or by itself when you do not check in. Off until you set a code at the screen |
 | **Clock** | Time in the title bar and a large ASCII clock, with time zones and summer time |
@@ -89,9 +91,9 @@ The launcher changes the partition table for each app, so an app gets the data a
 
 ## Status
 
-Tested on the board: app list, downloads that go on after a restart or a broken connection, the update check for apps, the Wi-Fi and Bluetooth switches with one app, installs from the internet and SD card (up to 4 MB images with data), data save and restore, file manager, return with RESET and with BOOT, a large app (Tactility with its data) with interrupted switches and a damaged copy, HTTPS page and its PIN lock.
+Tested on the board: app list, downloads that go on after a restart or a broken connection, the update check for apps, the Wi-Fi and Bluetooth switches with one app, installs from the internet and SD card (up to 4 MB images with data), data save and restore, file manager, return with RESET and with BOOT, the app monitor with two apps (picture over USB, end with BOOT and over USB), a large app (Tactility with its data) with interrupted switches and a damaged copy, HTTPS page and its PIN lock.
 
-Not tested on the board yet: a real self-destruct, how corrected and turned pictures look, most web page actions after login, a device joining the hotspot, a signed launcher update on the new flash layout, and how each third-party app runs. Known problems: [KNOWN_ISSUES.md](KNOWN_ISSUES.md).
+Not tested on the board yet: installing an app with the monitor from the launcher, the Search tab, a real self-destruct, how corrected and turned pictures look, most web page actions after login, a device joining the hotspot, a signed launcher update on the new flash layout, and how each third-party app runs. Known problems: [KNOWN_ISSUES.md](KNOWN_ISSUES.md).
 
 ## Repository
 
@@ -101,6 +103,8 @@ Not tested on the board yet: a real self-destruct, how corrected and turned pict
 | `firmware/ui` | Screens and the ASCII boot eye |
 | `firmware/drivers`, `hardware` | Display, touch, board pins |
 | `loader` | Small program that swaps OverSeer and a large app |
+| `monitor` | Small program that shows and ends finished apps |
+| `tools` | The screen of a running app as one HTML file |
 | `bootloader_components` | RESET return, partition table repair and crash guard |
 | `scripts` | Build, migration, signing, release and test tools |
 | `tests` | C tests that run on a PC |

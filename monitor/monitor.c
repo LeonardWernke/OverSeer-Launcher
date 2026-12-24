@@ -1,0 +1,638 @@
+/*
+ * App monitor: shows the screen of a finished app and can end the app, without a change in its code.
+ *
+ * Runs on core 0 every 5 ms as a non-maskable interrupt, above everything an app can do. It must not
+ * call or touch anything of the app: no flash, no heap, no RTOS. Only its own memory and registers.
+ * The app's interrupts wait meanwhile, and code in this memory is slow. So each run does one small
+ * piece of work, and the time to the next run counts from its end.
+ *
+ * While nobody watches it looks at two lines and returns:
+ *   UART RX low for 50 ms (a "break" from the PC): somebody watches. Output goes to UART0.
+ *   BOOT button down for 4 s: back to OverSeer.
+ *
+ * While somebody watches, it reads the memory of the display a row at a time, whenever the bus is
+ * idle, and sends the rows that changed. It borrows the SPI unit whose pins the display is wired to and puts
+ * every register back. The other core stands still during a read.
+ *
+ * Output: A5 5A | type | row | length, 2 bytes | data | Fletcher-16 of type to data, 2 bytes. Low byte first.
+ *   'R' a row: 0 or 1 for a wide picture, then packed as in live_logic.c
+ *   'S' state, twice a second: version, MADCTL, wide, 1 = the app keeps the bus busy
+ * Input: 'k' at least every 3 s, 'x' back to OverSeer, 'a' 'w' 'u' picture automatic, wide, upright,
+ *   'f' send all rows again.
+ */
+#include <stdbool.h>
+#include <stdint.h>
+#include "board_cyd_2432s024r.h"
+#include "soc/dport_reg.h"
+#include "soc/gpio_reg.h"
+#include "soc/io_mux_reg.h"
+#include "soc/rtc_cntl_reg.h"
+#include "soc/spi_reg.h"
+#include "soc/timer_group_reg.h"
+#include "soc/uart_reg.h"
+
+#define VERSION     1U
+#define PAUSE_US    5000U          /* While nobody watches. Also in vectors.S */
+#define PAUSE_WATCHED_US 1000U     /* The app gets at least this, and at least as much as a run took */
+#define PAUSE_BUSY_US 250U         /* The app uses the display: look again soon */
+#define BUDGET_US   900U           /* No new piece after this time in one run */
+#define BREAK_US    50000U
+#define LONG_BREAK_US 2000000U
+#define BOOT_US     4000000U
+#define LEAVE_US    3000000U
+#define STATE_US    500000U
+#define FORCE_US    25000U         /* A display that is never at rest is read anyway */
+#define BUSY_US     150000U
+#define PIECE       120U           /* Pixels to pack in one run */
+#define SPI_DIVIDER 4U             /* 80 MHz / 4 = 20 MHz. On the board 26.7 MHz still read right, 40 MHz did not */
+#define LONG_SIDE   320U
+#define PIXELS      (240U * 320U)
+#define FIFO        120U
+#define STEP        8U             /* While nothing changes, only one row of this many is looked at */
+#define GAP         4U             /* So many equal rows in a line end a change */
+#define BAUD        921600U
+
+#define PIN_SCLK RLP_LCD_PIN_SCLK
+#define PIN_MOSI RLP_LCD_PIN_MOSI
+#define PIN_MISO RLP_LCD_PIN_MISO
+#define PIN_CS   RLP_LCD_PIN_CS
+#define PIN_DC   RLP_LCD_PIN_DC
+#define PIN_RX   3U
+#define MUX_SCLK IO_MUX_GPIO14_REG
+#define MUX_MOSI IO_MUX_GPIO13_REG
+#define MUX_MISO IO_MUX_GPIO12_REG
+#define MUX_CS   IO_MUX_GPIO15_REG
+#define MUX_DC   IO_MUX_GPIO2_REG
+#define MUX_TCS  IO_MUX_GPIO33_REG
+#define GPIO_OUT_SIGNAL 256U
+_Static_assert(PIN_SCLK == 14 && PIN_MOSI == 13 && PIN_MISO == 12 && PIN_CS == 15 && PIN_DC == 2 &&
+               RLP_TOUCH_PIN_CS == 33, "The MUX_ names above must match the pins");
+
+#define HIGH(p) REG_WRITE(GPIO_OUT_W1TS_REG, 1UL << (p))
+#define LOW(p)  REG_WRITE(GPIO_OUT_W1TC_REG, 1UL << (p))
+#define IN(p)   ((REG_READ(GPIO_IN_REG) >> (p)) & 1U)
+
+/* The bootloader counts quick restarts here and goes to the launcher after the fifth
+ * (bootloader_components/launcher_return). The second word tells the launcher that it was wanted. */
+#define NOTE_REG   RTC_CNTL_STORE0_REG
+#define NOTE_FULL  ((0xC7UL << 24) | (0xFUL << 20) | 0U)
+#define ASKED_ADDR 0x50001FC0UL    /* RTC slow memory: both cores of the launcher can read it */
+#define ASKED_MARK 0x4B434142UL    /* "BACK" */
+
+uint32_t mon_regs[19];
+volatile uint32_t mon_ready, mon_busy; /* vectors.S clears both before the first run */
+
+static struct {
+    uint32_t rx_low, boot_low, quiet, state_wait, busy; /* Microseconds */
+    uint32_t since;                /* From the last run to this one */
+    uint32_t clkdiv, conf0, int_ena;
+    uint32_t spi[4];
+    uint32_t sum_a, sum_b, hash;
+    uint16_t out_len, out_at;      /* The part that is being sent */
+    uint16_t in_len;               /* Bytes in the part that is being filled */
+    uint16_t row, col, hit, heal;
+    uint8_t  block, turn, miss;
+    enum { LOOK, UP, DOWN } way;
+    uint8_t  force;                /* 0 automatic, 1 wide, 2 upright */
+    uint8_t  madctl;
+    uint8_t  fill;                 /* Number of the part that is being filled */
+    bool     watched, wide, send_state, full, boot_up, packing;
+} m;
+static uint16_t sums[LONG_SIDE];
+static uint32_t raw[PIECE * 3U / 4U]; /* As the display sends it: 3 bytes a pixel */
+#define px ((uint16_t *)raw)          /* The same place after pixels_of() */
+#define HEAD 6U
+static uint8_t  part[2][HEAD + 1U + LONG_SIDE * 2U + 10U];
+static uint8_t  state[HEAD + 4U];
+static const uint8_t *sending;
+
+/* ---- output ---- */
+
+static void head(uint8_t *o, uint32_t type, uint32_t row, uint32_t len) {
+    o[0] = 0xA5U;
+    o[1] = 0x5AU;
+    o[2] = (uint8_t)type;
+    o[3] = (uint8_t)row;
+    o[4] = (uint8_t)len;
+    o[5] = (uint8_t)(len >> 8);
+}
+
+static void start_sending(const uint8_t *o, uint32_t len) {
+    sending = o;
+    m.out_at = 0;
+    m.out_len = (uint16_t)(HEAD + len);
+    m.sum_a = m.sum_b = 0;
+}
+
+static bool sent(void) { return m.out_at >= m.out_len + 2U; }
+
+static void send_some(void) {
+    uint32_t used = (REG_READ(UART_STATUS_REG(0)) >> UART_TXFIFO_CNT_S) & 0xFFU;
+    for (; !sent() && used < FIFO; ++used, ++m.out_at) {
+        uint32_t b;
+        if (m.out_at < m.out_len) {
+            b = sending[m.out_at];
+            if (m.out_at >= 2U) {
+                m.sum_a += b;
+                if (m.sum_a >= 255U) m.sum_a -= 255U;
+                m.sum_b += m.sum_a;
+                if (m.sum_b >= 255U) m.sum_b -= 255U;
+            }
+        } else {
+            b = m.out_at == m.out_len ? m.sum_a : m.sum_b;
+        }
+        REG_WRITE(UART_FIFO_AHB_REG(0), b);
+    }
+}
+
+/* Same packing as firmware/core/web_ui/live_logic.c */
+static uint32_t pack(uint32_t n, uint8_t *o) {
+    uint8_t *const start = o;
+    uint32_t i = 0;
+    while (i < n) {
+        uint32_t r = 1;
+        while (r < 128U && i + r < n && px[i + r] == px[i]) r++;
+        if (r >= 3U || i + r == n) {
+            *o++ = (uint8_t)(r - 1U);
+            *o++ = (uint8_t)(px[i] >> 8);
+            *o++ = (uint8_t)px[i];
+            i += r;
+            continue;
+        }
+        uint8_t *const head = o++;
+        uint32_t len = 0;
+        while (len < 128U && i < n && !(i + 2U < n && px[i] == px[i + 1U] && px[i] == px[i + 2U])) {
+            *o++ = (uint8_t)(px[i] >> 8);
+            *o++ = (uint8_t)px[i];
+            i++;
+            len++;
+        }
+        *head = (uint8_t)(127U + len);
+    }
+    return (uint32_t)(o - start);
+}
+
+/* ---- display ---- */
+
+#ifndef MON_TEST
+#define DISPLAY_SPI   2
+#define DISPLAY_SPI_F 1UL          /* IO_MUX function of its own pins 12, 13 and 14 */
+#define MISO_IN_SEL   (GPIO_FUNC0_IN_SEL_CFG_REG + 4U * 9U) /* HSPIQ_IN */
+#define KEPT_REGS     14U          /* SPI_ADDR_REG to SPI_SLAVE_REG */
+static struct { uint32_t mux[4], sel[4], gpio, en, miso, miso_in, c0, c1, clk, rst, spi[KEPT_REGS], w[16]; } s;
+
+/* A literal per register would cost more code: offsets from SPI_CMD_REG in words */
+#define SPI(o)      (((volatile uint32_t *)SPI_CMD_REG(DISPLAY_SPI))[(o) / 4U])
+#define O(reg)      ((reg(0)) - (SPI_CMD_REG(0)))
+_Static_assert(O(SPI_ADDR_REG) == 4U && O(SPI_SLAVE_REG) == 4U * KEPT_REGS, "One block of registers");
+#define SPI_W(i)    (((volatile uint32_t *)SPI_W0_REG(DISPLAY_SPI))[i])
+
+static void take_pin(uint32_t i, uint32_t p, uint32_t mux) {
+    s.mux[i] = REG_READ(mux);
+    s.sel[i] = REG_READ(GPIO_FUNC0_OUT_SEL_CFG_REG + 4U * p);
+    REG_WRITE(GPIO_ENABLE_W1TS_REG, 1UL << p);
+    REG_WRITE(GPIO_FUNC0_OUT_SEL_CFG_REG + 4U * p, GPIO_OUT_SIGNAL);
+    REG_WRITE(mux, (s.mux[i] & ~(MCU_SEL_M)) | (2UL << MCU_SEL_S));
+}
+
+/* Clock and data come from the SPI unit itself */
+static void take_spi_pin(uint32_t i, uint32_t p, uint32_t mux) {
+    s.mux[i] = REG_READ(mux);
+    s.sel[i] = REG_READ(GPIO_FUNC0_OUT_SEL_CFG_REG + 4U * p);
+    REG_WRITE(mux, (s.mux[i] & ~(MCU_SEL_M)) | (DISPLAY_SPI_F << MCU_SEL_S));
+}
+
+/* The plain DPORT macros: the other core stands still here, so the fault they guard against cannot happen. */
+static void take_spi(void) {
+    s.clk = _DPORT_REG_READ(DPORT_PERIP_CLK_EN_REG);
+    s.rst = _DPORT_REG_READ(DPORT_PERIP_RST_EN_REG);
+    if (!(s.clk & DPORT_SPI2_CLK_EN) || (s.rst & DPORT_SPI2_RST)) { /* The app uses another one */
+        _DPORT_REG_WRITE(DPORT_PERIP_CLK_EN_REG, s.clk | DPORT_SPI2_CLK_EN);
+        _DPORT_REG_WRITE(DPORT_PERIP_RST_EN_REG, s.rst & ~DPORT_SPI2_RST);
+    }
+    for (uint32_t i = 0; i < KEPT_REGS; ++i) s.spi[i] = SPI(4U + 4U * i);
+    for (uint32_t i = 0; i < 16U; ++i) s.w[i] = SPI_W(i);
+    SPI(O(SPI_SLAVE_REG)) = 0;                 /* Master, and no interrupt for the app */
+    SPI(O(SPI_CTRL_REG)) = 0;
+    SPI(O(SPI_CTRL2_REG)) = 0;
+    SPI(O(SPI_CLOCK_REG)) = ((SPI_DIVIDER - 1U) << SPI_CLKCNT_N_S) | ((SPI_DIVIDER / 2U - 1U) << SPI_CLKCNT_H_S) |
+                            ((SPI_DIVIDER - 1U) << SPI_CLKCNT_L_S);
+    SPI(O(SPI_USER1_REG)) = 7U << SPI_USR_DUMMY_CYCLELEN_S;
+    SPI(O(SPI_USER2_REG)) = 0;
+    SPI(O(SPI_PIN_REG)) = SPI_CS0_DIS | SPI_CS1_DIS | SPI_CS2_DIS;
+    s.miso_in = REG_READ(MISO_IN_SEL);
+    REG_WRITE(MISO_IN_SEL, 0);
+}
+
+static void give_spi(void) {
+    REG_WRITE(MISO_IN_SEL, s.miso_in);
+    for (uint32_t i = 0; i < 16U; ++i) SPI_W(i) = s.w[i];
+    /* The last one is SPI_SLAVE_REG, with the "done" mark that the app's driver waits for */
+    for (uint32_t i = 0; i < KEPT_REGS; ++i) SPI(4U + 4U * i) = s.spi[i];
+    _DPORT_REG_WRITE(DPORT_PERIP_RST_EN_REG, s.rst);
+    _DPORT_REG_WRITE(DPORT_PERIP_CLK_EN_REG, s.clk);
+}
+
+static void give_pin(uint32_t i, uint32_t p, uint32_t mux) {
+    if (s.gpio & (1UL << p)) HIGH(p); else LOW(p);
+    REG_WRITE(GPIO_FUNC0_OUT_SEL_CFG_REG + 4U * p, s.sel[i]);
+    REG_WRITE(mux, s.mux[i]);
+    if (!(s.en & (1UL << p))) REG_WRITE(GPIO_ENABLE_W1TC_REG, 1UL << p);
+}
+
+static void stop_core1(void) {
+    s.c0 = REG_READ(RTC_CNTL_OPTIONS0_REG);
+    s.c1 = REG_READ(RTC_CNTL_SW_CPU_STALL_REG);
+    REG_WRITE(RTC_CNTL_SW_CPU_STALL_REG, (s.c1 & ~RTC_CNTL_SW_STALL_APPCPU_C1_M) | (0x21UL << RTC_CNTL_SW_STALL_APPCPU_C1_S));
+    REG_WRITE(RTC_CNTL_OPTIONS0_REG, (s.c0 & ~RTC_CNTL_SW_STALL_APPCPU_C0_M) | (2UL << RTC_CNTL_SW_STALL_APPCPU_C0_S));
+}
+
+static void go_core1(void) {
+    REG_WRITE(RTC_CNTL_OPTIONS0_REG, s.c0);
+    REG_WRITE(RTC_CNTL_SW_CPU_STALL_REG, s.c1);
+}
+
+/* The display and the touch chip are not selected and no transfer runs. An app that switches the
+ * display on and off again between the parts of one drawing shows itself by registers that change. */
+static bool bus_idle(void) {
+    const bool touch_sel = (REG_READ(GPIO_ENABLE1_REG) & 2U) && !(REG_READ(GPIO_IN1_REG) & 2U);
+    const uint32_t now[4] = { REG_READ(SPI_W0_REG(2)), REG_READ(SPI_MOSI_DLEN_REG(2)),
+                              REG_READ(SPI_W0_REG(3)), REG_READ(SPI_MOSI_DLEN_REG(3)) };
+    bool same = true;
+    for (uint32_t i = 0; i < 4U; ++i) {
+        if (now[i] != m.spi[i]) same = false;
+        m.spi[i] = now[i];
+    }
+    return IN(PIN_CS) && !touch_sel && !(REG_READ(SPI_CMD_REG(2)) & SPI_USR) &&
+           !(REG_READ(SPI_CMD_REG(3)) & SPI_USR) && (same || m.busy > FORCE_US);
+}
+
+static void go(void) {
+    SPI(0) = SPI_USR;
+    while (SPI(0) & SPI_USR) {}
+}
+
+/* `bits` of data, lowest byte first */
+static void put(uint32_t v, uint32_t bits) {
+    SPI(O(SPI_USER_REG)) = SPI_USR_MOSI;
+    SPI(O(SPI_MOSI_DLEN_REG)) = bits - 1U;
+    SPI_W(0) = v;
+    go();
+}
+
+static void get(uint32_t bits, uint32_t dummy) {
+    SPI(O(SPI_USER_REG)) = SPI_USR_MISO | dummy;
+    SPI(O(SPI_MISO_DLEN_REG)) = bits - 1U;
+    go();
+}
+
+static void command(uint32_t c) {
+    LOW(PIN_DC);
+    LOW(PIN_CS);
+    put(c, 8);
+    HIGH(PIN_DC);
+}
+
+static void range(uint32_t c, uint32_t a, uint32_t b) {
+    command(c);
+    put((a >> 8) | ((a & 0xFFU) << 8) | ((b >> 8) << 16) | (b << 24), 32);
+    HIGH(PIN_CS);
+}
+
+/* The bus is ours until end_reading(). False: not now */
+static bool begin_reading(void) {
+    REG_SET_BIT(MUX_CS, FUN_IE);
+    stop_core1();
+    if (!bus_idle()) {
+        go_core1();
+        return false;
+    }
+    s.gpio = REG_READ(GPIO_OUT_REG);
+    s.en = REG_READ(GPIO_ENABLE_REG);
+    s.miso = REG_READ(MUX_MISO);
+    HIGH(PIN_CS);
+    take_pin(2, PIN_CS, MUX_CS);
+    take_pin(3, PIN_DC, MUX_DC);
+    take_spi();
+    take_spi_pin(0, PIN_SCLK, MUX_SCLK);
+    take_spi_pin(1, PIN_MOSI, MUX_MOSI);
+    REG_WRITE(MUX_MISO, (s.miso & ~(MCU_SEL_M)) | (DISPLAY_SPI_F << MCU_SEL_S) | FUN_IE);
+    return true;
+}
+
+static void end_reading(void) {
+    give_pin(0, PIN_SCLK, MUX_SCLK);
+    give_pin(1, PIN_MOSI, MUX_MOSI);
+    REG_WRITE(MUX_MISO, s.miso);
+    give_spi();
+    give_pin(2, PIN_CS, MUX_CS);
+    give_pin(3, PIN_DC, MUX_DC);
+    go_core1();
+}
+
+/* Reads n pixels, adds them to the hash, and keeps them if `to` is given. */
+static void read_piece(uint32_t *to, uint32_t x, uint32_t y, uint32_t n) {
+    if (x == 0U) {
+        command(0x0BU); /* Read MADCTL: tells whether the app draws wide or upright */
+        get(8, 0);
+        m.madctl = (uint8_t)SPI_W(0);
+        HIGH(PIN_CS);
+    }
+    range(0x2AU, x, x + n - 1U);
+    range(0x2BU, y, y);
+    command(0x2EU);
+    uint32_t h = m.hash, dummy = SPI_USR_DUMMY;
+    for (uint32_t left = n * 3U; left > 0U;) {
+        const uint32_t bytes = left < 64U ? left : 64U;
+        get(bytes * 8U, dummy);
+        dummy = 0;
+        left -= bytes;
+        const uint32_t *w = (const uint32_t *)SPI_W0_REG(DISPLAY_SPI), *const end = w + (bytes + 3U) / 4U;
+        __asm__ volatile("memw");
+        while (w < end) {
+            const uint32_t v = *w++;
+            h = (h ^ v) * 0x01000193U;
+            h ^= h >> 15;
+            if (to) *to++ = v;
+        }
+    }
+    m.hash = h;
+    HIGH(PIN_CS);
+}
+#else
+/* In the emulator there is no display: a picture that can be checked */
+static bool begin_reading(void) { return true; }
+static void end_reading(void) {}
+static void read_piece(uint32_t *to, uint32_t x, uint32_t y, uint32_t n) {
+    m.madctl = 0x28U;
+    for (uint32_t i = 0; i < n; ++i) {
+        const uint32_t c = (((x + i) >> 3) * 0x0841U ^ y) & 0xFFFFU;
+        m.hash = (m.hash ^ c) * 0x01000193U;
+        const uint8_t rgb[3] = { (uint8_t)((c >> 8) & 0xF8U), (uint8_t)((c >> 3) & 0xFCU), (uint8_t)(c << 3) };
+        for (uint32_t k = 0; to && k < 3U; ++k) ((uint8_t *)to)[i * 3U + k] = rgb[k];
+    }
+}
+#endif
+
+/* 3 bytes a pixel become 2, in place */
+static void pixels_of(uint32_t n) {
+    const uint8_t *f = (const uint8_t *)raw;
+    uint16_t *t = px;
+    for (; n > 0U; --n, f += 3) {
+        const uint32_t c = ((f[0] & 0xF8U) << 8) | ((f[1] & 0xFCU) << 3) | (f[2] >> 3);
+        *t++ = (uint16_t)c;
+    }
+}
+
+/* ---- control ---- */
+
+static void back_to_launcher(void) {
+    REG_WRITE(RTC_CNTL_TIME_UPDATE_REG, RTC_CNTL_TIME_UPDATE);
+    for (uint32_t i = 0; i < 100000U && !(REG_READ(RTC_CNTL_TIME_UPDATE_REG) & RTC_CNTL_TIME_VALID); ++i) {}
+    const uint32_t units = (REG_READ(RTC_CNTL_TIME0_REG) >> 17) | (REG_READ(RTC_CNTL_TIME1_REG) << 15);
+    REG_WRITE(NOTE_REG, NOTE_FULL | (units & 0xFFFFFU));
+    *(volatile uint32_t *)ASKED_ADDR = ASKED_MARK;
+    REG_SET_BIT(RTC_CNTL_OPTIONS0_REG, RTC_CNTL_SW_SYS_RST_M);
+    for (;;) {}
+}
+
+static void forget_rows(void) {
+    /* The value of a real row is never this one: see next_piece() */
+    for (uint32_t i = 0; i < LONG_SIDE; ++i) sums[i] = 0xFFFFU;
+}
+
+static void start_over(void) {
+    m.row = m.col = 0;
+    m.block = m.turn = 0;
+    m.way = LOOK;
+    m.packing = false;
+}
+
+/* Which row comes next. Most of a picture stands still, so this looks at every eighth row only, at
+ * another one of the eight each time round. From a row that changed it goes up and down to the ends
+ * of the change. A small change shows up about seven times sooner than row by row. */
+static void next_row(bool changed, uint32_t rows) {
+    if (m.way != LOOK) {
+        m.miss = changed ? 0 : (uint8_t)(m.miss + 1U);
+    } else if (changed) {
+        m.way = UP;
+        m.hit = m.row;
+        m.miss = 0;
+    }
+    if (m.way == UP) {
+        if (m.row > 0U && m.miss < GAP) {
+            m.row--;
+            return;
+        }
+        m.way = DOWN;
+        m.row = m.hit;
+        m.miss = 0;
+    }
+    uint32_t block = m.block + 1U;
+    if (m.way == DOWN) {
+        if (m.row + 1U < rows && m.miss < GAP) {
+            m.row++;
+            return;
+        }
+        m.way = LOOK;
+        if ((m.row + 1U) / STEP > block) block = (m.row + 1U) / STEP;
+    }
+    if (block * STEP >= rows) {
+        block = 0;
+        m.turn = (uint8_t)((m.turn + 3U) % STEP);
+    }
+    m.block = (uint8_t)block;
+    m.row = (uint16_t)(block * STEP + m.turn);
+}
+
+static void attach(void) {
+    m.clkdiv = REG_READ(UART_CLKDIV_REG(0));
+    m.conf0 = REG_READ(UART_CONF0_REG(0));
+    m.int_ena = REG_READ(UART_INT_ENA_REG(0));
+    REG_WRITE(UART_INT_ENA_REG(0), 0);     /* The input is for the monitor now */
+    const uint32_t div16 = (80000000U << 4) / BAUD;
+    REG_WRITE(UART_CLKDIV_REG(0), (div16 >> 4) | ((div16 & 15U) << UART_CLKDIV_FRAG_S));
+    REG_WRITE(UART_CONF0_REG(0), (3U << UART_BIT_NUM_S) | (1U << UART_STOP_BIT_NUM_S) | UART_TICK_REF_ALWAYS_ON);
+    m.watched = true;
+    m.quiet = 0;
+    start_over();
+    m.out_len = 0;
+    m.out_at = 2; /* Nothing to send */
+    m.full = false;
+    m.send_state = true;
+    forget_rows();
+}
+
+static void detach(void) {
+    REG_WRITE(UART_CLKDIV_REG(0), m.clkdiv);
+    REG_WRITE(UART_CONF0_REG(0), m.conf0);
+    REG_WRITE(UART_INT_ENA_REG(0), m.int_ena);
+    m.watched = false;
+}
+
+static void take_input(void) {
+    uint32_t n = REG_READ(UART_STATUS_REG(0)) & 0xFFU;
+    m.quiet += m.since;
+    while (n--) {
+        const uint32_t c = REG_READ(UART_FIFO_REG(0)) & 0xFFU;
+        if (c == 'x') back_to_launcher();
+        if (c == 'a') m.force = 0;
+        if (c == 'w') m.force = 1;
+        if (c == 'u') m.force = 2;
+        if (c == 'f') forget_rows();
+        if (c == 'k' || c == 'a' || c == 'w' || c == 'u' || c == 'f') m.quiet = 0;
+    }
+}
+
+#define HASH_START 0x811C9DC5U
+
+static uint32_t short_hash(void) {
+    const uint32_t sum = (m.hash ^ (m.hash >> 16)) & 0xFFFFU;
+    return sum == 0xFFFFU ? 0 : sum; /* That one stands for "send it" */
+}
+
+/* First reads a whole row only to see whether it changed. Most have not. One that has is read again
+ * in pieces and packed, and then waits in its part to be sent. The bus takes most of the time: 480 of
+ * the 558 us for a row of 320 pixels, measured on the board. */
+static void next_piece(void) {
+    uint8_t *const o = part[m.fill];
+    const uint32_t w = m.wide ? LONG_SIDE : PIXELS / LONG_SIDE;
+    const uint32_t row = m.row;
+    const uint32_t n = !m.packing ? w : w - m.col < PIECE ? w - m.col : PIECE;
+    if (m.col == 0U) m.hash = HASH_START;
+    read_piece(m.packing ? raw : 0, m.col, row, n);
+    const bool wide = m.force ? m.force == 1U : (m.madctl & 0x20U) != 0U;
+    if (m.col == 0U && wide != m.wide) {
+        m.wide = wide;
+        start_over();
+        forget_rows();
+        return;
+    }
+    if (!m.packing) {
+        m.packing = short_hash() != sums[row];
+        if (!m.packing) next_row(false, PIXELS / w);
+        return;
+    }
+    if (m.col == 0U) m.in_len = HEAD + 1U;
+    pixels_of(n);
+    m.in_len = (uint16_t)(m.in_len + pack(n, o + m.in_len));
+    m.col = (uint16_t)(m.col + n);
+    if (m.col < w) return;
+    m.col = 0;
+    const uint32_t sum = short_hash();
+    const bool changed = sum != sums[row];
+    sums[row] = (uint16_t)sum;
+    next_row(changed, PIXELS / w);
+    m.packing = m.way != LOOK; /* Next to a change most rows changed too: pack at once */
+    if (!changed) return;
+    /* An upright picture has more than 256 rows: bit 1 of the first data byte is bit 8 of the row */
+    o[HEAD] = (uint8_t)((m.wide ? 1U : 0U) | ((row >> 8) << 1));
+    head(o, 'R', row, m.in_len - HEAD);
+    m.full = true;
+}
+
+/* Since the start of this run */
+static uint32_t time_us(void) {
+    REG_WRITE(TIMG_T1UPDATE_REG(1), 1);
+    return REG_READ(TIMG_T1LO_REG(1));
+}
+
+static void send_next(void) {
+    if (sent()) {
+        if (m.send_state) {
+            m.send_state = false;
+            state[HEAD] = VERSION;
+            state[HEAD + 1U] = m.madctl;
+            state[HEAD + 2U] = m.wide;
+            state[HEAD + 3U] = m.busy > BUSY_US;
+            head(state, 'S', 0, 4);
+            start_sending(state, 4);
+        } else if (m.full) {
+            start_sending(part[m.fill], m.in_len - HEAD);
+            m.fill ^= 1U;
+            m.full = false;
+        }
+    }
+    if (!sent()) send_some();
+}
+
+static void work(void) {
+    if (!mon_ready) {
+        uint32_t *p = (uint32_t *)&m;
+        for (uint32_t i = 0; i < sizeof(m) / 4U; ++i) p[i] = 0;
+        REG_SET_BIT(IO_MUX_GPIO0_REG, FUN_IE);
+        mon_ready = 1;
+    }
+
+    /* A pin that the app itself drives says nothing about the button. */
+#ifdef MON_TEST
+    const bool button = false; /* The emulator has no pins: they read as low */
+#else
+    const bool button = !(REG_READ(GPIO_ENABLE_REG) & 1U) && !IN(0);
+#endif
+    if (button) {
+        /* A pin that was never high is no button: something else holds it down */
+        if (m.boot_up && (m.boot_low += m.since) >= BOOT_US) back_to_launcher();
+    } else {
+        m.boot_up = true;
+        m.boot_low = 0;
+    }
+
+    if (!m.watched) {
+        /* A line that is always low has nobody at the other end: only low and then high again counts. */
+        if (!(REG_READ(UART_STATUS_REG(0)) & UART_RXD)) {
+            if (m.rx_low < LONG_BREAK_US) m.rx_low += m.since;
+        } else {
+            const uint32_t low = m.rx_low;
+            m.rx_low = 0;
+            if (low >= BREAK_US && low < LONG_BREAK_US) attach();
+        }
+#ifdef MON_TEST
+        if ((m.quiet += m.since) > 1000000U && !m.watched) attach();
+#endif
+        return;
+    }
+
+    take_input();
+    if (m.quiet > LEAVE_US) {
+        detach();
+        return;
+    }
+    if ((m.state_wait += m.since) >= STATE_US) {
+        m.state_wait = 0;
+        m.send_state = true;
+        /* What the app prints can damage a row on its way. So all of them go out again once in 20 s. */
+        for (uint32_t i = 0; i < STEP; ++i) {
+            sums[m.heal] = 0xFFFFU;
+            m.heal = (uint16_t)((m.heal + 1U) % LONG_SIDE);
+        }
+    }
+    send_next();
+    if (m.full) return;
+    if (!begin_reading()) {
+        m.busy += m.since;
+        return;
+    }
+    m.busy = 0;
+    do {
+        next_piece();
+        send_next();
+    } while (!m.full && time_us() < BUDGET_US);
+    end_reading();
+}
+
+void mon_tick(void) {
+    work();
+    /* The chip switches the alarm off each time. The count starts at 0 before that, so the alarm does
+     * not come at once, and again after it, so it cannot be missed. */
+    /* The count started at 0 with this run. The app gets at least as much time as the run took. */
+    const uint32_t took = time_us();
+    const uint32_t least = !m.watched ? PAUSE_US : m.busy ? PAUSE_BUSY_US : PAUSE_WATCHED_US;
+    const uint32_t pause = took > least && took < 100000U ? took : least;
+    m.since = took + pause;
+    REG_WRITE(TIMG_T1ALARMLO_REG(1), pause);
+    REG_WRITE(TIMG_T1LOAD_REG(1), 1);
+    REG_WRITE(TIMG_INT_CLR_TIMERS_REG(1), TIMG_T1_INT_CLR);
+    REG_SET_BIT(TIMG_T1CONFIG_REG(1), TIMG_T1_ALARM_EN);
+    REG_WRITE(TIMG_T1LOAD_REG(1), 1);
+}

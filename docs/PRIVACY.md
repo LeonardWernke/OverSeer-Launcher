@@ -20,7 +20,7 @@ OverSeer has no account and sends no usage data. This page lists everything that
 | The server with the app file, often GitHub | When you install or save an app | Your IP address, the file |
 | GitHub | When you look for launcher updates, or by itself if you switched that on | Your IP address, the repository, and your token if you set one |
 
-The board calls itself `OverSeer`, without a version. If you use the app list on the web page, your browser asks LauncherHub itself.
+The board calls itself `OverSeer`, without a version. If you use the app list on the web page, your browser asks LauncherHub itself. In the **Search** tab your browser also sends your search words to `api.github.com`, and GitHub sees the address of that device. Untick **GitHub** there to search only the app list and the SD card. The search of the SD card stays between your browser and the board.
 
 ## On the board
 
@@ -28,5 +28,7 @@ The board calls itself `OverSeer`, without a version. If you use the app list on
 - The settings backup holds no Wi-Fi networks. The launcher removes them from backups of older versions at the next start.
 - Logs and the report have no network names and no IP addresses. **Settings > Privacy > Clear logs** deletes them.
 - **Settings > Advanced > Wipe device** erases everything, also the secret that the made-up addresses come from.
+
+The app monitor sends the picture of a running app over the USB cable, to whoever holds the other end. `scripts/app_screen.py` keeps it on that computer, unless you start it with `--lan`: then it goes through your network without encryption, to devices that have the address with its key.
 
 Installed apps are separate programs. None of this applies to them while they run.

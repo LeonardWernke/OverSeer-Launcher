@@ -19,6 +19,12 @@ typedef struct {
     bool     failed;
 } rlp_dll_entry_t;
 
+#define RLP_DLL_FILES_DIR "/sdcard/downloads" /* Everything that is not an app */
+#define RLP_DLL_FILE_MAX  80U                 /* Longest file name there */
+
+/* A plain name with an ending that boards of this kind use: fonts, pictures, sounds, scripts and so on.
+ * The page has the same list (web_ui/page/search.js). */
+bool   rlp_dll_file_ok(const char *name);
 /* Tabs, line ends and other control characters become spaces. */
 void   rlp_dll_clean(char *s);
 /* Cuts `line` into fields in place, without the line end. Returns the number of fields. */

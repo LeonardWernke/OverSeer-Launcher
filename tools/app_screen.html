@@ -1,0 +1,65 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>App screen</title>
+<style>
+:root{color-scheme:dark}*{box-sizing:border-box}[hidden]{display:none!important}
+body{margin:0;background:#0b1016;color:#f1f5f9;font:15px/1.45 system-ui,sans-serif}
+main{max-width:760px;margin:0 auto;padding:14px 12px}
+h1{margin:0 0 10px;font-size:18px}p{margin:0 0 10px;color:#a9b4bf}
+canvas{display:block;width:100%;max-width:640px;height:auto;margin:0 auto 12px;image-rendering:pixelated;border:1px solid #33404d;background:#000}canvas.up{max-width:360px}
+.bs{display:flex;flex-wrap:wrap;gap:8px;margin-bottom:12px}
+button,select{font:inherit;font-weight:600;min-height:44px;padding:8px 16px;background:#141c24;color:inherit;border:1px solid #33404d;cursor:pointer}
+button:hover{border-color:#38bdf8}#go{background:#38bdf8;border-color:#38bdf8;color:#081018}
+:focus-visible{outline:2px solid #38bdf8;outline-offset:2px}
+</style>
+</head>
+<body>
+<main>
+<h1>Screen of the running app</h1>
+<p id="msg" role="status"></p>
+<canvas id="cv" width="320" height="240" role="img" aria-label="Screen of the running app"></canvas>
+<div class="bs"><button id="go" hidden>Connect the board</button><button id="stop" hidden>Disconnect</button>
+<select id="way" aria-label="Direction of the picture"><option value="a">Direction: automatic<option value="w">Wide<option value="u">Upright</select>
+<button id="again">Send all again</button><button id="full">Full screen</button><button id="shot">Save picture</button><button id="home">Back to OverSeer</button></div>
+<p>Works with apps that OverSeer installed while Settings &gt; Advanced &gt; Apps: monitor was on. Shows the picture only: touch the board to use the app.</p>
+</main>
+<script>
+"use strict";
+/* ---- screen of a finished app over USB. Built into index.html and app_screen.html by scripts/build_web_page.py,
+   tested by tests/test_page_monitor.js. The other side is monitor/monitor.c. ---- */
+const MON_BAUD=921600;
+/* Finds the packets in the stream. Whatever else the app prints is skipped. */
+class MonReader{constructor(row,state){this.b=new Uint8Array(0);this.row=row;this.state=state;this.good=0}
+push(d){const b=new Uint8Array(this.b.length+d.length);b.set(this.b);b.set(d,this.b.length);let i=0;for(;;){while(i<b.length&&!(b[i]==0xA5&&(i+1==b.length||b[i+1]==0x5A)))i++;if(b.length-i<8)break;const t=b[i+2],n=b[i+4]|b[i+5]<<8;if((t!=82&&t!=83)||n>1000||!n){i++;continue}if(b.length-i<n+8)break;
+let x=0,y=0;for(let k=i+2;k<i+6+n;k++){x=(x+b[k])%255;y=(y+x)%255}if(x!=b[i+6+n]||y!=b[i+7+n]){i++;continue}
+const p=b.subarray(i+6,i+6+n);this.good++;if(t==83){if(n>=4)this.state({version:p[0],wide:!!p[2],busy:!!p[3]})}else{const r=monRow(b[i+3],p);if(r)this.row(r)}i+=n+8}this.b=b.slice(i)}}
+/* One row as RGBA, or null. The colours are packed in runs, as in live_logic.c. */
+function monRow(y,p){const wide=!!(p[0]&1),w=wide?320:240,h=wide?240:320,px=new Uint8ClampedArray(w*4);y|=(p[0]&2)<<7;let i=1,o=0;if(y>=h)return null;while(i<p.length){const k=p[i++],same=k<128,n=same?k+1:k-127;if(o+n*4>px.length||i+(same?2:n*2)>p.length)return null;for(let j=0;j<n;j++){const a=same?i:i+j*2,c=p[a]<<8|p[a+1];px[o++]=(c>>11)*255/31;px[o++]=(c>>5&63)*255/63;px[o++]=(c&31)*255/31;px[o++]=255}i+=same?2:n*2}return o==px.length?{y,w,h,px}:null}
+/* Draws on a canvas. say(text) tells how it goes. */
+function monView(cv,say){const g=cv.getContext("2d");let w=0;return new MonReader(r=>{if(r.w!=w){w=cv.width=r.w;cv.height=r.h;cv.classList.toggle("up",r.h>r.w)}g.putImageData(new ImageData(r.px,r.w,1),0,r.y)},s=>say(s.busy?"The app keeps the display busy: the picture comes slowly.":"Live."))}
+const monWait=ms=>new Promise(r=>setTimeout(r,ms));
+/* The port of the board, straight in the browser (Web Serial). Returns {send,close}, throws if it does not open. */
+async function monOpen(port,view,ended){await port.open({baudRate:MON_BAUD,bufferSize:65536});let on=true,wr,rd,timer,since=performance.now();
+const send=c=>wr.write(new TextEncoder().encode(c)).catch(()=>{}),call=async()=>{await port.setSignals({break:true});await monWait(200);await port.setSignals({break:false});await monWait(20);await send("kf")};
+const close=async()=>{if(!on)return;on=false;clearInterval(timer);try{await rd.cancel()}catch(e){}};
+try{wr=port.writable.getWriter();await call()}catch(e){try{wr&&wr.releaseLock();await port.close()}catch(x){}throw e}
+timer=setInterval(()=>{if(!view.good&&performance.now()-since>2500){since=performance.now();call().catch(()=>{})}else send("k")},1000);
+(async()=>{let why="";try{rd=port.readable.getReader();while(on){const{value,done}=await rd.read();if(done)break;view.push(value)}}catch(e){why="The cable was unplugged, or the port failed."}on=false;clearInterval(timer);try{rd&&rd.releaseLock();wr.releaseLock();await port.close()}catch(e){}ended(why)})();
+return{send,close}}
+const $=i=>document.getElementById(i),say=t=>$("msg").textContent=t,key=new URLSearchParams(location.hash.slice(1)).get("key");
+let link=null;const view=()=>monView($("cv"),say);
+function shown(on){$("go").hidden=on||!!key;$("stop").hidden=!on||!!key;for(const i of["way","again","home"])$(i).disabled=!on}
+/* From scripts/app_screen.py: any browser, no Web Serial needed */
+async function relay(){const h={"X-Key":key},send=c=>fetch("/key?c="+c,{method:"POST",headers:h}).catch(()=>{});for(;;){try{const r=await fetch("/stream",{headers:h,cache:"no-store"});if(r.status==403){say("The address is not complete. Copy it again from the window of app_screen.py.");return}if(!r.ok)throw 0;link={send};shown(true);say("Waiting for the app...");const v=view(),d=r.body.getReader();for(;;){const{value,done}=await d.read();if(done)break;v.push(value)}}catch(e){}link=null;shown(false);say("No answer from app_screen.py. Trying again...");await monWait(2000)}}
+$("go").onclick=async()=>{let p;try{p=await navigator.serial.requestPort()}catch(e){return}say("Calling the app...");try{link=await monOpen(p,view(),w=>{link=null;shown(false);say(w||"Not connected.")});shown(true)}catch(e){say("The port did not open. Is another program using it?")}};
+$("stop").onclick=()=>link&&link.close();$("way").onchange=()=>link&&link.send($("way").value);$("again").onclick=()=>link&&link.send("f");
+$("home").onclick=()=>{if(link&&confirm("End the app and go back to OverSeer?"))link.send("x")};
+$("full").onclick=()=>$("cv").requestFullscreen&&$("cv").requestFullscreen();
+$("shot").onclick=()=>{const a=document.createElement("a");a.href=$("cv").toDataURL();a.download="app_screen.png";a.click()};
+shown(false);if(key)relay();else if(navigator.serial)say("Plug the board into this computer, then connect.");else{$("go").hidden=true;say("This browser cannot open USB ports. Use a Chromium browser, or run scripts/app_screen.py: then any browser works, also on a phone.")}
+</script>
+</body>
+</html>

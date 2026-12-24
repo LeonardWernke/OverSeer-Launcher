@@ -128,6 +128,19 @@ static bool path_in_list(const char *path) {
     return false;
 }
 
+static bool is_other(const char *dst) { return strncmp(dst, RLP_DLL_FILES_DIR "/", sizeof(RLP_DLL_FILES_DIR)) == 0; }
+
+/* A file that is there is never replaced: the new one gets a number. */
+static void pick_other(const char *file, char out[RLP_FW_PATH_MAX]) {
+    const char *dot = strrchr(file, '.');
+    struct stat st;
+    snprintf(out, RLP_FW_PATH_MAX, "%s/%s", RLP_DLL_FILES_DIR, file);
+    for (int n = 2; n < 100 && (path_in_list(out) || stat(out, &st) == 0); ++n) {
+        const int stem = (int)(dot - file) < (int)RLP_DLL_FILE_MAX - 16 ? (int)(dot - file) : (int)RLP_DLL_FILE_MAX - 16;
+        snprintf(out, RLP_FW_PATH_MAX, "%s/%.*s-%d%s", RLP_DLL_FILES_DIR, stem, file, n, dot);
+    }
+}
+
 static void pick_path(const char *name, const char *fid, char out[RLP_FW_PATH_MAX]) {
     char safe[RLP_INST_NAME_MAX + 1U];
     rlp_fml_safe_fw_name(name, safe, sizeof(safe));
@@ -308,18 +321,19 @@ static void dl_task(void *arg) {
     dl_t *d = arg;
     char part[DL_PATH_MAX];
     part_path(d, part);
-    mkdir(RLP_FW_DIR, 0755);
+    const bool other = is_other(d->e.dst);
+    mkdir(other ? RLP_DLL_FILES_DIR : RLP_FW_DIR, 0755);
     bool ok = dl_fetch(d);
     if (ok && !d->stop) {
         ok = rlp_fw_rename_over(part, d->e.dst);
-        if (ok) {
+        if (ok && !other) {
             rlp_inst_origin_t from;
             memset(&from, 0, sizeof(from));
             snprintf(from.fid, sizeof(from.fid), "%s", d->e.fid);
             snprintf(from.version, sizeof(from.version), "%s", d->e.version);
             snprintf(from.date, sizeof(from.date), "%s", d->e.date);
             rlp_fw_write_src(d->e.dst, d->e.name, &from, NULL);
-        } else snprintf(d->msg, sizeof(d->msg), "Cannot write to the card");
+        } else if (!ok) snprintf(d->msg, sizeof(d->msg), "Cannot write to the card");
     }
     const bool later = !ok && !d->stop && s_suspend;
     rlp_log_event(ok || later ? RLP_LOG_INFO : RLP_LOG_WARN, "dl", "%.32s: %s", d->e.name,
@@ -430,30 +444,36 @@ static void load_list(void) {
     if (s_n > 0U) rlp_log_event(RLP_LOG_INFO, "dl", "%u downloads from before the restart", (unsigned)s_n);
 }
 
-void rlp_dl_init(void) {
-    if (s_lock) return;
-    s_lock = xSemaphoreCreateMutex();
-    if (!rlp_storage_sd_available()) return;
-    load_list();
-    DIR *dir = opendir(RLP_FW_DIR);
+/* Deletes half files that belong to no entry. In /firmware there can be other .part files. */
+static void clean_dir(const char *where, bool any) {
+    DIR *dir = opendir(where);
     if (!dir) return;
     struct dirent *ent;
     while ((ent = readdir(dir)) != NULL) {
         const size_t n = strlen(ent->d_name);
-        if (n < 9U || n > 90U) continue;
-        const char *end = ent->d_name + n - 9U;
-        if (strcmp(end, ".bin.part") != 0 && strcmp(end, ".src.part") != 0) continue;
+        if (n < (any ? 7U : 9U) || n > 90U || strcmp(ent->d_name + n - 5U, ".part") != 0) continue;
+        const char *end = ent->d_name + (any ? 0U : n - 9U);
+        if (!any && strcmp(end, ".bin.part") != 0 && strcmp(end, ".src.part") != 0) continue;
         char path[RLP_FW_PATH_MAX];
-        int len = snprintf(path, sizeof(path), RLP_FW_DIR "/%.90s", ent->d_name);
+        int len = snprintf(path, sizeof(path), "%s/%.90s", where, ent->d_name);
         path[len - 5] = '\0';
-        if (path_in_list(path)) continue;
+        if (path_in_list(path) || (any && !rlp_dll_file_ok(path + strlen(where) + 1U))) continue;
         path[len - 5] = '.';
         unlink(path);
     }
     closedir(dir);
 }
 
-esp_err_t rlp_dl_add_file(const char *url, const char *name, const rlp_inst_origin_t *from, const char *file) {
+void rlp_dl_init(void) {
+    if (s_lock) return;
+    s_lock = xSemaphoreCreateMutex();
+    if (!rlp_storage_sd_available()) return;
+    load_list();
+    clean_dir(RLP_FW_DIR, false);
+    clean_dir(RLP_DLL_FILES_DIR, true);
+}
+
+static esp_err_t add(const char *url, const char *name, const rlp_inst_origin_t *from, const char *file, bool other) {
     if (!s_lock || !url || strncmp(url, "https://", 8) != 0 || strlen(url) > RLP_INST_URL_MAX) return ESP_ERR_INVALID_ARG;
     for (const char *p = url; *p; ++p) if ((unsigned char)*p <= 0x20U || *p == 0x7F) return ESP_ERR_INVALID_ARG;
     if (!rlp_storage_sd_available()) return ESP_ERR_NOT_FOUND;
@@ -496,7 +516,9 @@ esp_err_t rlp_dl_add_file(const char *url, const char *name, const rlp_inst_orig
     }
     if (err == ESP_OK && s_n >= RLP_DL_MAX) err = ESP_ERR_NO_MEM;
     if (err == ESP_OK) {
-        if (file && file[0]) {
+        if (other) {
+            pick_other(file, d->e.dst);
+        } else if (file && file[0]) {
             snprintf(d->e.dst, sizeof(d->e.dst), "%s/%.90s", RLP_FW_DIR, file);
             if (path_in_list(d->e.dst)) err = ESP_ERR_INVALID_STATE;
         } else pick_path(d->e.name, d->e.fid, d->e.dst);
@@ -509,6 +531,15 @@ esp_err_t rlp_dl_add_file(const char *url, const char *name, const rlp_inst_orig
     unlock();
     if (err != ESP_OK) free(d);
     return err;
+}
+
+esp_err_t rlp_dl_add_file(const char *url, const char *name, const rlp_inst_origin_t *from, const char *file) {
+    return add(url, name, from, file, false);
+}
+
+esp_err_t rlp_dl_add_other(const char *url, const char *file) {
+    if (!file || !rlp_dll_file_ok(file)) return ESP_ERR_INVALID_ARG;
+    return add(url, file, NULL, file, true);
 }
 
 esp_err_t rlp_dl_add(const char *url, const char *name, const rlp_inst_origin_t *from) {

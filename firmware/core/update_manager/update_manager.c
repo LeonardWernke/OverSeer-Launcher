@@ -37,6 +37,11 @@
 /* Note from the bootloader (bootloader_components/launcher_return) */
 #define RLP_APP_NOTE_REG          RTC_CNTL_STORE0_REG
 #define RLP_APP_NOTE_STOPPED      0xC8000000U
+#if CONFIG_IDF_TARGET_ESP32
+/* Written by the monitor (monitor/monitor.c): the user ended the app, it did not crash */
+#define RLP_APP_ASKED_BACK        (*(volatile uint32_t *)0x50001FC0U)
+#define RLP_APP_ASKED_MARK        0x4B434142U
+#endif
 #define RLP_STAGE_NVS_NS          "rlp_stage"
 #define RLP_STAGE_NVS_KEY         "dirty_addr"
 #define RLP_MH_NVS_KEY_ATT        "mh_att"
@@ -335,6 +340,13 @@ esp_err_t rlp_update_init(void) {
     s_status.crash_guard = s_status.return_supported && bld.version >= 4U;
     s_status.reset_mode_ok = s_status.return_supported && bld.version >= 5U;
     s_status.app_crashed = s_status.crash_guard && REG_READ(RLP_APP_NOTE_REG) == RLP_APP_NOTE_STOPPED;
+#if CONFIG_IDF_TARGET_ESP32
+    if (s_status.app_crashed && RLP_APP_ASKED_BACK == RLP_APP_ASKED_MARK) {
+        s_status.app_crashed = false;
+        rlp_log_event(RLP_LOG_INFO, "upd", "The app was ended by the monitor");
+    }
+    RLP_APP_ASKED_BACK = 0;
+#endif
     const uint32_t note = REG_READ(RLP_APP_NOTE_REG);
     s_status.cold_start = esp_reset_reason() == ESP_RST_POWERON || note == LDR_NOTE_COLD;
     if ((note & 0xFFFFFF00U) == LDR_NOTE_FAILED) {

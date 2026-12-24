@@ -7,6 +7,8 @@ cd OverSeer
 .\scripts\build_and_flash.ps1
 ```
 
+After a change in `firmware/core/web_ui/page` run `python scripts/build_web_page.py`, after one in `monitor` run `python scripts/build_monitor.py`. `scripts/host_tests.py` reports outdated files.
+
 ## Build, Flash & Monitor (`COM5`)
 ```powershell
 .\scripts\build_and_flash.ps1 -Port COM5 -Flash -Monitor

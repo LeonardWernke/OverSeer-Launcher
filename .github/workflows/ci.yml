@@ -24,6 +24,10 @@ jobs:
       - name: Remote access bridge test
         run: python3 tests/test_remote_access.py
 
+      - name: App screen bridge test
+        run: python3 tests/test_app_screen.py
+      - name: Web page script tests
+        run: node tests/test_page_search.js && node tests/test_page_monitor.js
       - name: Link app tool test
         run: python3 tests/test_link_app.py
       - name: Hardware drill script self-test (offline)
@@ -159,6 +163,13 @@ jobs:
             loader/sha256.c \
             -o /tmp/test_app_fix_logic
           /tmp/test_app_fix_logic
+          gcc -std=gnu11 -Wall -Wextra -Werror \
+            -Ifirmware/core -Iloader \
+            tests/test_monitor.c \
+            firmware/core/app_manager/app_fix_logic.c \
+            loader/sha256.c \
+            -o /tmp/test_monitor
+          /tmp/test_monitor
           gcc -std=gnu11 -Wall -Wextra -Werror \
             -Ifirmware/core \
             tests/test_app_cal_logic.c \

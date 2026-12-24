@@ -1,0 +1,45 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>App screen</title>
+<style>
+:root{color-scheme:dark}*{box-sizing:border-box}[hidden]{display:none!important}
+body{margin:0;background:#0b1016;color:#f1f5f9;font:15px/1.45 system-ui,sans-serif}
+main{max-width:760px;margin:0 auto;padding:14px 12px}
+h1{margin:0 0 10px;font-size:18px}p{margin:0 0 10px;color:#a9b4bf}
+canvas{display:block;width:100%;max-width:640px;height:auto;margin:0 auto 12px;image-rendering:pixelated;border:1px solid #33404d;background:#000}canvas.up{max-width:360px}
+.bs{display:flex;flex-wrap:wrap;gap:8px;margin-bottom:12px}
+button,select{font:inherit;font-weight:600;min-height:44px;padding:8px 16px;background:#141c24;color:inherit;border:1px solid #33404d;cursor:pointer}
+button:hover{border-color:#38bdf8}#go{background:#38bdf8;border-color:#38bdf8;color:#081018}
+:focus-visible{outline:2px solid #38bdf8;outline-offset:2px}
+</style>
+</head>
+<body>
+<main>
+<h1>Screen of the running app</h1>
+<p id="msg" role="status"></p>
+<canvas id="cv" width="320" height="240" role="img" aria-label="Screen of the running app"></canvas>
+<div class="bs"><button id="go" hidden>Connect the board</button><button id="stop" hidden>Disconnect</button>
+<select id="way" aria-label="Direction of the picture"><option value="a">Direction: automatic<option value="w">Wide<option value="u">Upright</select>
+<button id="again">Send all again</button><button id="full">Full screen</button><button id="shot">Save picture</button><button id="home">Back to OverSeer</button></div>
+<p>Works with apps that OverSeer installed while Settings &gt; Advanced &gt; Apps: monitor was on. Shows the picture only: touch the board to use the app.</p>
+</main>
+<script>
+"use strict";
+/*MONITOR_JS*/
+const $=i=>document.getElementById(i),say=t=>$("msg").textContent=t,key=new URLSearchParams(location.hash.slice(1)).get("key");
+let link=null;const view=()=>monView($("cv"),say);
+function shown(on){$("go").hidden=on||!!key;$("stop").hidden=!on||!!key;for(const i of["way","again","home"])$(i).disabled=!on}
+/* From scripts/app_screen.py: any browser, no Web Serial needed */
+async function relay(){const h={"X-Key":key},send=c=>fetch("/key?c="+c,{method:"POST",headers:h}).catch(()=>{});for(;;){try{const r=await fetch("/stream",{headers:h,cache:"no-store"});if(r.status==403){say("The address is not complete. Copy it again from the window of app_screen.py.");return}if(!r.ok)throw 0;link={send};shown(true);say("Waiting for the app...");const v=view(),d=r.body.getReader();for(;;){const{value,done}=await d.read();if(done)break;v.push(value)}}catch(e){}link=null;shown(false);say("No answer from app_screen.py. Trying again...");await monWait(2000)}}
+$("go").onclick=async()=>{let p;try{p=await navigator.serial.requestPort()}catch(e){return}say("Calling the app...");try{link=await monOpen(p,view(),w=>{link=null;shown(false);say(w||"Not connected.")});shown(true)}catch(e){say("The port did not open. Is another program using it?")}};
+$("stop").onclick=()=>link&&link.close();$("way").onchange=()=>link&&link.send($("way").value);$("again").onclick=()=>link&&link.send("f");
+$("home").onclick=()=>{if(link&&confirm("End the app and go back to OverSeer?"))link.send("x")};
+$("full").onclick=()=>$("cv").requestFullscreen&&$("cv").requestFullscreen();
+$("shot").onclick=()=>{const a=document.createElement("a");a.href=$("cv").toDataURL();a.download="app_screen.png";a.click()};
+shown(false);if(key)relay();else if(navigator.serial)say("Plug the board into this computer, then connect.");else{$("go").hidden=true;say("This browser cannot open USB ports. Use a Chromium browser, or run scripts/app_screen.py: then any browser works, also on a phone.")}
+</script>
+</body>
+</html>

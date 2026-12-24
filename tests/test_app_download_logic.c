@@ -49,6 +49,16 @@ int main(void) {
     assert(rlp_dll_format(&e, line, sizeof(line)) > 0U && rlp_dll_parse(line, &r));
     assert(rlp_dll_format(&e, line, 100) == 0U);
 
+    /* Other files: only known types and plain names */
+    assert(rlp_dll_file_ok("tv.ir") && rlp_dll_file_ok("Font 20.VLW") && rlp_dll_file_ok("a.b.json"));
+    assert(!rlp_dll_file_ok("a.exe") && !rlp_dll_file_ok("a") && !rlp_dll_file_ok(".json") && !rlp_dll_file_ok("a."));
+    assert(!rlp_dll_file_ok("../a.json") && !rlp_dll_file_ok("x/a.json") && !rlp_dll_file_ok("a.json\n"));
+    assert(!rlp_dll_file_ok("a.jso") && !rlp_dll_file_ok("a.json txt") && !rlp_dll_file_ok("a.littlefslittlefs"));
+    assert(parses("https://a/b\tn\t\t\t\t/sdcard/downloads/a.ir\t\t5\t0\n"));
+    assert(!parses("https://a/b\tn\t\t\t\t/sdcard/downloads/a.exe\t\t5\t0\n"));
+    assert(!parses("https://a/b\tn\t\t\t\t/sdcard/downloads/../a.ir\t\t5\t0\n"));
+    assert(!parses("https://a/b\tn\t\t\t\t/sdcard/downloads/x/a.ir\t\t5\t0\n"));
+
     /* Nothing foreign from the card */
     assert(parses("https://a/b\tn\t\t\t\t/sdcard/firmware/a.bin\t\t5\t0\n"));
     assert(parses("https://a/b\tn\t\t\t\t/sdcard/firmware/a.bin\t\t5\t0\r\n"));

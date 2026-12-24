@@ -4,6 +4,7 @@
 #include <inttypes.h>
 #include <stdio.h>
 #include <stdlib.h>
+#include <dirent.h>
 #include <string.h>
 #include <strings.h>
 #include <sys/stat.h>
@@ -513,6 +514,7 @@ static esp_err_t h_status(httpd_req_t *req) {
     cJSON_AddBoolToObject(root, "appBt", rlp_pref_get(RLP_PREF_APP_BT) != 0U);
     cJSON_AddBoolToObject(root, "rgb", RLP_HAS_RGB);
     cJSON_AddBoolToObject(root, "appLed", rlp_pref_get(RLP_PREF_APP_LED) != 0U);
+    cJSON_AddBoolToObject(root, "appMon", rlp_pref_get(RLP_PREF_APP_MON) != 0U);
     cJSON_AddBoolToObject(root, "keepApps", rlp_pref_get(RLP_PREF_KEEP_APPS) != 0U);
     cJSON_AddBoolToObject(root, "sdOk", st->sd_ok);
 
@@ -861,7 +863,7 @@ static esp_err_t h_settings(httpd_req_t *req) {
     static const struct { const char *key; rlp_pref_t pref; } kFlags[] = {
         { "keepApps", RLP_PREF_KEEP_APPS }, { "startEye", RLP_PREF_START_EYE },
         { "appWifi", RLP_PREF_APP_WIFI }, { "appBt", RLP_PREF_APP_BT },
-        { "appLed", RLP_PREF_APP_LED },
+        { "appLed", RLP_PREF_APP_LED }, { "appMon", RLP_PREF_APP_MON },
     };
     for (size_t i = 0; i < sizeof(kFlags) / sizeof(kFlags[0]); ++i) {
         it = cJSON_GetObjectItem(root, kFlags[i].key);
@@ -1110,6 +1112,89 @@ static esp_err_t h_fs_list(httpd_req_t *req) {
     send_json(req, out ? out : "{\"ok\":false}", out ? 200 : 500);
     free(out);
     return ESP_OK;
+}
+
+/* All names on the card in one answer, for the search. Text, a line each: "/folder" (its files follow), "file".
+ * The last line is "." or, if it was too much, "+". Without sizes: those need a search per file. */
+#define INDEX_DEPTH 6U
+#define INDEX_NAMES 6000U
+#define INDEX_US    20000000LL
+
+typedef struct {
+    char   path[RLP_FM_PATH_MAX + 1U];
+    char   out[1024];
+    size_t used;
+    struct { DIR *dir; uint16_t len; bool told; } at[INDEX_DEPTH];
+} fs_index_t;
+
+static bool index_put(httpd_req_t *req, fs_index_t *x, const char *text) {
+    const size_t n = strlen(text);
+    if (x->used + n + 1U > sizeof(x->out)) {
+        if (httpd_resp_send_chunk(req, x->out, (ssize_t)x->used) != ESP_OK) return false;
+        x->used = 0;
+    }
+    memcpy(x->out + x->used, text, n);
+    x->used += n;
+    x->out[x->used++] = '\n';
+    return true;
+}
+
+static esp_err_t h_fs_index(httpd_req_t *req) {
+    if (!require_auth(req, false)) return ESP_OK;
+    if (!rlp_storage_sd_available()) { send_json(req, "{\"ok\":false,\"msg\":\"No SD card\"}", 404); return ESP_OK; }
+    fs_index_t *x = (fs_index_t *)calloc(1, sizeof(*x));
+    if (!x) { send_json(req, "{\"ok\":false,\"msg\":\"OOM\"}", 500); return ESP_OK; }
+    strcpy(x->path, "/sdcard");
+    x->at[0].len = (uint16_t)strlen(x->path);
+    x->at[0].dir = opendir(x->path);
+    if (!x->at[0].dir) {
+        free(x);
+        send_json(req, "{\"ok\":false,\"msg\":\"Cannot read the card\"}", 500);
+        return ESP_OK;
+    }
+    httpd_resp_set_type(req, "text/plain; charset=utf-8");
+    httpd_resp_set_hdr(req, "X-Content-Type-Options", "nosniff");
+    httpd_resp_set_hdr(req, "Cache-Control", "no-store");
+    const int64_t end = esp_timer_get_time() + INDEX_US;
+    uint32_t names = 0;
+    size_t deep = 1;
+    bool ok = true, all = true;
+    while (deep > 0U && ok) {
+        const size_t d = deep - 1U, len = x->at[d].len;
+        const struct dirent *e = readdir(x->at[d].dir);
+        x->path[len] = '\0';
+        if (!e || names >= INDEX_NAMES || esp_timer_get_time() > end) {
+            if (e) all = false;
+            closedir(x->at[d].dir);
+            deep--;
+            if (deep > 0U) x->at[deep - 1U].told = false; /* Its next file needs the folder's name again */
+            continue;
+        }
+        names++;
+        const size_t n = strlen(e->d_name);
+        if (!rlp_fml_name_ok(e->d_name) || len + 1U + n > RLP_FM_PATH_MAX) continue;
+        if (e->d_type == DT_DIR) {
+            if (e->d_name[0] == '.' || strcmp(e->d_name, "System Volume Information") == 0) continue;
+            if (deep == INDEX_DEPTH) { all = false; continue; }
+            x->path[len] = '/';
+            memcpy(x->path + len + 1U, e->d_name, n + 1U);
+            DIR *sub = opendir(x->path);
+            if (!sub) continue;
+            x->at[deep].dir = sub;
+            x->at[deep].len = (uint16_t)(len + 1U + n);
+            x->at[deep].told = false;
+            deep++;
+            continue;
+        }
+        if (!x->at[d].told) ok = index_put(req, x, x->path);
+        x->at[d].told = true;
+        ok = ok && index_put(req, x, e->d_name);
+    }
+    while (deep > 0U) closedir(x->at[--deep].dir);
+    ok = ok && index_put(req, x, all ? "." : "+");
+    ok = ok && httpd_resp_send_chunk(req, x->out, (ssize_t)x->used) == ESP_OK && httpd_resp_send_chunk(req, NULL, 0) == ESP_OK;
+    free(x);
+    return ok ? ESP_OK : ESP_FAIL;
 }
 
 static esp_err_t h_fs_get(httpd_req_t *req) {
@@ -1398,6 +1483,20 @@ static esp_err_t h_app_url(httpd_req_t *req) {
     const char *url = cJSON_IsString(ju) ? ju->valuestring : "";
     const char *name = cJSON_IsString(jn) ? jn->valuestring : "app";
     uint8_t flags = cJSON_IsNumber(jf) ? (uint8_t)((int)jf->valuedouble & 0x07) : 0;
+
+    const char *file = json_str(root, "file"); /* Not an app: only to the card */
+    if (file[0]) {
+        const esp_err_t fe = rlp_dl_add_other(url, file);
+        if (fe == ESP_OK) rlp_dl_hold();
+        cJSON_Delete(root);
+        send_json(req, fe == ESP_OK ? "{\"ok\":true,\"msg\":\"Added. Starts in 10 s\"}"
+                     : fe == ESP_ERR_INVALID_ARG ? "{\"ok\":false,\"msg\":\"This address or file type is not possible\"}"
+                     : fe == ESP_ERR_NOT_FOUND ? "{\"ok\":false,\"msg\":\"No SD card\"}"
+                     : fe == ESP_ERR_NO_MEM ? "{\"ok\":false,\"msg\":\"The download list is full\"}"
+                                            : "{\"ok\":false,\"msg\":\"Already on its way\"}",
+                  fe == ESP_OK ? 200 : 400);
+        return ESP_OK;
+    }
 
     if (!(flags & RLP_INST_F_SAVE_SD) && !rlp_sec_get_allow_unsigned_apps()) {
         if (root) cJSON_Delete(root);
@@ -1881,7 +1980,7 @@ static esp_err_t web_start_locked(void) {
     cfg.httpd.ctrl_port = ESP_HTTPD_DEF_CTRL_PORT + 1;
     cfg.httpd.stack_size = 10240;
     cfg.httpd.max_open_sockets = 3;
-    cfg.httpd.max_uri_handlers = 34;
+    cfg.httpd.max_uri_handlers = 35;
     cfg.httpd.lru_purge_enable = true;
 
     esp_err_t err = httpd_ssl_start(&s_srv, &cfg);
@@ -1915,6 +2014,7 @@ static esp_err_t web_start_locked(void) {
         { "/api/pubkey",          HTTP_POST, h_pubkey,       NULL },
         { "/api/system",          HTTP_POST, h_system,       NULL },
         { "/api/fs/list",         HTTP_GET,  h_fs_list,      NULL },
+        { "/api/fs/index",        HTTP_GET,  h_fs_index,     NULL },
         { "/api/fs/get",          HTTP_GET,  h_fs_get,       NULL },
         { "/api/fs/put",          HTTP_POST, h_fs_put,       NULL },
         { "/api/fs/op",           HTTP_POST, h_fs_op,        NULL },

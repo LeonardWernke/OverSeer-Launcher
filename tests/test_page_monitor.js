@@ -1,0 +1,29 @@
+/* Tests firmware/core/web_ui/page/monitor.js. Run: node tests/test_page_monitor.js [recorded stream]... */
+"use strict";
+const assert=require("assert"),fs=require("fs"),path=require("path");
+const src=fs.readFileSync(path.join(__dirname,"../firmware/core/web_ui/page/monitor.js"),"utf8");
+const{MonReader,monRow,monOpen}=new Function("performance",src+";return{MonReader,monRow,monOpen}")(performance);
+function packet(type,row,data){const b=[type.charCodeAt(0),row&255,data.length&255,data.length>>8,...data];let x=0,y=0;for(const c of b){x=(x+c)%255;y=(y+x)%255}return[0xA5,0x5A,...b,x,y]}
+function row(y,wide,c){const d=[(wide?1:0)|(y>>8)<<1];for(let left=wide?320:240;left;){const n=Math.min(left,128);d.push(n-1,c>>8,c&255);left-=n}return packet("R",y,d)}
+
+const rows=[],states=[],rd=new MonReader(r=>rows.push(r),s=>states.push(s));
+const bad=row(9,1,0x1234);bad[8]^=1;
+const all=Uint8Array.from([0x41,0xA5,0xA5,...row(5,1,0xF800),0xA5,0x5A,0x52,...bad,...packet("S",0,[1,0x28,1,1]),...row(300,0,0x07E0)]);
+for(const b of all)rd.push(Uint8Array.of(b));
+assert.deepStrictEqual(rows.map(r=>[r.y,r.w,r.h]),[[5,320,240],[300,240,320]]);
+assert.deepStrictEqual([...rows[0].px.slice(-4)],[255,0,0,255]);assert.deepStrictEqual([...rows[1].px.slice(0,4)],[0,255,0,255]);
+assert.deepStrictEqual(states,[{version:1,wide:true,busy:true}]);
+rows.length=0;rd.push(all);assert.equal(rows.length,2);assert.equal(rd.b.length,0);
+/* Literal pixels, and rows that do not add up */
+const lit=[1];for(let i=0;i<320;i+=128){const n=Math.min(128,320-i);lit.push(127+n);for(let j=0;j<n;j++)lit.push(0,31)}
+assert.deepStrictEqual([...monRow(0,Uint8Array.from(lit)).px.slice(0,4)],[0,0,255,255]);
+assert.equal(monRow(0,Uint8Array.from([1,127,0,0])),null);assert.equal(monRow(240,Uint8Array.from(lit)),null);
+assert.equal(monRow(0,Uint8Array.from([...lit,0,0,0])),null);assert.equal(monRow(0,Uint8Array.from([1,255,0])),null);
+for(let k=0;k<20000;k++){const d=Uint8Array.from({length:1+Math.random()*40|0},()=>Math.random()*256);monRow(d[0],d)}
+/* Streams recorded from a real run */
+for(const f of process.argv.slice(2)){const seen=new Set();let n=0;const r=new MonReader(x=>{seen.add(x.y);n++},()=>{});const d=fs.readFileSync(f);for(let i=0;i<d.length;i+=777)r.push(d.subarray(i,i+777));console.log(path.basename(f)+": "+n+" rows, "+seen.size+" different")}
+
+/* The port: a long break calls the app, 'k' keeps it awake, and the port is closed at the end */
+(async()=>{let down=0,on=0,out="",ctl,closed=0,ended=null;const port={async open(o){assert.equal(o.baudRate,921600);this.readable=new ReadableStream({start(c){ctl=c}});this.writable=new WritableStream({write(d){out+=new TextDecoder().decode(d);if(on)ctl.enqueue(Uint8Array.from(row(3,1,0xFFFF)))}})},async setSignals(s){assert.deepStrictEqual(Object.keys(s),["break"]);if(s.break)down=performance.now();else on=performance.now()-down>=50},async close(){assert(!this.readable.locked&&!this.writable.locked);closed++}};
+let n=0;const link=await monOpen(port,new MonReader(()=>n++,()=>{}),w=>ended=w);await new Promise(r=>setTimeout(r,1300));assert(n>=2&&/^kfk+$/.test(out));await link.send("x");assert(out.endsWith("x"));await link.close();await new Promise(r=>setTimeout(r,50));assert.equal(closed,1);assert.strictEqual(ended,"");
+console.log("ALL PAGE MONITOR TESTS PASSED!")})().catch(e=>{console.error(e);process.exit(1)});

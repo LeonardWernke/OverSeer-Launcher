@@ -28,7 +28,35 @@ size_t rlp_dll_split(char *line, char **out, size_t max) {
     return max + 1U; /* Too many */
 }
 
+/* Between spaces, so a part of an ending does not match */
+static const char kTypes[] =
+    " bin uf2 elf hex img fat spiffs littlefs csv json txt md ini cfg conf yaml yml xml log"
+    " html htm css js py mpy lua be wasm bas ino c h cpp hpp"
+    " vlw bdf ttf otf fnt fon bmp jpg jpeg png gif svg ico raw rgb565"
+    " mp3 wav ogg flac aac mid mod rtttl ir sub nfc rfid pem crt cer sig zip gz tar gcode pdf ";
+
+bool rlp_dll_file_ok(const char *name) {
+    const size_t len = strlen(name);
+    const char *dot = strrchr(name, '.');
+    if (len > RLP_DLL_FILE_MAX || !dot || dot == name || name[0] == '.' || name[0] == ' ' || !clean(name) ||
+        strpbrk(name, "/\\:*?\"<>|")) return false;
+    char want[12];
+    const size_t n = strlen(dot + 1);
+    if (n == 0U || n > sizeof(want) - 3U) return false;
+    want[0] = ' ';
+    for (size_t i = 0; i < n; ++i) {
+        const char c = dot[1U + i];
+        if (c == ' ') return false;
+        want[1U + i] = c >= 'A' && c <= 'Z' ? (char)(c + 32) : c;
+    }
+    want[n + 1U] = ' ';
+    want[n + 2U] = '\0';
+    return strstr(kTypes, want) != NULL;
+}
+
 static bool dst_ok(const char *dst) {
+    static const char kFiles[] = RLP_DLL_FILES_DIR "/";
+    if (strncmp(dst, kFiles, sizeof(kFiles) - 1U) == 0) return rlp_dll_file_ok(dst + sizeof(kFiles) - 1U);
     const size_t dir = sizeof(FW_DIR) - 1U, len = strlen(dst);
     if (len < dir + 5U || strncmp(dst, FW_DIR, dir) != 0 || strcmp(dst + len - 4U, ".bin") != 0) return false;
     return !strpbrk(dst + dir, "/\\:*?\"<>|") && !strstr(dst, "..");

@@ -32,6 +32,8 @@ void      rlp_dl_init(void);
 esp_err_t rlp_dl_add(const char *url, const char *name, const rlp_inst_origin_t *from);
 /* The same, but it replaces `file` in /firmware. */
 esp_err_t rlp_dl_add_file(const char *url, const char *name, const rlp_inst_origin_t *from, const char *file);
+/* Any other file, to /downloads. INVALID_ARG also: this type is not allowed (rlp_dll_file_ok). */
+esp_err_t rlp_dl_add_other(const char *url, const char *file);
 size_t    rlp_dl_list(rlp_dl_item_t *out, size_t max); /* Oldest first */
 void      rlp_dl_cancel(uint16_t id);                  /* Or takes a finished one off the list */
 esp_err_t rlp_dl_retry(uint16_t id);

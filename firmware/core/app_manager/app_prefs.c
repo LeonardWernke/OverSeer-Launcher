@@ -24,6 +24,7 @@ static const char *const kPrefKeys[RLP_PREF_COUNT] = {
     "app_bt",
     "live",
     "app_led",
+    "app_mon",
 };
 
 static const uint32_t kPrefDefaults[RLP_PREF_COUNT] = {
@@ -46,6 +47,7 @@ static const uint32_t kPrefDefaults[RLP_PREF_COUNT] = {
     1U, /* RLP_PREF_APP_BT */
     2U, /* RLP_PREF_LIVE */
     1U, /* RLP_PREF_APP_LED */
+    0U, /* RLP_PREF_APP_MON */
 };
 
 static uint32_t s_vals[RLP_PREF_COUNT];

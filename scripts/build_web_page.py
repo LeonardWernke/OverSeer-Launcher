@@ -20,6 +20,8 @@ HEADER = WEB / "web_page.h"
 APPS = ROOT / "catalog" / "apps.json"
 APP_HEADER = ROOT / "firmware" / "core" / "app_manager" / "app_info_table.h"
 APP_LIST_HOST = "https://api.launcherhub.net"
+SEARCH_HOST = "https://api.github.com"
+VIEWER = ROOT / "tools" / "app_screen.html"
 
 
 def read_apps() -> list:
@@ -64,8 +66,31 @@ def app_table() -> str:
             "const char *from; const char *to; const char *url; const char *author; const char *project; } k_app_info[] = {\n" + rows + "};\n")
 
 
+def smaller(page: bytes) -> bytes:
+    """Without comments that fill whole lines, indentation and empty lines. Nothing here depends on them."""
+    page = re.sub(rb"(?ms)^[ \t]*/\*(?!APP_INFO)(?:(?!\*/).)*\*/[ \t]*\n", b"", page)
+    return re.sub(rb"(?m)^[ \t]+|^\n", b"", page)
+
+
+def with_scripts(name: str, parts: tuple) -> bytes:
+    """A page with the script files of the same folder put in at their marks."""
+    page = (PAGE.parent / name).read_bytes().replace(b"\r\n", b"\n")
+    for part in parts:
+        mark = f"/*{part.upper()}_JS*/".encode()
+        if page.count(mark) != 1:
+            raise SystemExit(f"{name} must have exactly one {mark.decode()} mark")
+        page = page.replace(mark, (PAGE.parent / f"{part}.js").read_bytes().replace(b"\r\n", b"\n").rstrip())
+    page.decode("ascii")
+    return page
+
+
+def read_viewer() -> bytes:
+    """The screen of a finished app as one file that needs nothing else."""
+    return with_scripts("app_screen.html", ("monitor",))
+
+
 def read_page() -> bytes:
-    page = PAGE.read_bytes().replace(b"\r\n", b"\n")
+    page = smaller(with_scripts("index.html", ("search", "monitor")))
     mark = b"{/*APP_INFO*/}"
     if page.count(mark) != 1:
         raise SystemExit("The page must have exactly one APP_INFO mark")
@@ -86,11 +111,13 @@ def csp(page: bytes) -> str:
         raise SystemExit("The page must have exactly one inline script")
     digest = base64.b64encode(hashlib.sha256(scripts[0]).digest()).decode()
     return (f"default-src 'none'; script-src 'sha256-{digest}'; style-src 'unsafe-inline'; "
-            f"img-src data:; connect-src 'self' {APP_LIST_HOST}; base-uri 'none'; form-action 'none'; frame-ancestors 'none'")
+            f"img-src data:; connect-src 'self' {APP_LIST_HOST} {SEARCH_HOST}; base-uri 'none'; form-action 'none'; frame-ancestors 'none'")
 
 
 def main() -> None:
     APP_HEADER.write_text(app_table(), encoding="ascii", newline="\n")
+    VIEWER.parent.mkdir(exist_ok=True)
+    VIEWER.write_bytes(read_viewer())
     page = read_page()
     data = gzip.compress(page, 9, mtime=0)
     rows = [", ".join(f"0x{b:02x}" for b in data[i:i + 20]) for i in range(0, len(data), 20)]

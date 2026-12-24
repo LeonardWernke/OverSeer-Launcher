@@ -15,6 +15,10 @@
  *           the start fails with an ordinary error. This keeps honest apps off the air. It is no
  *           wall against an app that was written to get around it.
  *
+ *   Monitor Only on request. A small program (monitor/) is added as one more part of the app, and two
+ *           jumps in the app's interrupt table lead to it. It shows the app's screen over USB and can end
+ *           the app. scripts/add_monitor.py does the same on a PC.
+ *
  * An app image holds a checksum and a SHA-256 of itself. Both are checked against the original
  * and then written new, so a damaged download is still found.
  *
@@ -35,6 +39,14 @@ typedef sha256_t rlp_fix_sha_t;
 #define RLP_FIX_BUF  2048U
 #define RLP_RADIO_WIFI 1U
 #define RLP_RADIO_BT   2U
+#define RLP_FIX_VECTORS 0x3C0U /* Bytes of the interrupt table that the monitor needs to know */
+
+typedef enum {
+    RLP_MON_NONE = 0,   /* Not asked for */
+    RLP_MON_ADDED,
+    RLP_MON_ODD_TABLE,  /* The interrupt table is built in another way. The app is written without it */
+    RLP_MON_CONFLICT,   /* Found too late: the app uses the same memory. This image must not be used */
+} rlp_mon_t;
 
 typedef bool (*rlp_fix_write_t)(void *user, uint32_t off, const uint8_t *data, size_t len);
 
@@ -44,6 +56,9 @@ typedef struct {
     bool            turn;
     bool            no_turn;    /* Never turn. Set after rlp_fix_init() */
     uint8_t         block;      /* RLP_RADIO_WIFI, RLP_RADIO_BT: set after rlp_fix_init() */
+    const uint8_t  *monitor;    /* k_monitor_image, NULL: no monitor. Set after rlp_fix_init() */
+    uint32_t        monitor_len;
+    rlp_mon_t       mon;        /* Result */
     uint8_t         wifi;       /* Result: number of marks. 0: the app has no Wi-Fi */
     uint8_t         bt;
     uint8_t         sized;      /* Result: number of places changed */
@@ -62,6 +77,11 @@ typedef struct {
     bool            has_hash;
     uint8_t         delta;      /* Change of the checksum */
     uint8_t         orig[32];
+    uint32_t        vec_at;     /* Offset of the interrupt table in the app, 0: not seen */
+    uint32_t        own_user;   /* Address of the app's own handler */
+    bool            vec_done;
+    bool            conflict;   /* The app uses the memory of the monitor */
+    bool            more;       /* One more part is added */
     rlp_fix_sha_t   sha_in;
     rlp_fix_sha_t   sha_out;
 } rlp_fix_t;
@@ -73,6 +93,8 @@ bool rlp_fix_feed(rlp_fix_t *f, const uint8_t *data, size_t len);
 bool rlp_fix_complete(const rlp_fix_t *f);
 /* Writes the rest. Then look at f->damaged. */
 bool rlp_fix_finish(rlp_fix_t *f);
+/* Bytes that the monitor adds to an app at most */
+uint32_t rlp_fix_monitor_room(uint32_t monitor_len);
 /* False: a radio is to be blocked, but the app has only one copy of the mark, which cannot differ
  * from itself. */
 bool rlp_fix_blocked(const rlp_fix_t *f);

@@ -116,9 +116,35 @@ The **Screen** tab shows what is on the board's screen, and you can use it with 
 
 See [docs/REMOTE_ACCESS.md](docs/REMOTE_ACCESS.md). Do not open a port in the router.
 
+### Search
+
+The **Search** tab finds files on GitHub, in the app list and on the SD card.
+
+- Type what you look for, such as `tetris` or `samsung tv`, and choose a type of file. **Everything useful** leaves out source code.
+- `ext:html clock` shows only one ending, `clock -alarm` leaves a word out. Small typing errors are fine.
+- **To the SD card:** the board downloads the file, apps to `/firmware`, everything else to `/downloads`. A file with the same name is kept, the new one gets a number.
+- **Install** appears for `.bin` files. It needs **Unsigned apps**, which only the board can switch on. A `.bin` file can also be something other than an app, or made for another board: read the project page first.
+- **Look inside** lists the files of further projects.
+
 ### While an app runs
 
-An app has the whole chip to itself, so OverSeer cannot run at the same time. The **Screen** tab therefore cannot show or control the app: the picture stops when it starts. Apps you build yourself can have [their own live screen](docs/APP_LINK.md). After **Start** the page stays open, links to the app's own web page (for apps that have one and join the same Wi-Fi), and connects again when OverSeer is back.
+An app has the whole chip to itself, so OverSeer cannot run at the same time and its live screen stops. After **Start** the page stays open, links to the app's own web page (for apps that have one and join the same Wi-Fi), and connects again when OverSeer is back. Apps you build yourself can have [their own live screen](docs/APP_LINK.md) over Wi-Fi.
+
+### App monitor: the screen of any app over USB
+
+New, off by default, and tried with two apps so far. Only for the `ESP32-2432S024R`.
+
+1. Switch on **Settings > Advanced > Apps: monitor**, or **Monitor in new apps** on the web page.
+2. Install the app, or install it again. The monitor is added during the install; apps that are already there stay as they are.
+3. Start the app and connect the board to a computer with a USB cable.
+4. Choose one:
+   - **Screen > Screen of a running app > Connect the board** on the web page, in a browser with Web Serial (Chrome, Edge and relatives). This works from the computer that holds the cable.
+   - Open `tools/app_screen.html` from this project in such a browser. It needs no network.
+   - `python scripts/app_screen.py --port COM5` on that computer, then open the address it prints in any browser. With `--lan`, phones and other computers in your network can watch, too. The address contains a key: share it only with people who may watch and end the app.
+
+**Back to OverSeer:** hold **BOOT** for 4 seconds, or use **End the app** on the page. Both work whatever the app does, also when RESET stays in the app. The monitor shows the picture only; use the app at the board.
+
+If an app does not start with the monitor, press RESET, switch it off and install the app again.
 
 ## Launcher updates
 

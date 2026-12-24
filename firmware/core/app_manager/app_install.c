@@ -16,6 +16,9 @@
 #include "app_manager/sd_files_logic.h"
 #include "configuration_manager/configuration_manager.h"
 #include "board.h"
+#if RLP_HAS_APP_FIX
+#include "app_manager/monitor_image.h"
+#endif
 #include "esp_image_format.h"
 #include "esp_ota_ops.h"
 #include "esp_partition.h"
@@ -110,6 +113,7 @@ typedef struct {
     rlp_stream_t           stream;
     bool                   sized;       /* The size rule corrected the picture */
     uint8_t                radio;       /* RLP_INST_RADIO_... */
+    bool                   longer;      /* The app got one more part: longer than in the file */
     rlp_fix_t             *fix;         /* Display fixes, NULL: the app is written as it is */
     bool                   old_data_saved;
     bool                   verified_ok;
@@ -441,6 +445,9 @@ static bool cb_header(void *user, const rlp_str_header_t *hdr) {
     if (c->total_file_size > hdr->app_file_offset) {
         bound = c->total_file_size - hdr->app_file_offset;
         if (hdr->app_part_size > 0 && hdr->app_part_size < bound) bound = hdr->app_part_size;
+#if RLP_HAS_APP_FIX
+        if (rlp_pref_get(RLP_PREF_APP_MON)) bound += rlp_fix_monitor_room(sizeof(k_monitor_image));
+#endif
         if (bound > c->app_max) bound = c->app_max;
         /* The file may be longer than the app: do not erase settings that can stay. */
         if (c->plan.own_nvs && bound > RLP_SPACE_NVS_OFFSET) bound = 0;
@@ -513,6 +520,13 @@ static bool cb_write_app(void *user, uint32_t off, const uint8_t *data, size_t l
             rlp_fix_init(c->fix, rlp_pref_get(RLP_PREF_TURN_APPS) != 0U && !c->stream.hdr.kept, write_app, c);
             c->fix->no_turn = c->stream.hdr.kept;
             c->fix->block = block;
+#if RLP_HAS_APP_FIX
+            /* A copy of an installed app stays as it was: with the monitor or without */
+            if (rlp_pref_get(RLP_PREF_APP_MON) && !c->stream.hdr.kept) {
+                c->fix->monitor = k_monitor_image;
+                c->fix->monitor_len = sizeof(k_monitor_image);
+            }
+#endif
         } else if (block != 0U) {
             set_err(c, ESP_ERR_NO_MEM, "Not enough memory to block the radio");
             return false;
@@ -528,10 +542,15 @@ static bool cb_write_app(void *user, uint32_t off, const uint8_t *data, size_t l
     }
     const bool blocked = rlp_fix_blocked(c->fix);
     if (ok && !c->fix->damaged && !blocked) set_err(c, ESP_ERR_NOT_SUPPORTED, "Cannot block the radio in this app");
-    const bool good = ok && !c->fix->damaged && blocked;
+    const rlp_mon_t mon = c->fix->mon;
+    if (ok && mon == RLP_MON_CONFLICT) set_err(c, ESP_ERR_NOT_SUPPORTED, "Not possible with this app: switch Apps: monitor off");
+    if (mon == RLP_MON_ODD_TABLE) rlp_log_event(RLP_LOG_WARN, "inst", "Installed without the monitor: the app is built in another way");
+    c->longer = mon != RLP_MON_NONE;
+    const bool good = ok && !c->fix->damaged && blocked && mon != RLP_MON_CONFLICT;
     c->radio = (c->fix->wifi ? RLP_INST_RADIO_WIFI : 0U) | (c->fix->bt ? RLP_INST_RADIO_BT : 0U);
     if (c->fix->block & RLP_RADIO_WIFI) c->radio |= (c->radio & RLP_INST_RADIO_WIFI) << 2;
     if (c->fix->block & RLP_RADIO_BT) c->radio |= (c->radio & RLP_INST_RADIO_BT) << 2;
+    if (mon == RLP_MON_ADDED) rlp_log_event(RLP_LOG_INFO, "inst", "Monitor added");
     c->sized = c->fix->sized > 0U;
     end_fix(c);
     return good;
@@ -896,6 +915,7 @@ static bool cb_done(void *user, uint32_t app_len, const uint32_t data_len[RLP_SP
     inst_ctx_t *c = (inst_ctx_t *)user;
     const rlp_ota_status_t *ota = rlp_update_get_status();
 
+    if (c->longer) app_len = c->app_written;
     c->app_len = app_len;
     if (app_len < RLP_STR_HDR_MIN_LEN || app_len != c->app_written) {
         set_err(c, ESP_ERR_IMAGE_INVALID, "Damaged app image");

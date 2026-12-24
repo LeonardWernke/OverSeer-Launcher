@@ -24,6 +24,7 @@ typedef enum {
     RLP_PREF_APP_BT,         /* 0 = the same for Bluetooth (default 1) */
     RLP_PREF_LIVE,           /* The screen on the web page: 0 off, 1 view, 2 with mouse and keyboard (default 2) */
     RLP_PREF_APP_LED,        /* 0 = apps cannot switch the coloured light on (default 1) */
+    RLP_PREF_APP_MON,        /* 1 = newly installed apps get the monitor: screen over USB, way back (default 0) */
     RLP_PREF_COUNT
 } rlp_pref_t;
 

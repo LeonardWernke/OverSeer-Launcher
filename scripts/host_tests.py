@@ -283,6 +283,11 @@ def test_hardening_invariants() -> None:
     import build_loader
     assert build_loader.source_hash() in build_loader.HEADER.read_text(encoding="ascii"), \
         "loader_image.h is old: run scripts/build_loader.py"
+    import build_monitor
+    assert build_monitor.source_hash() in build_monitor.HEADER.read_text(encoding="ascii"), \
+        "monitor_image.h is old: run scripts/build_monitor.py"
+    assert build_web_page.VIEWER.read_bytes().replace(b"\r\n", b"\n") == build_web_page.read_viewer(), \
+        "tools/app_screen.html is old: run scripts/build_web_page.py"
     assert "RLP_WEB_PAGE_CSP" in web_c and ' onclick=' not in html_part
     for bad in ["innerHTML", "outerHTML", "insertAdjacentHTML", "document.write", "eval("]:
         assert bad not in html_part, f"{bad} in Web UI: names must go through textContent"
@@ -425,7 +430,7 @@ def test_hardening_invariants() -> None:
         body = web_c.split(f"static esp_err_t {fn}(", 1)[1]
         assert body.lstrip("httpd_req_t *) {\n").startswith("if (!require_auth(req, true)) return ESP_OK;"), \
             f"{fn} must check session and CSRF first"
-    for fn in ["h_fs_list", "h_fs_get", "h_app_status", "h_nvs_get"]:
+    for fn in ["h_fs_list", "h_fs_index", "h_fs_get", "h_app_status", "h_nvs_get"]:
         assert "if (!require_auth(req, false)) return ESP_OK;" in web_c.split(f"static esp_err_t {fn}(", 1)[1][:120]
     assert 'strncmp(ns, "rlp_", 4) == 0' in web_c and 'strncmp(ns, "seer_", 5) == 0' in web_c, \
         "The settings editor must not reach the launcher's own keys"
