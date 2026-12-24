@@ -1731,6 +1731,22 @@ bool rlp_inst_app_name(char *out, size_t cap) {
     return true;
 }
 
+bool rlp_inst_app_has_monitor(void) {
+    const esp_partition_t *part = esp_ota_get_next_update_partition(NULL);
+    esp_image_header_t img;
+    if (!part || esp_partition_read(part, 0, &img, sizeof(img)) != ESP_OK || img.magic != ESP_IMAGE_HEADER_MAGIC ||
+        img.segment_count > ESP_IMAGE_MAX_SEGMENTS) return false;
+    uint32_t at = sizeof(img);
+    for (uint8_t i = 0; i < img.segment_count && at < part->size; ++i) {
+        struct { esp_image_segment_header_t head; char mark[8]; } seg;
+        if (esp_partition_read(part, at, &seg, sizeof(seg)) != ESP_OK) return false;
+        if (memcmp(seg.mark, k_monitor_image, sizeof(seg.mark)) == 0) return true; /* Any version of it */
+        if (seg.head.data_len > part->size) return false;
+        at += sizeof(seg.head) + seg.head.data_len;
+    }
+    return false;
+}
+
 esp_err_t rlp_inst_remove_app(void) {
     if (!s_lock) rlp_inst_init();
     if (!rlp_launcher_bkp_yield() || !rlp_update_claim_op(RLP_FLASH_OP_SD_INSTALL)) {

@@ -26,4 +26,12 @@ for(const f of process.argv.slice(2)){const seen=new Set();let n=0;const r=new M
 /* The port: a long break calls the app, 'k' keeps it awake, and the port is closed at the end */
 (async()=>{let down=0,on=0,out="",ctl,closed=0,ended=null;const port={async open(o){assert.equal(o.baudRate,921600);this.readable=new ReadableStream({start(c){ctl=c}});this.writable=new WritableStream({write(d){out+=new TextDecoder().decode(d);if(on)ctl.enqueue(Uint8Array.from(row(3,1,0xFFFF)))}})},async setSignals(s){assert.deepStrictEqual(Object.keys(s),["break"]);if(s.break)down=performance.now();else on=performance.now()-down>=50},async close(){assert(!this.readable.locked&&!this.writable.locked);closed++}};
 let n=0;const link=await monOpen(port,new MonReader(()=>n++,()=>{}),w=>ended=w);await new Promise(r=>setTimeout(r,1300));assert(n>=2&&/^kfk+$/.test(out));await link.send("x");assert(out.endsWith("x"));await link.close();await new Promise(r=>setTimeout(r,50));assert.equal(closed,1);assert.strictEqual(ended,"");
+
+/* Noise ends the stream, the app starts anew and forgets the caller: the same port must show it again */
+let calls=0,ctl2,awake=0,lost=0,gone="";const mk=()=>new ReadableStream({start(c){ctl2=c}});let cur=mk(),err=0;
+const port2={get readable(){if(lost)return null;if(err){err=0;cur=mk()}return cur},async open(){this.writable=new WritableStream({write(){if(awake)ctl2.enqueue(Uint8Array.from(row(3,1,0xFFFF)))}})},async setSignals(s){if(s.break)calls++;else awake=1},async close(){}};
+let m=0;const l2=await monOpen(port2,new MonReader(()=>m++,()=>{}),w=>gone=w);const pause=t=>new Promise(r=>setTimeout(r,t));await pause(1200);assert(m>=2);assert.equal(calls,1);
+err=1;ctl2.error(new Error("FramingError"));await pause(1300);const before=m;assert(before>=3);assert.equal(gone,"");
+awake=0;await pause(4800);assert(calls>=2,"called again");assert(m>before);assert.equal(l2.quiet(),false);
+lost=1;ctl2.error(new Error("NetworkError"));await pause(100);assert(gone.includes("unplugged"));
 console.log("ALL PAGE MONITOR TESTS PASSED!")})().catch(e=>{console.error(e);process.exit(1)});

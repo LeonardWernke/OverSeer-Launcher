@@ -1540,6 +1540,8 @@ static esp_err_t h_app_status(httpd_req_t *req) {
     cJSON_AddStringToObject(root, "name", st.name);
     cJSON_AddStringToObject(root, "msg", st.msg);
     cJSON_AddStringToObject(root, "appName", app_name);
+    cJSON_AddBoolToObject(root, "mon", app_name[0] != '\0' && rlp_inst_app_has_monitor());
+    cJSON_AddBoolToObject(root, "swap", RLP_HAS_APP_FIX != 0);
     rlp_inst_origin_t from;
     memset(&from, 0, sizeof(from));
     if (rlp_inst_app_origin(&from)) {

@@ -94,7 +94,8 @@ dialog::backdrop{background:#000a}dialog .bs{justify-content:flex-end;margin-top
 <div id="off" role="status" hidden>No answer from the board. Trying again...</div></div>
 
 <main class="in">
-<div id="run" class="c" role="status" hidden><h2 id="rname"></h2><p id="rtext"></p><div class="bs"><a class="b a" id="rlink" target="_blank" rel="noopener noreferrer">Open the app's web page</a><a class="b" id="rlive" target="_blank" rel="noopener noreferrer">Open the live screen</a><button class="b" id="rmon" hidden>Screen over the USB cable</button></div>
+<div id="run" class="c" role="status" hidden><h2 id="rname"></h2><p id="rtext"></p><div class="bs"><a class="b a" id="rlink" target="_blank" rel="noopener noreferrer">Open the app's web page</a><a class="b" id="rlive" target="_blank" rel="noopener noreferrer">Live screen (OverSeer Link apps)</a><button class="b a" id="rmon" hidden>Show the screen over USB</button></div>
+<p class="mu" id="rnomon" hidden>This app was installed without the monitor, so its screen cannot be shown over USB. Turn on Settings &gt; Apps &gt; Monitor in new apps, then install the app again.</p>
 <h3>Back to OverSeer</h3><div class="bs"><a class="b" id="rback" target="_blank" rel="noopener noreferrer">Over Wi-Fi</a><button class="b" id="rusb" hidden>Over the USB cable</button><button class="b" id="rhide">Hide</button></div><p class="mu">The app must be in the same Wi-Fi. Its live screen and the way back over Wi-Fi exist only in apps built with OverSeer Link. With any other app, press RESET<span id="rusbt" hidden>, or use the cable if the board is plugged into this computer</span>. This page connects again by itself when OverSeer is back.</p></div>
 <div id="eye" class="eye" aria-hidden="true"><pre></pre><pre></pre><pre></pre></div>
 <form id="login" class="c" hidden>
@@ -160,7 +161,7 @@ dialog::backdrop{background:#000a}dialog .bs{justify-content:flex-end;margin-top
 <canvas id="cv" width="320" height="240" tabindex="0" role="img" aria-label="Live screen of the board"></canvas>
 <p class="mu">Click or drag to tap. Click a text field, then type: Enter confirms, Escape goes back. Passwords and the self-destruct screens are not shown here.</p>
 <p class="mu">This picture shows OverSeer itself and comes over the network. When an app starts it stops, because the app has the whole board then.</p></div>
-<div class="c"><h2>Screen of a running app</h2><p class="mu">Comes over the USB cable, from apps installed while "Monitor in new apps" is on (Settings). Works with almost any app.</p>
+<div class="c" id="ucard"><h2>Screen of a running app</h2><p class="mu">Comes over the USB cable, from apps installed while "Monitor in new apps" is on (Settings). Works with almost any app.</p>
 <p id="usm" role="status"></p><canvas id="ucv" width="320" height="240" role="img" aria-label="Screen of the running app" hidden></canvas>
 <div class="bs"><button class="b a" id="ugo">Connect the board</button><button class="b" id="ustop" hidden>Disconnect</button><button class="b" id="uhome" hidden>End the app</button><select id="uway" hidden aria-label="Direction of the picture" style="width:auto"><option value="a">Direction: automatic<option value="w">Wide<option value="u">Upright</select></div></div>
 </section>
@@ -284,7 +285,7 @@ let chain=Promise.resolve();
 function queue(f){const p=chain.then(f);chain=p.catch(()=>{});return p}
 function auth(post){const h={},t=ss.getItem("rt"),c=ss.getItem("rc");if(t)h["X-RLP-Token"]=t;if(post&&c)h["X-RLP-CSRF"]=c;return h}
 let run=0;
-function raw(u,o){return queue(async()=>{let r;if(o.limit)o.signal=AbortSignal.timeout(o.limit);try{r=await fetch(u,o)}catch(e){if(run)run=2;show("off",!run);throw e}show("off",false);if(run==2){run=0;show("run",false)}if(r.status==401&&u!="/api/auth"&&u!="/api/destruct")signOut("Please enter the PIN again.");return r})}
+function raw(u,o){return queue(async()=>{let r;if(o.limit)o.signal=AbortSignal.timeout(o.limit);try{r=await fetch(u,o)}catch(e){if(run)run=2;show("off",!run);throw e}show("off",false);if(run==2){run=0;show("run",false);if(usb)usb.close()}if(r.status==401&&u!="/api/auth"&&u!="/api/destruct")signOut("Please enter the PIN again.");return r})}
 async function api(u,b){const o={headers:auth(b!=null),limit:20000};if(b!=null){o.method="POST";o.headers["Content-Type"]="application/json";o.body=JSON.stringify(b)}try{const r=await raw(u,o);return await r.json()}catch(e){return{ok:false,down:true,msg:"No answer from the board"}}}
 async function act(u,b,good){const j=await api(u,b);toast(j.ok?(good||j.msg||"Done"):(j.msg||"That did not work"),!j.ok);return j}
 async function busy(b,f){b.disabled=true;try{return await f()}finally{b.disabled=false}}
@@ -332,10 +333,10 @@ let unsigned=true,jobOn=false;function gate(job){jobOn=job;fit();$("igo").disabl
 
 /* ---- apps ---- */
 /* run: 0 no, 1 start was sent, 2 the board is gone, so the app has it */
-on("astart",async()=>{const n=inst.appName,stay=inst.resetStay,j=await act("/api/app/action",{action:"start"},"Starting "+n);if(!j.ok)return;run=1;text("rname",n+" is running");text("rtext","OverSeer is paused. To come back, press RESET on the board"+(stay?", then hold BOOT while the light is green.":"."));$("rlink").href="http://"+location.hostname+"/";$("rlive").href="http://"+location.hostname+":8088/";$("rback").href="http://"+location.hostname+":8088/#home";const usb=!!navigator.serial&&!stay;show("rusb",usb);show("rusbt",usb);show("rmon",!!navigator.serial&&!!(last&&last.appMon));show("run",true)});
+on("astart",async()=>{const n=inst.appName,stay=inst.resetStay,mon=!!inst.mon,p=mon&&!usb?await usbPort():null,j=await act("/api/app/action",{action:"start"},"Starting "+n);if(!j.ok)return;run=1;if(p||usb){go("screen");if(p)usbGo(p);setTimeout(()=>$("ucard").scrollIntoView(),100)}text("rname",n+" is running");text("rtext","OverSeer is paused. To come back, press RESET on the board"+(stay?", then hold BOOT while the light is green.":"."));$("rlink").href="http://"+location.hostname+"/";$("rlive").href="http://"+location.hostname+":8088/";$("rback").href="http://"+location.hostname+":8088/#home";const cable=!!navigator.serial&&!stay;show("rusb",cable);show("rusbt",cable);show("rmon",mon&&!!navigator.serial&&!p&&!usb);show("rlive",!mon);show("rnomon",!mon&&inst.swap);show("run",true)});
 /* The serial chip of the board turns RTS into a press of RESET. The page reads and sends nothing. */
 on("rusb",async()=>{let p;try{p=await navigator.serial.requestPort()}catch(e){return}try{await p.open({baudRate:115200});await p.setSignals({dataTerminalReady:false,requestToSend:true});await new Promise(r=>setTimeout(r,150));await p.setSignals({dataTerminalReady:false,requestToSend:false});toast("RESET sent. OverSeer is back in about 10 seconds.")}catch(e){toast("The port is in use or did not answer. Press RESET on the board.",true)}finally{try{await p.close()}catch(e){}}});
-on("rhide",()=>show("run",false));on("rmon",()=>{go("screen");$("ugo").scrollIntoView();$("ugo").focus()});
+on("rhide",()=>show("run",false));on("rmon",()=>{go("screen");$("ucard").scrollIntoView();$("ugo").click()});
 on("aremove",async()=>{if(await ask("Remove the app?","The app, its data and its settings are deleted from the board.",{ok:"Remove",danger:1})){await act("/api/app/action",{action:"remove"});await app()}});
 on("acancel",()=>act("/api/app/action",{action:"cancel"}));
 on("dsave",async()=>{await act("/api/app/action",{action:"data_save"});await app()});
@@ -559,14 +560,20 @@ while(i<end){const k=v.getUint8(i++),same=k<128,cnt=same?k+1:k-127;for(let j=0;j
 if(i!=end||o!=d.length)throw 0;g.putImageData(m,0,y);n++}return n}
 async function live(){if(tab!="screen"||document.hidden||working||blocked||!ss.getItem("rt")){lvAll=true;lvQ=[];lvDown=null;return 300}
 if(lvQ.length){const j=await api("/api/input",{e:lvQ.splice(0,24)});if(j.down)lvQ=[];if(lvQ.length)return 0}
-try{const r=await raw("/api/screen"+(lvAll?"?all=1":""),{headers:auth(),limit:10000});if(!r.ok){lvMode=0;lvAll=true;text("lvm",(await r.json()).msg||"No picture");return 2000}return lvDraw(await r.arrayBuffer())?20:150}
-catch(e){lvAll=true;text("lvm","No picture. If an app runs on the board, press RESET there to come back.");return 1000}}
+try{const r=await raw("/api/screen"+(lvAll?"?all=1":""),{headers:auth(),limit:10000});if(!r.ok){lvMode=0;lvAll=true;text("lvm",(await r.json()).msg||"No picture");return 2000}if(usb&&run!=1&&usb.quiet())usb.close();return lvDraw(await r.arrayBuffer())?20:150}
+catch(e){lvAll=true;usbAgain();text("lvm","No picture. If an app runs on the board, press RESET there to come back.");return 1000}}
 (async function lv(){const ms=await live();if(ms&&!lvQ.length)await new Promise(r=>{lvWake=r;setTimeout(r,ms)});lvWake=()=>{};setTimeout(lv,0)})();
 
 /*MONITOR_JS*/
 let usb=null;function usbShown(on){show("ugo",!on);for(const i of["ustop","uhome","uway","ucv"])show(i,on)}
-on("ugo",async()=>{let p;try{p=await navigator.serial.requestPort()}catch(e){return}text("usm","Calling the app...");usbShown(true);try{usb=await monOpen(p,monView($("ucv"),x=>text("usm",x)),w=>{usb=null;usbShown(false);text("usm",w||"Not connected.")});await usb.send($("uway").value)}catch(e){usbShown(false);text("usm","The port did not open. Is another program using it?")}});
-$("ustop").onclick=()=>usb&&usb.close();$("uway").onchange=()=>usb&&usb.send($("uway").value);
+/* The board's own port if the browser knows it already, else its list of USB ports. Whoever closes the list
+   has no cable here, and is not asked again. */
+async function usbPort(){if(!navigator.serial)return null;const l=(await navigator.serial.getPorts()).filter(p=>[0x1A86,0x10C4].includes(p.getInfo().usbVendorId));if(l.length==1)return l[0];if(ss.getItem("nousb"))return null;try{return await navigator.serial.requestPort({filters:[{usbVendorId:0x1A86},{usbVendorId:0x10C4}]})}catch(e){ss.setItem("nousb","1");return null}}
+let usbOn=false;async function usbGo(p){if(usbOn)return;usbOn=true;text("usm","Waiting for the app...");usbShown(true);const say=x=>text("usm",x);try{usb=await monOpen(p,monView($("ucv"),say),w=>{usb=null;usbOn=false;usbShown(false);text("usm",w||"Not connected.")},say);await usb.send($("uway").value)}catch(e){usb=null;usbOn=false;usbShown(false);text("usm","The port did not open. Another program or browser tab uses it.")}}
+/* The board left the network, most likely for an app: show it if the port is known. Not after Disconnect. */
+let usbTry=0,usbOff=false;async function usbAgain(){if(usbOn||usbOff||!navigator.serial||Date.now()-usbTry<10000)return;usbTry=Date.now();const l=(await navigator.serial.getPorts()).filter(p=>[0x1A86,0x10C4].includes(p.getInfo().usbVendorId));if(l.length==1)usbGo(l[0])}
+on("ugo",async()=>{let p;usbOff=false;try{p=await navigator.serial.requestPort()}catch(e){return}ss.removeItem("nousb");usbGo(p)});
+$("ustop").onclick=()=>{usbOff=true;if(usb)usb.close()};$("uway").onchange=()=>usb&&usb.send($("uway").value);
 $("uhome").onclick=async()=>{if(await ask("End the app?","The board goes back to OverSeer.",{ok:"End the app"})&&usb){await usb.send("x");setTimeout(()=>usb&&usb.close(),500)}};
 if(!navigator.serial){$("ugo").disabled=true;text("usm","This browser cannot use USB here: it needs a Chromium browser and the https address of this page. With scripts/app_screen.py on a computer, any browser works.")}
 

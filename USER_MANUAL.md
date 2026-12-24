@@ -137,8 +137,8 @@ New, off by default, and tried with two apps so far. Only for the `ESP32-2432S02
 
 1. Switch on **Settings > Advanced > Apps: monitor**, or **Monitor in new apps** on the web page.
 2. Install the app, or install it again. The monitor is added during the install; apps that are already there stay as they are.
-3. Start the app and connect the board to a computer with a USB cable.
-4. Choose one:
+3. Connect the board to the computer with a USB cable and press **Start** on the web page. The browser asks for the USB port once: choose **USB Serial**. The **Screen** tab then shows the app, also after the app restarts. If you close that question, the app starts without a picture.
+4. Other ways, for an app that runs already:
    - **Screen > Screen of a running app > Connect the board** on the web page, in a browser with Web Serial (Chrome, Edge and relatives). This works from the computer that holds the cable.
    - Open `tools/app_screen.html` from this project in such a browser. It needs no network.
    - `python scripts/app_screen.py --port COM5` on that computer, then open the address it prints in any browser. With `--lan`, phones and other computers in your network can watch, too. The address contains a key: share it only with people who may watch and end the app.

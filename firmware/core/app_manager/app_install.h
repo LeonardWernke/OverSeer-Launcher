@@ -59,6 +59,8 @@ esp_err_t rlp_inst_push_end(bool complete); /* RLP_INST_F_START is up to the cal
 
 /* Name of the installed app as the user knows it. False: no app installed. */
 bool      rlp_inst_app_name(char *out, size_t cap);
+/* Was the installed app installed with the app monitor? */
+bool      rlp_inst_app_has_monitor(void);
 esp_err_t rlp_inst_remove_app(void);
 /* Copy the installed app's data to the SD card. ESP_ERR_NOT_FOUND: nothing to save. */
 esp_err_t rlp_inst_save_old_data(void);
