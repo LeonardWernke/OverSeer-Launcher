@@ -177,6 +177,17 @@ jobs:
             tests/test_app_net.c \
             -o /tmp/test_app_net
           /tmp/test_app_net
+          gcc -std=gnu11 -Wall -Wextra -Werror -Wno-pointer-to-int-cast -Wno-int-to-pointer-cast \
+            tests/test_app_net_module.c \
+            -o /tmp/test_app_net_module
+          /tmp/test_app_net_module
+          gcc -std=gnu11 -Wall -Wextra -Werror \
+            -Itests/stubs_board -Ifirmware/core -Ifirmware/configs -Itests/stubs \
+            tests/test_vault_board.c \
+            firmware/core/vault/vault_scrub_logic.c \
+            firmware/core/vault/vault_extra.c \
+            -o /tmp/test_vault_board
+          /tmp/test_vault_board
           gcc -std=gnu11 -Wall -Wextra -Werror \
             -Ifirmware/core \
             tests/test_app_cal_logic.c \
@@ -217,7 +228,7 @@ jobs:
         run: python3 scripts/host_tests.py
       - name: Build unsigned release metadata bundle (no private key in CI)
         run: |
-          python3 scripts/release.py --skip-build --version 2.4.0 --build 240 --out-dir release
+          python3 scripts/release.py --skip-build --version 2.5.0 --build 250 --out-dir release
           cat release/SHA256SUMS
       - name: Upload build artifacts
         uses: actions/upload-artifact@v4
@@ -225,6 +236,7 @@ jobs:
           name: overseer-ci-bundle
           path: |
             release/firmware.bin
+            release/bootloader.bin
             release/manifest.json
             release/SHA256SUMS
             release/RELEASE_NOTES.md

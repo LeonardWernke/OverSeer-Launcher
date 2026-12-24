@@ -27,6 +27,7 @@ Produces `release/` (gitignored):
 ```text
 release/
   firmware.bin
+  bootloader.bin
   manifest.json
   firmware.bin.sig
   release_pub.pem
@@ -41,11 +42,14 @@ release/
 5. Aborts if any filename contains `priv` or any file contains `PRIVATE KEY`.
 6. Generates `SHA256SUMS` and `RELEASE_NOTES.md`.
 
+`bootloader.bin` is not used by updates. `scripts/check_board.py` compares a board with it.
+
 ## 3. Publish to GitHub 
 Never publish ESP-IDF builds to the separate `RLPhantom24` Arduino repo.
 ```bash
 gh release create v2.0.0 \
   release/firmware.bin \
+  release/bootloader.bin \
   release/manifest.json \
   release/firmware.bin.sig \
   release/release_pub.pem \

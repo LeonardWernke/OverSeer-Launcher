@@ -2,7 +2,11 @@
 
 What is done is in [CHANGELOG.md](CHANGELOG.md). Open problems are in [KNOWN_ISSUES.md](KNOWN_ISSUES.md).
 
-## Still to test on a board (2.4.0)
+## Still to test on a board (2.5.0)
+- The [secrets vault](docs/VAULT_BOARD_TEST.md).
+- Restoring a launcher copy, and automatic copies of two builds with the same version.
+- The PIN lock with two devices, and that the next start overwrites a forgotten network.
+- The picture of an app over Wi-Fi while a second device connects.
 - Test the download list, the updates in **My apps** and the upright picture by touch.
 - Test the new switches of the web page on a board.
 - A signed launcher update from 2.1.1.

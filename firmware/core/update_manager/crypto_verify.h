@@ -39,10 +39,6 @@ esp_err_t rlp_crypto_stage_pending_pubkey(const char *pem, size_t len, char *out
 esp_err_t rlp_crypto_approve_pending_pubkey(void);
 esp_err_t rlp_crypto_reject_pending_pubkey(void);
 
-/* Optional root-key authorized rotation (verifies transition sig against active/root key) */
-bool rlp_crypto_verify_key_rotation(const uint8_t *new_pem, size_t new_len,
-                                    const uint8_t *auth_sig, size_t sig_len);
-
 rlp_sig_status_t rlp_crypto_verify_ecdsa(
     const uint8_t sha256_digest[32],
     const uint8_t *sig_der,

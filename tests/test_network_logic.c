@@ -32,6 +32,44 @@ int main(void) {
     assert(rlp_netl_lock_s(0) == 0U && rlp_netl_lock_s(4) == 0U);
     assert(rlp_netl_lock_s(5) == 60U && rlp_netl_lock_s(6) == 120U && rlp_netl_lock_s(10) == 1920U);
     assert(rlp_netl_lock_s(11) == 3600U && rlp_netl_lock_s(255) == 3600U);
+    enum { S = 1000000 };
+    rlp_pin_guard_t g;
+    rlp_pin_start(&g, 0, 0);
+    /* One device alone cannot lock out another, however long it tries */
+    int64_t now = 0;
+    for (int i = 0; i < 4; ++i) assert(rlp_pin_wrong(&g, 1, now) == 0U);
+    assert(rlp_pin_wrong(&g, 1, now) == 60U && rlp_pin_wait_s(&g, 1, now) == 60U && rlp_pin_wait_s(&g, 2, now) == 0U);
+    assert(rlp_pin_wait_s(&g, 1, now + 59 * (int64_t)S + 1) == 1U && rlp_pin_wait_s(&g, 1, now + 60 * (int64_t)S) == 0U);
+    for (int i = 0; i < 300; ++i) {
+        now += (int64_t)rlp_pin_wait_s(&g, 1, now) * S;
+        rlp_pin_wrong(&g, 1, now);
+        assert(rlp_pin_wait_s(&g, 2, now) == 0U);
+    }
+    assert(rlp_pin_wait_s(&g, 1, now) == 3600U && g.all == 5U);
+    /* The right PIN clears its own device and the count of all, not the other device */
+    rlp_pin_wrong(&g, 2, now);
+    rlp_pin_right(&g, 2);
+    assert(g.all == 0U && rlp_pin_wait_s(&g, 1, now) == 3600U && rlp_pin_wait_s(&g, 2, now) == 0U);
+
+    /* Many addresses: all together get 20 tries, then everybody waits, and longer each time */
+    rlp_pin_start(&g, 0, now);
+    for (uint32_t who = 100; who < 119; ++who) assert(rlp_pin_wrong(&g, who, now) == 0U);
+    assert(rlp_pin_wrong(&g, 119, now) == 60U && rlp_pin_wait_s(&g, 5, now) == 60U);
+    now += 60 * (int64_t)S;
+    assert(rlp_pin_wait_s(&g, 5, now) == 0U && rlp_pin_wrong(&g, 120, now) == 120U);
+    /* After a restart the wait starts again */
+    const uint8_t saved = g.all;
+    rlp_pin_start(&g, saved, 0);
+    assert(rlp_pin_wait_s(&g, 5, 0) == 120U);
+    rlp_pin_start(&g, 19, 0);
+    assert(rlp_pin_wait_s(&g, 5, 0) == 0U);
+    /* In the first day 48 tries, from any number of addresses */
+    rlp_pin_start(&g, 0, 0);
+    int tries = 0;
+    for (now = 0; now < 86400 * (int64_t)S; ++tries) now += (int64_t)rlp_pin_wrong(&g, 1000U + (uint32_t)tries, now) * S;
+    assert(tries == 48);
+    for (int i = 0; i < 1000; ++i) rlp_pin_wrong(&g, 5000U + (uint32_t)i, now);
+    assert(g.all == 255U && rlp_pin_wait_s(&g, 1, now) == 3600U);
     puts("network logic OK");
     return 0;
 }

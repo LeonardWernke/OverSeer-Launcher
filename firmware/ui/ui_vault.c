@@ -111,7 +111,7 @@ static const char *typed(void) {
 static void start(rlp_vault_job_t job, const char *a, const char *b) {
     const esp_err_t err = rlp_vault_job_start(job, a, b);
     forget_typed();
-    if (err != ESP_OK) ui_show_toast("Not enough memory. Try again");
+    if (err != ESP_OK) ui_show_toast(err == ESP_ERR_NO_MEM ? "Not enough memory. Try again" : "Wait for current job");
     ui_open_view(RLP_VIEW_VAULT);
 }
 
@@ -261,8 +261,9 @@ static void on_older_off(lv_event_t *e) { (void)e; go(rlp_vault_locked() ? VM_ME
 static void on_older_go(lv_event_t *e) {
     if (!ui_at_board()) return;
     if (!ui_confirm_tap(e, UI_DANGER_BG, UI_DANGER_FG, "Tap again", "New passwords are plaintext")) return;
-    rlp_vault_allow_old();
+    rlp_vault_allow_old(true);
     if ((s_rollback ? rlp_update_rollback_and_reboot() : rlp_launcher_bkp_start_restore_latest()) != ESP_OK) {
+        rlp_vault_allow_old(false);
         ui_show_toast("Could not start it");
     } else if (!s_rollback) {
         ui_open_view(RLP_VIEW_INSTALL);

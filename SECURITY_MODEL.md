@@ -10,7 +10,7 @@
 - **Remaining limits:**
   - The certificate is **self-signed**, so browsers show a security warning.
   - Checking the certificate fingerprint (`Cert: AB:CD:...` on the LCD **Web access** screen) is **manual**.
-  - Admin access relies on a **6-digit PIN** (or up to 12 digits; from the fifth wrong one in a row a lock of 60 s that doubles up to an hour; in RAM, resets on reboot).
+  - Admin access relies on a **6-digit PIN** (or up to 12 digits; the fifth wrong one in a row locks that device out for 60 s, doubling up to an hour; all devices together have 20 tries; the PIN is in RAM and changes on reboot).
   - **Flash contents are readable with physical access** (Secure Boot v2 and Flash Encryption are off). With the [secrets vault](#secrets-vault) on, the saved secrets in it are encrypted.
 
 ## Controls Implemented
@@ -31,7 +31,7 @@
 3. **Web UI Authorization & Headers:**
    - Per-boot random 6-digit Admin PIN (`rlp_vault_fill_random()`), or optional custom PIN of 6 to 12 digits in `rlp_sec/web_pin`, displayed only on the physical LCD (**Settings > Web access**). The PIN is **never** printed on serial/UART0, persisted to `boot.log`, or returned by any API.
    - `POST /api/auth` issues 128-bit random `token` + `csrf` (`1800 s` TTL, max 2 sessions, constant-time compare).
-   - Rate limiter locks `POST /api/auth` (`HTTP 429`) for `60 s` after the fifth wrong PIN in a row, and twice as long after each further one, up to an hour (count kept in NVS: after a reboot the wait starts again).
+   - Rate limiter locks `POST /api/auth` (`HTTP 429`) for one IP address for `60 s` after its fifth wrong PIN in a row, and twice as long after each further one, up to an hour (8 addresses, in RAM). From the 20th wrong PIN of all addresses together, everybody waits in the same way. That count is kept in NVS, so after a reboot the wait starts again. More addresses give at most 48 tries on the first day and 24 on each further one.
    - Sensitive `GET`s (`/api/logs`, `/api/diag`, `/api/files`, `/api/wifi`, `/api/gh/releases`) require `X-RLP-Token`; ALL state-changing `POST`s require both `X-RLP-Token` and `X-RLP-CSRF`.
    - `GET /api/status` without a valid session returns `200` with only `{authRequired, locked: true, version, theme}`.
    - HTML responses set `Cache-Control: no-store`, `X-Content-Type-Options: nosniff`, `X-Frame-Options: DENY`, and `Referrer-Policy: no-referrer`.
@@ -40,7 +40,7 @@
 4. **Stored Credentials & Physical Wipe:**
    - Optional GitHub PAT and custom Web PIN live in isolated NVS namespace `rlp_sec` (write-only, omitted from backups/logs/API).
    - Wi-Fi driver storage is forced to `WIFI_STORAGE_RAM`, and any legacy `nvs.net80211` namespace is erased once before `esp_wifi_init()`.
-   - **`Wipe Device (SD kept)`** exists **only** on the physical LCD (**Settings > Advanced**, two-tap confirmation, never exposed in the Web UI). It refuses during a firmware download, erases and verifies `nvs`, `seerfs` and the app space (installed app and its data), leaves `otadata`, the launcher slot, `phy_init`, and the SD card untouched, and restarts.
+   - **Wipe device** exists **only** on the physical LCD (**Settings > Advanced**, two-tap confirmation, never exposed in the Web UI). It refuses during a firmware download, erases and verifies `nvs`, `seerfs` and the app space (installed app and its data), leaves `otadata`, the launcher slot, `phy_init`, and the SD card untouched, and restarts.
    - **Self-destruct** (`destruct.c`) is off until a code is set at the screen. The code is stored as salted PBKDF2-HMAC-SHA256 (4096 rounds). Each try is saved to flash before it is checked, so a power cut gives no extra tries; after five wrong ones it locks for 60 s, doubling up to an hour.
    - `POST /api/destruct` needs a session, the CSRF token and the code, and `fire` also needs **Web page may erase**, which only the screen can set. The web server cannot start the wipe itself: it sets a request that the UI task carries out.
    - **Lock:** a flag in the same record. `lock` over the web needs a session and the CSRF token but no code; `unlock` needs the code too and counts wrong tries in the same way. While the board is locked, every other request of the web page is refused at one place (`require_auth()`), `ui_open_view()` opens nothing but the lock screen, and `rlp_update_start_other_slot()` refuses to start an app. The flag is read before the first screen in every start mode.
@@ -59,6 +59,10 @@
    - A file with a `.sig` that fails verification is **always refused**, even when unsigned apps are allowed. Refusal or cancel after writing began erases the first sector of the inactive slot so a partial image cannot boot.
    - **`Unsigned apps`** (`rlp_sec/sd_unsign`) defaults to **OFF**, can only be changed on the physical LCD (two-tap confirmation to turn ON), and is cleared to **OFF** by **Defaults**. The Web API is read-only for slots, SD installs, and `allowUnsigned`.
    - **Risk:** Unsigned or third-party apps execute with **full access to the board**, including saved Wi-Fi passwords, the GitHub PAT, signing keys, and the TLS private key. With the [secrets vault](#secrets-vault) on, an app finds only encrypted passwords, token and private key. See [APPS_AND_SLOTS.md](APPS_AND_SLOTS.md).
+
+5. **Deleted secrets and damaged settings:**
+   - Forgetting a network, or changing the token, the PIN or the hotspot password, sets a mark. The next start overwrites deleted entries of NVS with zeros, also with the vault off.
+   - If NVS cannot be opened but holds settings of OverSeer, nothing is erased. The start check fails and the board stays in Recovery without a network until **Erase settings** is tapped twice at the board. This also deletes the lock code, so it is no protection against somebody who holds the board.
 
 ## Secrets vault
 Off by default. **Not tested on a board yet**; checked on the PC with the real mbedTLS and, for the cleaning of the settings area, with the NVS code of ESP-IDF.
@@ -80,11 +84,11 @@ Off by default. **Not tested on a board yet**; checked on the PC with the real m
 
 **Before an app starts:** the web server and Wi-Fi are stopped, keys and secrets are overwritten with `mbedtls_platform_zeroize()`, and so is all free memory. The same cleaning runs in every `esp_restart()`.
 
-**Locking again:** the vault is locked after every start. **Lock now** restarts the board, and so does **Auto** after 10, 30 or 60 minutes without a touch, a change on the web page or a running job. A restart is used because only it removes the keys from the whole memory.
+**Locking again:** the vault is locked after every start. **Lock now** at the board or **Lock the vault** on the web page restarts it, and so does **Auto** after 10, 30 or 60 minutes without a touch, a change on the web page or a running job. A restart is used because only it removes the keys from the whole memory.
 
 **Older launchers:** while the vault is on, a launcher whose program does not contain the mark of the vault is refused, as an update and as a restored copy. At the board a restored copy can still be started after a warning.
 
-**Checking a board:** `python scripts/check_board.py --port COM3` reads the flash through the loader in the chip's ROM and compares the launcher with the official release, and the bootloader with a file.
+**Checking a board:** `python scripts/check_board.py --port COM3` reads the flash through the loader in the chip's ROM and compares the launcher and, from 2.5.0 on, the bootloader with the official release. An update does not change the bootloader, so a difference there can be an older genuine one: the script then says `NOT CHECKED`. If somebody else had the board, flash OverSeer with its bootloader again.
 
 **Limits:**
 - **While the vault is open, its key is in the memory of the chip.** Someone who holds the running board may be able to restart it into the USB loader without switching it off, and read that memory. This has not been tried. Lock the vault or cut the power before you leave the board alone.
@@ -94,7 +98,7 @@ Off by default. **Not tested on a board yet**; checked on the PC with the real m
 - **Not encrypted:** apps and their data, everything on the SD card, all settings that are not secret, trusted public keys, the certificate, and the log. The lengths of most records are fixed, but the names of the records are readable.
 - Apps cannot read the secrets, but they can delete or damage the vault, put back an older copy of it, or reset the count of wrong tries.
 - A flash copy made **before** the vault was turned on holds the plaintext, and one made before a change opens with the old passphrase. Change the passwords themselves if that matters. That also applies to backups that `migrate_layout.py` saved on a PC.
-- An encrypted old value, such as a forgotten network, can stay in flash until the space is reused.
+- An encrypted old value, such as a forgotten network, stays in flash until the next start overwrites it.
 - Free memory is cleaned before an app starts, but parts of the stacks of running tasks can keep fragments.
 - The self-destruct code is outside the vault as a salted hash (4096 rounds) and can be guessed offline. Never use it as part of the passphrase.
 - Overwriting a file on an SD card does not reach every old copy, because cards move data around.

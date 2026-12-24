@@ -1,9 +1,9 @@
 # CHANGELOG
 
-## [Unreleased]
+## [2.5.0] — not released yet
 ### Added
 - **Secrets vault, off by default:** **Settings > Advanced > Secrets vault** encrypts saved Wi-Fi networks, the hotspot, the web PIN, the GitHub token and the keys of the board with a passphrase. OverSeer asks for it at each start. **Skip** goes on without Wi-Fi and web page. Turning it on erases the old unencrypted copies and offers to delete saved app settings on the SD card. Before an app starts, the secrets in memory are overwritten. If the dead man's switch runs out while the vault is locked and the clock is not set, the board locks and does not erase. The board suggests a passphrase of six random words. **Lock now** and an automatic lock close the vault again. An older launcher that does not know the vault is refused, or started only after a warning at the board. Checked on the PC, **not tested on a board yet**. Limits: [Security model](SECURITY_MODEL.md#secrets-vault).
-- **`scripts/check_board.py`:** compares the launcher on a board with the official release over USB, and searches its flash for texts such as a test password. Not tried with a board yet.
+- **`scripts/check_board.py`:** compares the launcher on a board with the official release over USB, and searches its flash for texts such as a test password. Tried with one board.
 - **Search:** a new tab of the web page finds apps, web pages, infrared codes, pictures, fonts, sounds, scripts, data and other files on GitHub, in the app list and on the SD card. It ranks with BM25, the method of common search engines, finds similar words and forgives typing errors. `ext:html` limits the ending, `-word` leaves something out. **To the SD card** lets the board download the file: apps to `/firmware`, everything else to `/downloads`. Tried in a browser against GitHub and a stand-in for the board, not on a board yet.
 - **App monitor, off by default:** with **Settings > Advanced > Apps: monitor** (web page: **Settings > Apps > Monitor in new apps**), the installer adds a small program to each new app. It runs above everything in the app, shows the app's screen over the USB cable, and ends the app when **BOOT** is held for 4 seconds, also when RESET stays in the app. No app needs a change. Tried with a few apps on one board. Only on the `ESP32-2432S024R`. Limits: [Known issues](KNOWN_ISSUES.md).
 - **Screen of an app over Wi-Fi, off by default:** with **Apps: monitor** on **USB+Wi-Fi**, the installer also looks for the network functions in the app and, only if all of them are found and fit together, adds a module that sends the picture over the app's own Wi-Fi. Works with many apps made with Arduino-ESP32 2.0.11 to 2.0.17. Protected by a key, not encrypted. Tried with a few apps on one board, not for hours.
@@ -14,13 +14,25 @@
 - **Light switch for apps:** **Settings > Advanced > Apps: LED light**, also on the web page. **Blocked** keeps the coloured light on the back off, whatever the app does. It needs no new install of the app. See [Known issues](KNOWN_ISSUES.md) for the limits.
 - **Back to OverSeer on the web page:** while an app runs, the panel offers a way back **Over Wi-Fi** for apps built with OverSeer Link, and **Over the USB cable** for every app, if the board is plugged into the computer and the browser has Web Serial (Chrome, Edge).
 
+- **Vault on the web page:** **System** shows whether the vault is on and when it locks. **Lock the vault** locks it with a restart. Turning it on and off stays at the board. Not tested on a board yet.
+- **Which build runs:** **System info**, the web page and the log show the commit that the launcher was built from. A `+` means that files were changed since.
+- **Bootloader in the release files:** `scripts/check_board.py` compares the board with it.
+
 ### Changed
+- **Wrong PINs count for each device:** somebody who guesses no longer locks you out at once. After 20 wrong PINs from all devices together everybody waits. Not tested on a board yet.
+- **Forgotten passwords are overwritten**, also without the vault: after you forget a network, or change the token, the PIN or the hotspot password, the next start removes what is left in flash. Not tested on a board yet.
+- **`scripts/check_board.py`** no longer calls a genuine bootloader of another build wrong. It says that it cannot tell.
 - **The owner's code is asked once:** at the screen it then counts for five minutes from the last use, and ends when the display goes dark or the board locks. On the web page, checking in asks once per sign-in. **Erase now**, **Remove code** and unlocking always ask.
 - **The web page asks for the PIN less often:** an open page stays signed in for up to 8 hours instead of 30 minutes, and it stays signed in when you start an app or restart the board from it.
 - **Smaller launcher:** about 65 KB less on the `ESP32-2432S024R`. The fonts hold only the symbols that OverSeer shows, and drawing code for round corners, shadows and pictures is left out. The targets of the touch calibration and the scroll bars are now square.
 - **Less work in the background:** a timer that woke the processor 500 times a second is gone, the touch chip is asked less often, and files on the SD card are read in blocks of 4 KB instead of 128 bytes: 1 MB took 0.76 s instead of 1.5 s on the `ESP32-2432S024R`.
 
 ### Fixed
+- **Settings that cannot be read were erased without a word**, the vault and the lock code too. The board now starts in **Recovery**, and only **Erase settings** there deletes them.
+- **An automatic launcher copy replaced another launcher** with the same version number, for example a test build. It now gets its own name, such as `launcher-2.5.0-2-b250.bin`. After nine copies there is no new one.
+- **Go on** for an older launcher without the vault stayed allowed until the next restart if that launcher did not start.
+- The vault said `Not enough memory` while another job was still running.
+- Any device in the network could stop the Wi-Fi picture of an app for a second or more. Apps need a new install for this.
 - The launcher could not be built for the boards with an ESP32-S3.
 - **Restoring a launcher copy** lost the data of the installed app. If that app had its own space plan, the restored launcher could also fail to start.
 - The web page asked for the PIN again after each download or internet request that needed the memory of the web server.

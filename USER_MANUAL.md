@@ -106,7 +106,7 @@ Without the vault, saved passwords are readable in the board's memory, for anyon
 
 **Autostart** still works: the time runs on the passphrase screen, and a touch stops it. **Remote lock and erase** work only after the passphrase. The right passphrase also counts as a check-in for the self-destruct timer. If that timer runs out while the vault is locked and the board does not know the time, the board locks and erases nothing.
 
-**Lock now** closes the vault again with a restart. **Auto** does the same after 10, 30 or 60 minutes without use; it is off at first. After that the web page is gone until somebody enters the passphrase at the board.
+**Lock now**, or **System > Lock the vault** on the web page, closes the vault again with a restart. **Auto** does the same after 10, 30 or 60 minutes without use; it is off at first. After that the web page is gone until somebody enters the passphrase at the board.
 
 **Change passphrase** and **Turn vault off** are in the same place and ask for the passphrase. After turning it off, all passwords are readable again.
 
@@ -125,7 +125,7 @@ The words come from the [EFF short word list](https://www.eff.org/dice) (CC BY 3
 
 1. **Settings > Web access**: choose **Wi-Fi** or **Hotspot**. The screen shows the address, the PIN and the certificate fingerprint. For the hotspot it also shows the network name and password. **Edit** changes them, makes a new random password, or hides the name. If the hotspot is on, it starts again and your devices have to join again. The web page has the same settings on its **Wi-Fi** tab.
 2. Open the address. The browser warns because the board made its own certificate. Compare the fingerprint with the screen, then continue.
-3. Enter the PIN. The page stays signed in while it is open, for up to 8 hours, and for 30 minutes after you close or leave it. Starting an app or restarting the board from the page does not sign you out. Five wrong PINs lock the login for a minute.
+3. Enter the PIN. The page stays signed in while it is open, for up to 8 hours, and for 30 minutes after you close or leave it. Starting an app or restarting the board from the page does not sign you out. Five wrong PINs lock your device out for a minute, longer after each further one. Many wrong ones from several devices lock everybody out.
 
 The page can install apps, manage SD files, edit small text files, join Wi-Fi, change settings, and edit NVS values of apps. It cannot turn on unsigned apps, approve an update key, or use **Wipe device**. It can lock the board once a code is set, see [Lock](#lock), and erase it only if you allowed that at the screen, see [Self-destruct](#self-destruct). While the board downloads, the page is offline; follow the progress on the screen.
 
@@ -199,5 +199,6 @@ Set the source under **Advanced > Update source**, then use **Launcher update**.
 - **Colors are wrong** (like a photo negative, or red and blue changed over): tap **Settings > Advanced > Screen colors** until they are right.
 - **Touch is off:** hold **BOOT** for 3 seconds while the launcher runs to calibrate.
 - **The launcher does not start well:** hold **BOOT** at power-on for **Recovery**. It offers rollback and the launcher backup from the SD card (`/launcher`).
+- **Recovery says `The settings cannot be read`:** try **Restart** first. **Erase settings** deletes all settings, saved networks, the vault and the lock code. Apps stay.
 - **"SD card needed" after RESET:** a large app is in flash and OverSeer is on the card. Insert the card, or press **BOOT** to start the app again.
 - **Wipe device** (Advanced) erases settings, Wi-Fi, keys, the launcher's files, and the installed app with its data. The launcher and the SD card stay.

@@ -2156,7 +2156,7 @@ void ui_cfg_update_live(void) {
         rlp_lcd_boost_str(lcd, sizeof(lcd));
         ui_set_san_fmt(g_dyn_lbl,
             "%s r%u.%u  [%s]\n"
-            "v%s  Slot: %s (%u%%)\n"
+            "v%s (%s)  Slot: %s (%u%%)\n"
             "Heap: %luK (min %luK)\n"
             "Boot #%lu  Fails: %lu\n"
             "Last update: %s\n"
@@ -2164,7 +2164,7 @@ void ui_cfg_update_live(void) {
             "Display: %s",
             hw->chip_model, (unsigned)(hw->chip_revision / 100U), (unsigned)(hw->chip_revision % 100U),
             rlp_diag_health_str(rep->overall),
-            fw->version, ota->active_slot, (unsigned)ota->active_used_pct,
+            fw->version, rlp_build_commit(), ota->active_slot, (unsigned)ota->active_used_pct,
             (unsigned long)(rep->free_heap_bytes / 1024U),
             (unsigned long)(rep->min_heap_bytes / 1024U),
             (unsigned long)bs->boot_count, (unsigned long)bs->consecutive_fails,

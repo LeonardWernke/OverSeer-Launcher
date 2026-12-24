@@ -19,6 +19,7 @@ typedef struct {
 
 typedef struct {
     bool     nvs_ok;
+    bool     nvs_damaged; /* Cannot be opened, but OverSeer's settings are in it: the owner decides */
     bool     spiffs_ok;
     uint32_t spiffs_total_kb;
     uint32_t spiffs_used_kb;
@@ -31,6 +32,8 @@ typedef struct {
 } rlp_storage_info_t;
 
 esp_err_t rlp_storage_init(void);
+/* Only with nvs_damaged: erases all settings, the vault too. Then restart. */
+esp_err_t rlp_storage_erase_settings(void);
 const rlp_storage_info_t *rlp_storage_get_info(void);
 void rlp_storage_refresh(void);
 

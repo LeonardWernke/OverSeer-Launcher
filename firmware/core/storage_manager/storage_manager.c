@@ -51,14 +51,38 @@ esp_err_t rlp_storage_move_files(uint32_t address) {
     return err;
 }
 
+/* Settings of this launcher, as far as that shows without opening them. Another firmware may have left
+ * its own there: nobody misses those. */
+static bool holds_our_settings(void) {
+    static const char *const names[] = { "rlp_cfg", "seer_vault", "seer_dead" };
+    const esp_partition_t *p = esp_partition_find_first(ESP_PARTITION_TYPE_DATA, ESP_PARTITION_SUBTYPE_DATA_NVS, NVS_DEFAULT_PART_NAME);
+    uint8_t e[32]; /* An entry of NVS; the name stands at 8 */
+    for (uint32_t at = 0; p && at + sizeof(e) <= p->size; at += sizeof(e)) {
+        if (esp_partition_read_raw(p, at, e, sizeof(e)) != ESP_OK) return true;
+        for (size_t i = 0; i < sizeof(names) / sizeof(names[0]); ++i) {
+            if (e[0] == 0U && memcmp(e + 8, names[i], strlen(names[i]) + 1U) == 0) return true;
+        }
+    }
+    return false;
+}
+
+esp_err_t rlp_storage_erase_settings(void) {
+    if (!s_info.nvs_damaged) return ESP_ERR_INVALID_STATE;
+    rlp_log_event(RLP_LOG_WARN, "stor", "All settings are erased");
+    return nvs_flash_erase();
+}
+
 esp_err_t rlp_storage_init(void) {
     memset(&s_info, 0, sizeof(s_info));
 
     rlp_space_claim_nvs();
     esp_err_t err = nvs_flash_init();
     if (err == ESP_ERR_NVS_NO_FREE_PAGES || err == ESP_ERR_NVS_NEW_VERSION_FOUND) {
-        nvs_flash_erase();
-        err = nvs_flash_init();
+        s_info.nvs_damaged = holds_our_settings();
+        if (!s_info.nvs_damaged) {
+            nvs_flash_erase();
+            err = nvs_flash_init();
+        }
     }
     s_info.nvs_ok = (err == ESP_OK);
     rlp_log_event(s_info.nvs_ok ? RLP_LOG_INFO : RLP_LOG_ERR, "stor",

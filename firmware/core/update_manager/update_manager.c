@@ -909,3 +909,10 @@ rlp_wipe_mark_t rlp_update_get_wipe_mark(void) {
 esp_err_t rlp_update_set_wipe_mark(rlp_wipe_mark_t mark) {
     return write_marks(0U, mark <= RLP_WIPE_MARK_LAST ? k_wipe_marks[mark] : 0U);
 }
+
+#if __has_include("rlp_build_id.h")
+#include "rlp_build_id.h" /* scripts/build_id.py */
+#else
+#define RLP_BUILD_COMMIT "unknown"
+#endif
+const char *rlp_build_commit(void) { return RLP_BUILD_COMMIT; }

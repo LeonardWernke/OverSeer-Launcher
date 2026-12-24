@@ -33,7 +33,7 @@ void rlp_vault_ui_clean(void);
 /* An older launcher cannot read the vault, and saves new secrets unencrypted. Its image in this slot must
  * not start while the vault is on, unless the owner has agreed at the board: ESP_ERR_INVALID_VERSION. */
 esp_err_t rlp_vault_check_launcher(const void *partition, uint32_t size);
-void      rlp_vault_allow_old(void); /* Until the next restart */
+void      rlp_vault_allow_old(bool yes); /* For one start. Take it back if that fails */
 bool      rlp_vault_old_allowed(void);
 
 /* Settings of apps on the SD card, saved by "Save data". They are not encrypted. */

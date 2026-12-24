@@ -51,6 +51,10 @@ bool rlp_bkp_build_filename(const char *version,
                             char *out,
                             size_t out_sz);
 
+/* The nth launcher with the same version and build: "launcher-2.5.0-2-b250.bin". nth 1: the plain name. */
+#define RLP_BKP_SAME_MAX 9U
+bool rlp_bkp_build_filename_nth(const char *version, uint32_t build_num, unsigned nth, char *out, size_t out_sz);
+
 bool rlp_bkp_name_matches(const char *name);
 
 bool rlp_bkp_parse_filename(const char *name,

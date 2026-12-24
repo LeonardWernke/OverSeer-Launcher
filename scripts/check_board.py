@@ -28,7 +28,6 @@ import urllib.request
 import zlib
 
 ROOT = pathlib.Path(__file__).resolve().parent.parent
-BUILD = pathlib.Path(os.environ.get("OVERSEER_BUILD", ROOT / ".pio" / "build" / "cyd_2432s024r_phase1"))
 REPO = "LeonardWernke/OverSeer-Launcher"
 FLASH_SIZE = 0x400000
 BOOT, TABLE, OTADATA, SLOT = 0x1000, 0x8000, 0xE000, 0x10000
@@ -74,13 +73,19 @@ def check_launcher(flash: bytes, want: bytes) -> tuple[str, str]:
     return BAD, f"launcher says {a}, but {sum(x != y for x, y in zip(have, want))} bytes differ"
 
 
-def check_bootloader(flash: bytes, want: bytes | None) -> tuple[str, str]:
+def check_bootloader(flash: bytes, want: bytes | None, exact: bool = False) -> tuple[str, str]:
+    """exact: the file is known to be the one that was flashed. An update of the launcher keeps the old
+    bootloader, and each build of it is a little different, so otherwise a difference proves nothing."""
     if want is None:
-        return UNKNOWN, "bootloader: give the genuine file with --bootloader (releases do not contain it)"
+        return UNKNOWN, "bootloader: nothing to compare it with. Give the file that you flashed with --bootloader"
     have = flash[BOOT:BOOT + len(want)]
     # The flash tool may set mode and size in the header, and then the checksum at the end.
     same = have == want or (have[:2] == want[:2] and have[4:-32] == want[4:-32])
-    return (OK, "bootloader is the same as in the file") if same else (BAD, "bootloader is different from the file. It must come from the same build as the one on the board")
+    if same:
+        return OK, "bootloader is the same as in the file"
+    if exact:
+        return BAD, "bootloader is different from the file"
+    return UNKNOWN, "bootloader is different: from another build, or changed by somebody. This cannot tell which"
 
 
 def check_start(flash: bytes) -> tuple[str, str]:
@@ -122,16 +127,23 @@ def ask_texts() -> list[bytes]:
         texts.append(t)
 
 
-def download(tag: str) -> tuple[bytes, str]:
+def download(tag: str) -> tuple[bytes, bytes | None, str]:
     base = f"https://api.github.com/repos/{REPO}/releases/"
     head = {"User-Agent": "overseer-check"}
     with urllib.request.urlopen(urllib.request.Request(base + (f"tags/{tag}" if tag else "latest"), headers=head)) as r:
         rel = json.load(r)
-    url = next((a["browser_download_url"] for a in rel["assets"] if a["name"] == "firmware.bin"), None)
-    if not url:
+
+    def asset(name: str) -> bytes | None:
+        url = next((a["browser_download_url"] for a in rel["assets"] if a["name"] == name), None)
+        if not url:
+            return None
+        with urllib.request.urlopen(urllib.request.Request(url, headers=head)) as r:
+            return r.read()
+
+    fw = asset("firmware.bin")
+    if not fw:
         raise SystemExit("This release has no firmware.bin")
-    with urllib.request.urlopen(urllib.request.Request(url, headers=head)) as r:
-        return r.read(), rel["tag_name"]
+    return fw, asset("bootloader.bin"), rel["tag_name"]  # Up to 2.4.0 without a bootloader
 
 
 def read_flash(port: str, baud: int, size: int) -> bytes:
@@ -171,7 +183,9 @@ def self_test() -> None:
     assert check_launcher(changed(SLOT + 4000, b"x"), fw)[0] == BAD
     assert check_launcher(good, fw.replace(b"9.8.7", b"9.8.6"))[0] == BAD
     assert check_bootloader(good, None)[0] == UNKNOWN
-    assert check_bootloader(changed(BOOT + 500, b"x"), boot)[0] == BAD
+    assert check_bootloader(changed(BOOT + 500, b"x"), boot)[0] == UNKNOWN
+    assert check_bootloader(changed(BOOT + 500, b"x"), boot, True)[0] == BAD
+    assert check_bootloader(good, boot, True)[0] == OK
     assert check_bootloader(changed(BOOT + 2, b"\0\0"), boot)[0] == OK
     assert check_start(changed(TABLE + len(table), entry("factory", 0, 0, 0x300000, 0x10000)))[0] == BAD
     assert check_start(changed(TABLE + 32, entry("ota_0", 0, 0x10, 0x200000, 0x10000)))[0] == BAD
@@ -190,7 +204,7 @@ def main() -> int:
     ap.add_argument("--dump", type=pathlib.Path, help="Use a copy of the whole flash instead of a board")
     ap.add_argument("--release", default="", help="Release to compare with, such as v2.4.0 (default: the newest)")
     ap.add_argument("--firmware", type=pathlib.Path, help="Compare with this file instead of a release")
-    ap.add_argument("--bootloader", type=pathlib.Path, help="Default: the one of your own build, if there is one")
+    ap.add_argument("--bootloader", type=pathlib.Path, help="The one that was flashed. Default: that of the release")
     ap.add_argument("--find", action="store_true", help="Search the whole flash for texts")
     ap.add_argument("--self-test", action="store_true")
     args = ap.parse_args()
@@ -202,17 +216,17 @@ def main() -> int:
 
     texts = ask_texts() if args.find else []
     if args.firmware:
-        want, name = args.firmware.read_bytes(), str(args.firmware)
+        want, boot, name = args.firmware.read_bytes(), None, str(args.firmware)
     else:
-        want, name = download(args.release)
-    boot_file = args.bootloader or BUILD / "bootloader.bin"
-    boot = boot_file.read_bytes() if args.bootloader or boot_file.is_file() else None
+        want, boot, name = download(args.release)
+    if args.bootloader:
+        boot = args.bootloader.read_bytes()
     flash = args.dump.read_bytes() if args.dump else read_flash(args.port, args.baud, FLASH_SIZE if texts else HEAD_END)
     if len(flash) < HEAD_END or (texts and len(flash) != FLASH_SIZE):
         raise SystemExit("The copy of the flash is incomplete")
 
-    print(f"\nCompared with {name}" + (f" and {boot_file}" if boot else ""))
-    results = [check_start(flash), check_launcher(flash, want), check_bootloader(flash, boot)]
+    print(f"\nCompared with {name}" + (f" and {args.bootloader}" if args.bootloader else ""))
+    results = [check_start(flash), check_launcher(flash, want), check_bootloader(flash, boot, bool(args.bootloader))]
     for state, text in results:
         print(f"  {state:11s} {text}")
     found = False
@@ -222,6 +236,9 @@ def main() -> int:
     states = [s for s, _ in results]
     if BAD in states:
         print("Do NOT enter your passphrase. Flash OverSeer again first.")
+    elif UNKNOWN in states:
+        print("The bootloader starts first and could change what runs after it. If somebody else had the board, flash\n"
+              "OverSeer again with its bootloader before you enter your passphrase.")
     return 1 if BAD in states or found else 2 if UNKNOWN in states else 0
 
 

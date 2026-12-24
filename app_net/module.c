@@ -71,34 +71,49 @@ static void words(void *to, const void *from, uint32_t bytes) {
     for (uint32_t i = 0; i < (bytes + 3U) / 4U; ++i) t[i] = f[i];
 }
 
-/* Gives up after 3 s without progress */
-static int send_all(const table_t *t, int s, const uint8_t *p, uint32_t n) {
-    for (uint32_t bad = 0; n > 0U && bad < 300U;) {
+static void pass_on(const table_t *t, work_t *w);
+
+/* Waits for somebody else. The one who watches gets the picture meanwhile. Returns the ms. */
+static uint32_t wait(const table_t *t, work_t *w) {
+    uint32_t ms = 10;
+    if (w->viewer >= 0) {
+        pass_on(t, w);
+        ms = 4;
+    }
+    t->delay(ms);
+    return ms;
+}
+
+/* Gives up after 3 s without progress, or 15 s of waiting in all */
+static int send_all(const table_t *t, work_t *w, int s, const uint8_t *p, uint32_t n) {
+    uint32_t all = 0;
+    for (uint32_t bad = 0; n > 0U && bad < 3000U && all < 15000U;) {
         const int k = t->send(s, p, n, NO_WAIT);
         if (k > 0) {
             p += k;
             n -= (uint32_t)k;
             bad = 0;
         } else {
-            t->delay(10);
-            bad++;
+            const uint32_t ms = wait(t, w);
+            bad += ms;
+            all += ms;
         }
     }
     return n == 0U;
 }
 
-static int send_flash(const table_t *t, int s, uint8_t *buf, const void *from, uint32_t n) {
+static int send_flash(const table_t *t, work_t *w, int s, const void *from, uint32_t n) {
     const uint8_t *f = from;
     while (n > 0U) {
         const uint32_t k = n < 512U ? n : 512U;
-        words(buf, f, k);
-        if (!send_all(t, s, buf, k)) return 0;
+        words(w->buf, f, k);
+        if (!send_all(t, w, s, w->buf, k)) return 0;
         f += k;
         n -= k;
     }
     return 1;
 }
-#define SEND(text) send_flash(t, s, w->buf, text, sizeof(text) - 1U)
+#define SEND(text) send_flash(t, w, s, text, sizeof(text) - 1U)
 
 /* Compares with numbers in the code: texts in flash cannot be read letter by letter */
 #define FOUR(a, b, c, d) ((uint32_t)(a) | (uint32_t)(b) << 8 | (uint32_t)(c) << 16 | (uint32_t)(d) << 24)
@@ -130,12 +145,11 @@ static void answer(const table_t *t, work_t *w, int s) {
     uint8_t *const b = w->buf;
     uint32_t n = 0;
     int whole = 0;
-    for (uint32_t waited = 0; waited < 100U && !whole && n < REQUEST;) {
+    for (uint32_t waited = 0; waited < 1000U && !whole && n < REQUEST;) {
         const int k = t->recvfrom(s, b + n, REQUEST - n, NO_WAIT, 0, 0);
         if (k == 0) break;
         if (k < 0) {
-            t->delay(10);
-            waited++;
+            waited += wait(t, w);
             continue;
         }
         n += (uint32_t)k;
@@ -146,7 +160,7 @@ static void answer(const table_t *t, work_t *w, int s) {
         return;
     }
     if (begins(b, FOUR('G', 'E', 'T', ' '), FOUR('/', ' ', 'H', 'T'))) {
-        if (SEND(k_page)) send_flash(t, s, b, (const void *)t->page, t->page_len);
+        if (SEND(k_page)) send_flash(t, w, s, (const void *)t->page, t->page_len);
     } else if (begins(b, FOUR('G', 'E', 'T', ' '), FOUR('/', 's', 't', 'r'))) {
         if (!allowed(t, b, n)) {
             SEND(k_no_key);

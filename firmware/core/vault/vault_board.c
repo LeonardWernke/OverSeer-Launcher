@@ -109,7 +109,8 @@ void rlp_vault_boot(void) {
         bool ok = scrub_part(ESP_PARTITION_SUBTYPE_DATA_NVS, NVS_DEFAULT_PART_NAME, true);
         const esp_err_t ne = nvs_flash_init();
         if (ne != ESP_OK) rlp_log_event(RLP_LOG_ERR, "vault", "NVS: %s", esp_err_to_name(ne));
-        ok = scrub_part(ESP_PARTITION_SUBTYPE_DATA_SPIFFS, "seerfs", false) && ok;
+        /* Without the vault only settings were deleted, and the files hold no passwords. */
+        if (rlp_vault_on()) ok = scrub_part(ESP_PARTITION_SUBTYPE_DATA_SPIFFS, "seerfs", false) && ok;
         if (ok && ne == ESP_OK) rlp_vault_scrub_done(); /* Otherwise once more at the next start */
     }
     /* The first one registered runs last. Always, since the vault can be turned on later. ESP-IDF has five
@@ -283,7 +284,7 @@ void rlp_vault_restart(void) {
 
 /* ---- older launchers ---- */
 static bool s_allow_old;
-void rlp_vault_allow_old(void) { s_allow_old = true; }
+void rlp_vault_allow_old(bool yes) { s_allow_old = yes; }
 bool rlp_vault_old_allowed(void) { return s_allow_old || !rlp_vault_on(); }
 
 esp_err_t rlp_vault_check_launcher(const void *partition, uint32_t size) {

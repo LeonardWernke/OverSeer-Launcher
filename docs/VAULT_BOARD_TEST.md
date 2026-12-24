@@ -9,7 +9,7 @@ Nothing here has been done yet. Use the `ESP32-2432S024R`. Replace `COM3` with t
 
 ## 1. The password is gone from the flash
 - [ ] Use a hotspot or guest network with the password `VaultTest-7391-Zebra`. Save it on the board and connect.
-- [ ] Save a second network with the password `VaultOld-2846-Koala`, then forget it. It leaves a deleted entry.
+- [ ] Save a second network with the password `VaultOld-2846-Koala`, then forget it. The next restart overwrites it.
 - [ ] Search with `python scripts/check_board.py --port COM3 --firmware <the firmware.bin you flashed> --bootloader <its bootloader.bin> --find`. It asks for the texts and says how often it found them. The launcher and the bootloader must be **OK**. By hand it works like this:
   ```
   esptool --port COM3 --baud 460800 read_flash 0 0x400000 dump1.bin
@@ -36,6 +36,7 @@ Nothing here has been done yet. Use the `ESP32-2432S024R`. Replace `COM3` with t
 - [ ] While locked, change the brightness and use **Defaults**. Then enter the passphrase: all networks, the PIN and the hotspot password are still there.
 - [ ] **Wi-Fi** and **Web access** lead to the passphrase.
 
+- [ ] **System > Lock the vault** on the web page: the same as **Lock now** below.
 - [ ] **Lock now**: restart, then the passphrase. The app does not start by itself.
 - [ ] **Auto: 10 min**: leave the board alone for 11 minutes: locked. Again with a touch after 8 minutes: still open at minute 11. Again during a long download: it does not interrupt.
 
@@ -61,10 +62,15 @@ Restore the vault to off before each one, with the test network saved.
 
 ## 9. Updates and going back
 - [ ] Install a launcher update with the vault on. After the restart the new version stays, also without the passphrase. The vault opens.
-- [ ] Restore a launcher copy from before the vault: the warning **Older launcher** appears and nothing has changed. **Turn off** leads to the passphrase. **Go on** starts the old version. Update again: the vault opens with everything in it.
+- [ ] Restore a launcher copy from before the vault: the warning **Older launcher** appears and nothing has changed. **Turn off** leads to the passphrase. **Go on** starts the old version. Pull the SD card out once after **Go on**: it fails, and the next try warns again. Update again: the vault opens with everything in it.
 - [ ] Change one byte of the `firmware.bin` copy and run `check_board.py` with it: **WRONG**.
 - [ ] **Turn vault off**: needs the passphrase, shows the warning, and Wi-Fi works after a restart without a passphrase.
 - [ ] **Wipe device** with a locked vault: the board starts like a new one.
+
+## 10. With the vault off
+- [ ] Save a network with the password `VaultOld-2846-Koala`, forget it, restart, and search the flash: **0**.
+- [ ] Five wrong PINs on a phone: it has to wait, and the PC still signs in.
+- [ ] Flash two builds with the same version, one after the other: both copies are in `/launcher`.
 
 ## After
 - [ ] Put the first app back, delete the dumps, and change the test password.

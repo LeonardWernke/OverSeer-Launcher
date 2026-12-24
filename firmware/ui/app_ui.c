@@ -20,6 +20,7 @@
 #include "system_manager/system_manager.h"
 #include "touchscreen/xpt2046_driver.h"
 #include "ui_text.h"
+#include "storage_manager/storage_manager.h"
 #include "vault/vault_board.h"
 #include "update_manager/update_manager.h"
 #include "web_ui/web_server.h"
@@ -948,6 +949,13 @@ static void on_rec_bkp_restore(lv_event_t *e) {
     }
 }
 
+static void on_rec_erase(lv_event_t *e) {
+    if (!ui_at_board()) return;
+    if (!ui_confirm_tap(e, UI_DANGER_BG, UI_DANGER_FG, "Tap again: erase all", "Settings, passwords, vault are lost")) return;
+    if (rlp_storage_erase_settings() == ESP_OK) rlp_sys_safe_restart("settings erased");
+    ui_show_toast("Could not erase");
+}
+
 static void on_rec_rollback(lv_event_t *e) {
     if (!ui_confirm_tap(e, UI_DANGER_BG, UI_DANGER_FG, "Tap again", "Restores previous version")) return;
     const rlp_ota_status_t *ota = rlp_update_get_status();
@@ -983,7 +991,8 @@ void ui_render_recovery(void) {
                    bs->prev_good_version[0] ? bs->prev_good_version : "-");
 
     lv_coord_t bh = ui_btn_h();
-    bool has_bkp = rlp_launcher_bkp_has_any();
+    const bool damaged = rlp_storage_get_info()->nvs_damaged; /* The list of copies is in there, too */
+    bool has_bkp = damaged || rlp_launcher_bkp_has_any();
     lv_coord_t log_y = 38;
     lv_coord_t bkp_h = has_bkp ? (bh + UI_GAP) : 0;
     lv_coord_t log_h = ch - log_y - bh - UI_GAP - bkp_h - 4;
@@ -1008,7 +1017,9 @@ void ui_render_recovery(void) {
     }
 
     lv_coord_t by = ch - bh - 4;
-    if (has_bkp) {
+    if (damaged) {
+        ui_btn_danger(body, 0, by - bh - UI_GAP, cw, bh, "Erase settings", on_rec_erase, NULL);
+    } else if (has_bkp) {
         ui_btn_surface(body, 0, by - bh - UI_GAP, cw, bh, "Restore launcher backup",
                        on_rec_bkp_restore, NULL);
     }

@@ -55,6 +55,7 @@ static SemaphoreHandle_t s_lock = NULL;
 static volatile bool     s_cancel = false;
 static volatile bool     s_again = false; /* Stopped for something else: start again later */
 static rlp_bkp_status_t  s_status;
+static char              s_running[RLP_BKP_NAME_MAX + 1U]; /* The copy of the launcher that runs now */
 
 static bool store_load(rlp_bkp_store_t *out) {
     memset(out, 0, sizeof(*out));
@@ -142,6 +143,45 @@ static void finish_auto(bkp_auto_ctx_t *ctx, uint8_t *buf, FILE *f,
     vTaskDelete(NULL);
 }
 
+static void set_running(const char *name) {
+    if (s_lock) xSemaphoreTake(s_lock, portMAX_DELAY);
+    snprintf(s_running, sizeof(s_running), "%s", name);
+    if (s_lock) xSemaphoreGive(s_lock);
+}
+
+/* True: the file at final_path holds the running launcher. */
+static bool file_is(bkp_auto_ctx_t *ctx, uint8_t *buf) {
+    FILE *f = rlp_open_fast(ctx->final_path);
+    if (!f) return false;
+    mbedtls_sha256_init(&ctx->sha);
+    mbedtls_sha256_starts(&ctx->sha, 0);
+    size_t r;
+    while (!s_cancel && (r = fread(buf, 1, RLP_BKP_CHUNK_SIZE, f)) > 0U) {
+        mbedtls_sha256_update(&ctx->sha, buf, r);
+        vTaskDelay(1);
+    }
+    const bool ok = !s_cancel && !ferror(f);
+    mbedtls_sha256_finish(&ctx->sha, ctx->sha_file);
+    mbedtls_sha256_free(&ctx->sha);
+    fclose(f);
+    return ok && memcmp(ctx->sha_flash, ctx->sha_file, RLP_BKP_SHA256_LEN) == 0;
+}
+
+static esp_err_t save_record(bkp_auto_ctx_t *ctx, uint32_t img_len) {
+    memset(&ctx->rec, 0, sizeof(ctx->rec));
+    snprintf(ctx->rec.name, sizeof(ctx->rec.name), "%s", ctx->name);
+    ctx->rec.size_bytes = img_len;
+    memcpy(ctx->rec.sha256, ctx->sha_flash, RLP_BKP_SHA256_LEN);
+    ctx->before = ctx->store;
+    rlp_bkp_store_upsert(&ctx->store, &ctx->rec);
+    const esp_err_t err = store_save(&ctx->store);
+    if (err == ESP_OK) {
+        set_running(ctx->name);
+        prune_old_backups(&ctx->before, &ctx->store);
+    } else rlp_log_event(RLP_LOG_ERR, "bkp", "Failed saving backup record: %s", esp_err_to_name(err));
+    return err;
+}
+
 static void auto_backup_task(void *arg) {
     (void)arg;
     bkp_auto_ctx_t *ctx = (bkp_auto_ctx_t *)calloc(1, sizeof(*ctx));
@@ -219,6 +259,7 @@ static void auto_backup_task(void *arg) {
     if (existing >= 0 &&
         backup_file_matches_size(ctx->store.entries[existing].name,
                                  ctx->store.entries[existing].size_bytes)) {
+        set_running(ctx->store.entries[existing].name);
         finish_auto(ctx, buf, NULL, false, ESP_OK, NULL);
         return;
     }
@@ -231,7 +272,33 @@ static void auto_backup_task(void *arg) {
         }
     }
 
-    snprintf(ctx->final_path, sizeof(ctx->final_path), "%s/%s", RLP_BKP_DIR, ctx->name);
+    /* Builds under test share one version number, so a file with this name can hold another launcher. */
+    bool have = false;
+    unsigned nth = 1U;
+    for (; nth <= RLP_BKP_SAME_MAX; ++nth) {
+        if (!rlp_bkp_build_filename_nth(fw->version, fw->build_number, nth, ctx->name, sizeof(ctx->name))) {
+            finish_auto(ctx, buf, NULL, false, ESP_ERR_INVALID_ARG, NULL);
+            return;
+        }
+        snprintf(ctx->final_path, sizeof(ctx->final_path), "%s/%s", RLP_BKP_DIR, ctx->name);
+        if (stat(ctx->final_path, &dst_st) != 0) break;
+        have = (uint32_t)dst_st.st_size == img_len && file_is(ctx, buf);
+        if (have) break;
+        if (s_cancel) {
+            finish_auto(ctx, buf, NULL, false, ESP_ERR_INVALID_STATE, "Cancelled");
+            return;
+        }
+    }
+    if (have) { /* Only the record is missing */
+        const esp_err_t se = save_record(ctx, img_len);
+        finish_auto(ctx, buf, NULL, false, se, se == ESP_OK ? "Saved" : "NVS save failed");
+        return;
+    }
+    if (nth > RLP_BKP_SAME_MAX) {
+        rlp_log_event(RLP_LOG_WARN, "bkp", "%u copies of v%s already: no new one", (unsigned)RLP_BKP_SAME_MAX, fw->version);
+        finish_auto(ctx, buf, NULL, false, ESP_ERR_INVALID_STATE, "Too many copies");
+        return;
+    }
     snprintf(ctx->part_path, sizeof(ctx->part_path), "%s.part", ctx->final_path);
 
     FILE *f = fopen(ctx->part_path, "wb");
@@ -298,26 +365,16 @@ static void auto_backup_task(void *arg) {
         return;
     }
 
-    unlink(ctx->final_path);
     if (rename(ctx->part_path, ctx->final_path) != 0) {
         finish_auto(ctx, buf, NULL, true, ESP_FAIL, "SD rename failed");
         return;
     }
 
-    memset(&ctx->rec, 0, sizeof(ctx->rec));
-    snprintf(ctx->rec.name, sizeof(ctx->rec.name), "%s", ctx->name);
-    ctx->rec.size_bytes = img_len;
-    memcpy(ctx->rec.sha256, ctx->sha_flash, RLP_BKP_SHA256_LEN);
-    ctx->before = ctx->store;
-    rlp_bkp_store_upsert(&ctx->store, &ctx->rec);
-    esp_err_t serr = store_save(&ctx->store);
+    const esp_err_t serr = save_record(ctx, img_len);
     if (serr != ESP_OK) {
-        rlp_log_event(RLP_LOG_ERR, "bkp", "Failed saving backup record: %s", esp_err_to_name(serr));
         finish_auto(ctx, buf, NULL, false, serr, "NVS save failed");
         return;
     }
-
-    prune_old_backups(&ctx->before, &ctx->store);
     rlp_log_event(RLP_LOG_INFO, "bkp", "Saved launcher backup %s (%lu B)",
                   ctx->name, (unsigned long)img_len);
     finish_auto(ctx, buf, NULL, false, ESP_OK, "Saved");
@@ -328,6 +385,7 @@ static void finish_restore(bkp_restore_ctx_t *ctx, uint8_t *buf, FILE *f,
                            esp_err_t err, uint8_t pct, const char *msg) {
     if (f) fclose(f);
     free(buf);
+    if (err != ESP_OK) rlp_vault_allow_old(false); /* "Go on" was for this one try */
     if (staging_active) {
         rlp_update_stage_abort();
     }
@@ -600,7 +658,7 @@ bool rlp_launcher_bkp_has_any(void) {
     return rlp_launcher_bkp_list(NULL, 0U) > 0U;
 }
 
-/* Prefer a version other than the running one: restoring the same version changes nothing. */
+/* Prefer another launcher than the running one: restoring the same changes nothing. */
 bool rlp_launcher_bkp_get_latest(rlp_bkp_entry_t *out) {
     rlp_bkp_entry_t e[RLP_BKP_MAX_KEEP];
     size_t n = rlp_launcher_bkp_list(e, RLP_BKP_MAX_KEEP);
@@ -608,7 +666,10 @@ bool rlp_launcher_bkp_get_latest(rlp_bkp_entry_t *out) {
     const rlp_fw_meta_t *fw = rlp_update_get_meta();
     char cur[RLP_BKP_NAME_MAX + 1U];
     size_t pick = 0U;
-    if (n > 1U && rlp_bkp_build_filename(fw->version, fw->build_number, cur, sizeof(cur)) &&
+    if (s_lock) xSemaphoreTake(s_lock, portMAX_DELAY);
+    snprintf(cur, sizeof(cur), "%s", s_running);
+    if (s_lock) xSemaphoreGive(s_lock);
+    if (n > 1U && (cur[0] || rlp_bkp_build_filename(fw->version, fw->build_number, cur, sizeof(cur))) &&
         strcmp(e[0].name, cur) == 0) {
         pick = 1U;
     }

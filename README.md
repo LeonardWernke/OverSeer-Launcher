@@ -34,6 +34,7 @@ OverSeer lives in its own flash slot and keeps one app next to it. **RESET bring
 | **Files** | Copy, move, rename and delete on the SD card, on the screen or in the browser |
 | **Web access** | Over your Wi-Fi or the board's own hotspot. Always HTTPS, always with a PIN |
 | **Your hotspot** | Choose its name and password, or hide it |
+| **Secrets vault** | Encrypt saved passwords, token and keys with a passphrase that the board asks for at each start. New, off by default, [not tested on a board yet](KNOWN_ISSUES.md). [How it works](USER_MANUAL.md#secrets-vault) |
 | **Privacy** | No account, no tracking, another hardware address in each Wi-Fi network. [What leaves the board](docs/PRIVACY.md) |
 | **Remote access** | Reach the web page from outside through your own private network, without an open router port. [How](docs/REMOTE_ACCESS.md) |
 | **Safe updates** | With your key approved, only signed launcher updates install. Without one, the board warns first. A bad one rolls back by itself |
@@ -91,9 +92,9 @@ The launcher changes the partition table for each app, so an app gets the data a
 
 ## Status
 
-Tested on the board: app list, downloads that go on after a restart or a broken connection, the update check for apps, the Wi-Fi and Bluetooth switches with one app, installs from the internet and SD card (up to 4 MB images with data), data save and restore, file manager, return with RESET and with BOOT, the app monitor with two apps (picture over USB, end with BOOT and over USB), a large app (Tactility with its data) with interrupted switches and a damaged copy, HTTPS page and its PIN lock.
+Tested on the board: app list, downloads that go on after a restart or a broken connection, the update check for apps, the Wi-Fi and Bluetooth switches with one app, installs from the internet and SD card (up to 4 MB images with data), data save and restore, file manager, return with RESET and with BOOT, the app monitor with two apps (picture over USB, end with BOOT and over USB), a large app (Tactility with its data) with interrupted switches and a damaged copy, HTTPS page and its PIN lock (before it counted for each device), the brightness slider, waking the dark display by touch, and staying signed in during a download.
 
-Not tested on the board yet: the picture of an app over a home Wi-Fi and for hours, the Search tab, a real self-destruct, how corrected and turned pictures look, most web page actions after login, a device joining the hotspot, a signed launcher update on the new flash layout, and how each third-party app runs. Known problems: [KNOWN_ISSUES.md](KNOWN_ISSUES.md).
+Not tested on the board yet: the secrets vault, restoring a launcher copy, the picture of an app over a home Wi-Fi and for hours, the Search tab, a real self-destruct, how corrected and turned pictures look, most web page actions after login, a device joining the hotspot, a signed launcher update on the new flash layout, and how each third-party app runs. Known problems: [KNOWN_ISSUES.md](KNOWN_ISSUES.md).
 
 ## Repository
 

@@ -631,6 +631,7 @@ esp_err_t rlp_net_hotspot_set(const char *name, const char *pass, int hidden) {
     else if (pass) return ESP_ERR_INVALID_ARG;
     if (hidden >= 0) c.hidden = hidden != 0;
     esp_err_t err = ap_store(&c);
+    if (err == ESP_OK) rlp_vault_scrub_later();
     if (err != ESP_OK || !s_ap_active) return err;
     if (!s_ap_timer) {
         const esp_timer_create_args_t t = { .callback = ap_restart_cb, .name = "ap_new" };

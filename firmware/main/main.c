@@ -105,7 +105,8 @@ void app_main(void) {
     rlp_vault_seed();
     rlp_log_init();
     rlp_sys_set_state(RLP_SYS_BOOTING);
-    rlp_log_event(RLP_LOG_INFO, "boot", "=== %s v%s (b%d) ===", RLP_BRAND_NAME, RLP_FW_VERSION, RLP_FW_BUILD_NUM);
+    rlp_log_event(RLP_LOG_INFO, "boot", "=== %s v%s (b%d, %s) ===", RLP_BRAND_NAME, RLP_FW_VERSION, RLP_FW_BUILD_NUM,
+                  rlp_build_commit());
 #ifdef RLP_DRILL_FAIL_GATE
     rlp_log_event(RLP_LOG_WARN, "boot", "DRILL BUILD [%s]: FAIL_GATE enabled (never release)",
                   k_rlp_drill_marker);
@@ -207,6 +208,7 @@ void app_main(void) {
     if (boot_mode == RLP_BOOT_MODE_RECOVERY) {
         rlp_sys_set_state(RLP_SYS_RECOVERY);
         const char *reason = recovery_btn ? "BOOT held at startup"
+                           : rlp_storage_get_info()->nvs_damaged ? "The settings cannot be read"
                            : !gate_ok ? (gate_reason[0] ? gate_reason : "Critical health check failed")
                            : "Repeated crash/WDT resets (>=3)";
         rlp_log_event(RLP_LOG_WARN, "boot", "RECOVERY MODE: %s", reason);
