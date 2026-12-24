@@ -80,7 +80,7 @@ def check_bootloader(flash: bytes, want: bytes | None) -> tuple[str, str]:
     have = flash[BOOT:BOOT + len(want)]
     # The flash tool may set mode and size in the header, and then the checksum at the end.
     same = have == want or (have[:2] == want[:2] and have[4:-32] == want[4:-32])
-    return (OK, "bootloader is the same as in the file") if same else (BAD, "bootloader is different from the file")
+    return (OK, "bootloader is the same as in the file") if same else (BAD, "bootloader is different from the file. It must come from the same build as the one on the board")
 
 
 def check_start(flash: bytes) -> tuple[str, str]:
