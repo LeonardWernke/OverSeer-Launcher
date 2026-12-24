@@ -1,5 +1,6 @@
 #pragma once
 #include <stdbool.h>
+#include <stddef.h>
 #include <stdint.h>
 #include "esp_err.h"
 
@@ -19,6 +20,10 @@ bool      rlp_lcd_is_sleeping(void);
  *  another pin, so the screen would stay dark. The next rlp_lcd_init() or RESET ends it. */
 void      rlp_lcd_keep_light(void);
 uint32_t  rlp_lcd_get_panel_id(void);
+/** What RLP_PREF_LCD_BOOST has reached, such as "136 Hz, bus 40 MHz" */
+void      rlp_lcd_boost_str(char *out, size_t len);
+/** True once after wrong pixels were found: draw everything again. */
+bool      rlp_lcd_take_redraw(void);
 void      rlp_lcd_flush_rect(int x1, int y1, int x2, int y2, const uint16_t *pixels);
 
 /** Called when a background transfer is done. May run in an interrupt. */

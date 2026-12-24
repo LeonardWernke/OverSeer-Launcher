@@ -1,5 +1,6 @@
 #include "display/ili9341_driver.h"
 
+#include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
 #include "app_manager/app_prefs.h"
@@ -8,6 +9,9 @@
 #include "driver/ledc.h"
 #include "driver/spi_master.h"
 #include "esp_heap_caps.h"
+#include "esp_random.h"
+#include "esp_system.h"
+#include "esp_timer.h"
 #include "freertos/FreeRTOS.h"
 #include "freertos/semphr.h"
 #include "freertos/task.h"
@@ -21,6 +25,8 @@ static uint8_t  s_brightness = 210;
 static uint8_t  s_rotation = 1;
 static bool     s_upright = false;
 static bool     s_sleeping = false;
+static int      s_write_hz = RLP_LCD_CLK_HZ; /* See lcd_boost() */
+static uint32_t s_refresh_mhz = 0;           /* Measured, in 1/1000 Hz. 0 = unknown */
 
 /* Bits in spi_transaction_t.user */
 #define TX_DATA 1U /* Level of the data/command pin */
@@ -58,6 +64,7 @@ static void lcd_cmd(uint8_t cmd) {
     t.length = 8;
     t.tx_buffer = &cmd;
     t.user = (void *)0;
+    t.override_freq_hz = s_write_hz;
     spi_device_polling_transmit(s_lcd, &t);
 }
 
@@ -68,6 +75,7 @@ static void lcd_data(const uint8_t *data, size_t len) {
     t.length = len * 8;
     t.tx_buffer = data;
     t.user = (void *)TX_DATA;
+    t.override_freq_hz = s_write_hz;
     spi_device_polling_transmit(s_lcd, &t);
 }
 
@@ -167,6 +175,177 @@ static void lcd_send_panel_init(void) {
 }
 #endif
 
+static void lcd_set_window(int x1, int y1, int x2, int y2);
+
+/* ---- Boost: the display finds its own limits ----
+ * The bus: the ESP32 can send at 40 or 80 MHz. 80 is far beyond the data sheet, and panels differ: some
+ * take it, others lose single pixels. So noise is written at 80 MHz and read back. One wrong pixel in
+ * any round means 40 MHz. The result is kept, and rechecked at each start and while the board runs.
+ * The refresh rate: set to the fastest value of the data sheet, then measured with the line counter of
+ * the panel. After a crash everything runs at the standard speed. */
+#if CONFIG_IDF_TARGET_ESP32
+#define BOOST_HZ      (80 * 1000 * 1000)
+#define READ_HZ       (8 * 1000 * 1000)
+#define TEST_ROWS     8
+#define TEST_ROUNDS   48   /* The first time */
+#define START_ROUNDS  2    /* At each later start */
+#define WATCH_EVERY   200U /* Transfers between two checks of the running display */
+
+enum { BUS_UNTESTED = 0, BUS_FAST, BUS_STANDARD }; /* RLP_PREF_LCD_BUS */
+
+static bool s_redraw = false;
+
+/* The answer starts with one byte without meaning. The caller has acquired the bus. */
+static bool lcd_read(uint8_t cmd, uint8_t *rx, size_t len) {
+    lcd_wait();
+    spi_transaction_t t;
+    memset(&t, 0, sizeof(t));
+    t.length = 8;
+    t.tx_buffer = &cmd;
+    t.flags = SPI_TRANS_CS_KEEP_ACTIVE;
+    t.override_freq_hz = READ_HZ;
+    if (spi_device_polling_transmit(s_lcd, &t) != ESP_OK) return false;
+    memset(&t, 0, sizeof(t));
+    t.length = len * 8U;
+    t.rxlength = len * 8U;
+    t.rx_buffer = rx;
+    t.user = (void *)TX_DATA;
+    t.override_freq_hz = READ_HZ;
+    return spi_device_polling_transmit(s_lcd, &t) == ESP_OK;
+}
+
+/* Is this what the panel holds? px as sent (big-endian), rx has room for 1 + 3 * n bytes */
+static bool lcd_holds(int x1, int y1, int x2, int y2, const uint16_t *px, uint8_t *rx) {
+    const size_t n = (size_t)(x2 - x1 + 1) * (size_t)(y2 - y1 + 1);
+    lcd_set_window(x1, y1, x2, y2);
+    if (!lcd_read(0x2E, rx, 1U + 3U * n)) return false;
+    const uint8_t *g = rx + 1;
+    for (size_t i = 0; i < n; ++i, g += 3) {
+        const uint16_t want = __builtin_bswap16(px[i]);
+        const uint16_t got = (uint16_t)(((g[0] & 0xF8U) << 8) | ((g[1] & 0xFCU) << 3) | (g[2] >> 3));
+        const uint16_t turned = (uint16_t)(((g[2] & 0xF8U) << 8) | ((g[1] & 0xFCU) << 3) | (g[0] >> 3));
+        if (want != got && want != turned) return false;
+    }
+    return true;
+}
+
+static bool lcd_bus_ok(int hz, int rounds) {
+    const int w = rlp_lcd_width();
+    const size_t n = (size_t)w * TEST_ROWS;
+    uint16_t *tx = (uint16_t *)heap_caps_malloc(n * 2U, MALLOC_CAP_DMA);
+    uint8_t *rx = (uint8_t *)heap_caps_malloc(n * 3U + 4U, MALLOC_CAP_DMA);
+    bool ok = tx && rx;
+    const int before = s_write_hz;
+    for (int r = 0; r < rounds && ok; ++r) {
+        esp_fill_random(tx, n * 2U);
+        /* The hardest case for the data line: all bits change with each pixel */
+        if (r % 4 == 3) for (size_t i = 0; i < n; ++i) tx[i] = (i & 1U) ? 0xFFFFU : 0U;
+        s_write_hz = hz;
+        lcd_set_window(0, 0, w - 1, TEST_ROWS - 1);
+        lcd_data((const uint8_t *)tx, n * 2U);
+        s_write_hz = RLP_LCD_CLK_HZ;
+        ok = lcd_holds(0, 0, w - 1, TEST_ROWS - 1, tx, rx);
+    }
+    s_write_hz = before;
+    free(tx);
+    free(rx);
+    return ok;
+}
+
+#if !RLP_PANEL_ST7789 && !RLP_PANEL_ST7796
+/* Time between two starts of the line counter. 0 = no believable answer */
+static uint32_t lcd_measure_refresh(void) {
+    WORD_ALIGNED_ATTR uint8_t rx[4];
+    int last = 0, starts = 0;
+    int64_t first = 0;
+    const int64_t begin = esp_timer_get_time();
+    while (esp_timer_get_time() - begin < 60000) {
+        if (!lcd_read(0x45, rx, sizeof(rx))) return 0;
+        const int line = (((rx[1] << 8) | rx[2]) >> 7) & 0x1FF;
+        if (line + 100 < last) {
+            const int64_t now = esp_timer_get_time();
+            if (starts++ == 0) first = now;
+            else if (starts == 4) return (uint32_t)(3000000000LL / (now - first));
+        }
+        last = line;
+    }
+    return 0;
+}
+
+static void lcd_boost_refresh(void) {
+    static const uint8_t kFast[2] = { 0x00, 0x10 }, kStandard[2] = { 0x00, 0x13 }; /* 119 and 100 Hz by the data sheet */
+    uint8_t rate[2] = { kFast[0], kFast[1] };
+    lcd_cmd_data(0xB1, rate, 2);
+    s_refresh_mhz = lcd_measure_refresh();
+    if (s_refresh_mhz >= 80000U && s_refresh_mhz <= 180000U) return;
+    s_refresh_mhz = 0;
+    memcpy(rate, kStandard, 2);
+    lcd_cmd_data(0xB1, rate, 2);
+}
+#else
+static void lcd_boost_refresh(void) {}
+#endif
+
+static void lcd_boost(void) {
+    const esp_reset_reason_t why = esp_reset_reason();
+    if (rlp_pref_get(RLP_PREF_LCD_BOOST) == 0U || why == ESP_RST_PANIC || why == ESP_RST_INT_WDT ||
+        why == ESP_RST_TASK_WDT || why == ESP_RST_WDT || why == ESP_RST_BROWNOUT) return;
+    if (spi_device_acquire_bus(s_lcd, portMAX_DELAY) != ESP_OK) return;
+    const uint32_t known = rlp_pref_get(RLP_PREF_LCD_BUS);
+    if (known != BUS_STANDARD) {
+        /* A panel that cannot be read back at the standard speed cannot be tested either */
+        const bool fast = lcd_bus_ok(RLP_LCD_CLK_HZ, 1) &&
+                          lcd_bus_ok(BOOST_HZ, known == BUS_FAST ? START_ROUNDS : TEST_ROUNDS);
+        if (fast) s_write_hz = BOOST_HZ;
+        const uint32_t now = fast ? BUS_FAST : BUS_STANDARD;
+        if (now != known) rlp_pref_set(RLP_PREF_LCD_BUS, now);
+    }
+    lcd_boost_refresh();
+    spi_device_release_bus(s_lcd);
+}
+
+/* The last row with something in it. Lost pixels move everything after them, but one plain colour looks
+ * the same when moved. -1 = all rows are plain */
+static int lcd_telling_row(int w, int rows, const uint16_t *px) {
+    for (int y = rows - 1; y >= 0; --y) {
+        const uint16_t *p = px + (size_t)y * (size_t)w;
+        for (int x = 1; x < w; ++x) if (p[x] != p[0]) return y;
+    }
+    return -1;
+}
+
+static void lcd_watch(int x1, int x2, int y, const uint16_t *row) {
+    uint8_t *rx = (uint8_t *)heap_caps_malloc((size_t)(x2 - x1 + 1) * 3U + 4U, MALLOC_CAP_DMA);
+    if (!rx) return;
+    if (spi_device_acquire_bus(s_lcd, portMAX_DELAY) == ESP_OK) {
+        const bool ok = lcd_holds(x1, y, x2, y, row, rx);
+        spi_device_release_bus(s_lcd);
+        if (!ok) {
+            s_write_hz = RLP_LCD_CLK_HZ;
+            s_redraw = true;
+            rlp_pref_set(RLP_PREF_LCD_BUS, BUS_STANDARD);
+            rlp_log_event(RLP_LOG_WARN, "lcd", "Wrong pixels at 80 MHz: back to 40 MHz");
+        }
+    }
+    free(rx);
+}
+
+bool rlp_lcd_take_redraw(void) {
+    const bool r = s_redraw;
+    s_redraw = false;
+    return r;
+}
+#else
+static void lcd_boost(void) {}
+bool rlp_lcd_take_redraw(void) { return false; }
+#endif
+
+void rlp_lcd_boost_str(char *out, size_t len) {
+    const unsigned mhz = (unsigned)(s_write_hz / 1000000);
+    if (s_refresh_mhz) snprintf(out, len, "%u Hz, bus %u MHz", (unsigned)((s_refresh_mhz + 500U) / 1000U), mhz);
+    else snprintf(out, len, "bus %u MHz", mhz);
+}
+
 esp_err_t rlp_lcd_init(uint8_t rotation, uint8_t brightness) {
     if (!s_lock) s_lock = xSemaphoreCreateMutex();
     gpio_config_t dc_cfg = {
@@ -218,6 +397,7 @@ esp_err_t rlp_lcd_init(uint8_t rotation, uint8_t brightness) {
     rlp_lcd_set_rotation(rotation);
     lcd_cmd(0x29);
     vTaskDelay(pdMS_TO_TICKS(20));
+    lcd_boost(); /* While the light is off */
 
     ledc_timer_config_t tcfg = {
         .speed_mode = LEDC_LOW_SPEED_MODE,
@@ -239,8 +419,10 @@ esp_err_t rlp_lcd_init(uint8_t rotation, uint8_t brightness) {
     ledc_channel_config(&ccfg);
     rlp_lcd_set_brightness(brightness);
     rlp_lcd_fill_screen(0x0000);
-    rlp_log_event(RLP_LOG_INFO, "lcd", "OK (ID4=0x%06lX BL=GPIO%d)",
-                  (unsigned long)s_panel_id, RLP_TFT_BL_GPIO);
+    char speed[32];
+    rlp_lcd_boost_str(speed, sizeof(speed));
+    rlp_log_event(RLP_LOG_INFO, "lcd", "OK (ID4=0x%06lX BL=GPIO%d, %s)",
+                  (unsigned long)s_panel_id, RLP_TFT_BL_GPIO, speed);
     return ESP_OK;
 }
 
@@ -299,12 +481,28 @@ void rlp_lcd_flush_async(int x1, int y1, int x2, int y2, const uint16_t *pixels,
         done(arg);
         return;
     }
+#if CONFIG_IDF_TARGET_ESP32
+    static uint32_t count = 0;
+    const int w = x2 - x1 + 1;
+    const int y = s_write_hz != RLP_LCD_CLK_HZ && ++count >= WATCH_EVERY ? lcd_telling_row(w, y2 - y1 + 1, pixels) : -1;
+    if (y >= 0) {
+        count = 0;
+        lcd_lock();
+        lcd_set_window(x1, y1, x2, y2);
+        lcd_data((const uint8_t *)pixels, bytes);
+        lcd_watch(x1, x2, y1 + y, pixels + (size_t)w * (size_t)y);
+        lcd_unlock();
+        done(arg);
+        return;
+    }
+#endif
     lcd_lock();
     lcd_set_window(x1, y1, x2, y2);
     memset(&s_async, 0, sizeof(s_async));
     s_async.length = bytes * 8U;
     s_async.tx_buffer = pixels;
     s_async.user = (void *)(TX_DATA | TX_DONE);
+    s_async.override_freq_hz = s_write_hz;
     s_done_cb = done;
     s_done_arg = arg;
     bool queued = spi_device_queue_trans(s_lcd, &s_async, portMAX_DELAY) == ESP_OK;

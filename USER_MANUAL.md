@@ -42,6 +42,7 @@ This needs bootloader version 5, flashed once over USB. An app that keeps crashi
 
 - **Size fix, automatic:** some apps turn the picture but keep the upright size, so it is cropped and on its side. OverSeer finds that in the program and corrects it during the install. Install the app again if it was installed before.
 - **Settings > Advanced > Start animation:** off starts OverSeer without the eye. On plays it after power-on, RESET and at the first start.
+- **Settings > Advanced > Display boost:** **Auto** finds the fastest safe speed of the display at each start, **Off** uses the standard speed. A change counts from the next start, and switching it tests the display again. **System info** shows what it reached. If the picture flickers or shows wrong pixels, choose **Off**. Apps are not affected.
 - **Settings > Advanced > Idle screen:** a dim eye or a dark screen when the display sleeps.
 - **Settings > Advanced > Apps: Wi-Fi** and **Apps: Bluetooth:** block a radio for apps you install from then on. Install an app again to change it.
 - **Settings > Advanced > Apps: LED light:** **Blocked** keeps the coloured light off in every app, from its next start. If RESET stays in the app, a RESET gives the light back to the app until you start it from OverSeer again.

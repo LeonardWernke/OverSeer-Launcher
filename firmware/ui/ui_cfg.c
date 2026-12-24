@@ -27,7 +27,12 @@
 #include "web_ui/web_tls.h"
 
 #define SET_ROWS 11U
-#define ADV_ROWS (16U + (RLP_HAS_APP_FIX ? 4U : 0U) + (RLP_HAS_RGB ? 1U : 0U))
+#if CONFIG_IDF_TARGET_ESP32
+#define RLP_HAS_LCD_BOOST 1 /* See lcd_boost() in ili9341_driver.c */
+#else
+#define RLP_HAS_LCD_BOOST 0
+#endif
+#define ADV_ROWS (16U + (RLP_HAS_LCD_BOOST ? 1U : 0U) + (RLP_HAS_APP_FIX ? 4U : 0U) + (RLP_HAS_RGB ? 1U : 0U))
 static uint16_t s_set_pg      = 0;
 static uint16_t s_adv_pg      = 0;
 static uint16_t s_wifi_pg     = 0;
@@ -1289,6 +1294,13 @@ static void flip(rlp_pref_t p, const char *on, const char *off) {
     ui_show_toast(v ? on : off);
     g_refresh_view = true;
 }
+#if RLP_HAS_LCD_BOOST
+static void on_adv_boost(lv_event_t *e) {
+    (void)e;
+    rlp_pref_set(RLP_PREF_LCD_BUS, 0U); /* Test the bus again */
+    flip(RLP_PREF_LCD_BOOST, "Tuned at the next start", "Standard from the next start");
+}
+#endif
 static void on_adv_eye(lv_event_t *e) {
     (void)e;
     flip(RLP_PREF_START_EYE, "Eye after power-on and RESET", "Starts without animation");
@@ -1361,6 +1373,9 @@ void ui_render_advanced(void) {
         { "Save/restore cfg",    "Open",  RLP_VIEW_CFG_BACKUP,   NULL },
         { "Files list", rlp_pref_get(RLP_PREF_ALL_FILES) ? "All files" : "Apps only", RLP_VIEW_ADVANCED, on_adv_all_files },
         { "Screen colors", kColors[rlp_pref_get(RLP_PREF_LCD_COLORS) & 3U], RLP_VIEW_ADVANCED, on_adv_colors },
+#if RLP_HAS_LCD_BOOST
+        { "Display boost", rlp_pref_get(RLP_PREF_LCD_BOOST) ? "Auto" : "Off", RLP_VIEW_ADVANCED, on_adv_boost },
+#endif
         { "Start animation", rlp_pref_get(RLP_PREF_START_EYE) ? "On" : "Off", RLP_VIEW_ADVANCED, on_adv_eye },
         { "Idle screen", rlp_pref_get(RLP_PREF_IDLE_EYE) ? "Eye" : "Dark", RLP_VIEW_ADVANCED, on_adv_idle },
 #if RLP_HAS_APP_FIX
@@ -2130,13 +2145,16 @@ void ui_cfg_update_live(void) {
         const rlp_ota_status_t *ota = rlp_update_get_status();
         const rlp_boot_state_t *bs = rlp_sys_boot_state_get();
         const rlp_ota_txn_t *txn = rlp_txn_get();
+        char lcd[32];
+        rlp_lcd_boost_str(lcd, sizeof(lcd));
         ui_set_san_fmt(g_dyn_lbl,
             "%s r%u.%u  [%s]\n"
             "v%s  Slot: %s (%u%%)\n"
             "Heap: %luK (min %luK)\n"
             "Boot #%lu  Fails: %lu\n"
             "Last update: %s\n"
-            "Flash: %s",
+            "Flash: %s\n"
+            "Display: %s",
             hw->chip_model, (unsigned)(hw->chip_revision / 100U), (unsigned)(hw->chip_revision % 100U),
             rlp_diag_health_str(rep->overall),
             fw->version, ota->active_slot, (unsigned)ota->active_used_pct,
@@ -2144,7 +2162,7 @@ void ui_cfg_update_live(void) {
             (unsigned long)(rep->min_heap_bytes / 1024U),
             (unsigned long)bs->boot_count, (unsigned long)bs->consecutive_fails,
             rlp_txn_state_str(txn->state),
-            rlp_flash_boost_str());
+            rlp_flash_boost_str(), lcd);
     } else if (g_view == RLP_VIEW_WEB_ACCESS && g_dyn_lbl && g_dyn_sub) {
         rlp_net_status_t ns;
         rlp_net_get_status(&ns);
