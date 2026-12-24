@@ -144,6 +144,13 @@ int main(int argc, char **argv) {
     len = make(in, 100U, 0x3FF81000U, false, false);
     o.len = 0;
     assert(run(in, len, 512U, true, &o) == RLP_MON_CONFLICT);
+    /* RTC slow memory: the same, the other way round */
+    len = make(in, 100U, 0x50000200U, false, false);
+    o.len = 0;
+    assert(run(in, len, 512U, true, &o) == RLP_MON_ADDED && image_ok(a, o.len));
+    len = make(in, 100U, 0x50000FE0U, false, false);
+    o.len = 0;
+    assert(run(in, len, 512U, true, &o) == RLP_MON_CONFLICT);
     len = make(in, 100U, 0x3FF81000U, true, false);
     o.len = 0;
     assert(run(in, len, 512U, true, &o) == RLP_MON_ODD_TABLE && image_ok(a, o.len));

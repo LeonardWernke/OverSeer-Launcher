@@ -33,6 +33,7 @@
 - **Go on** for an older launcher without the vault stayed allowed until the next restart if that launcher did not start.
 - The vault said `Not enough memory` while another job was still running.
 - Any device in the network could stop the Wi-Fi picture of an app for a second or more. Apps need a new install for this.
+- **An app could hang and restart** while its picture went out over Wi-Fi and the app did much at the same time. Tried under load on one board. Apps need a new install for this.
 - The launcher could not be built for the boards with an ESP32-S3.
 - **Restoring a launcher copy** lost the data of the installed app. If that app had its own space plan, the restored launcher could also fail to start.
 - The web page asked for the PIN again after each download or internet request that needed the memory of the web server.

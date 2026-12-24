@@ -101,8 +101,13 @@ static struct {
     bool     watched, wide, send_state, full, boot_up, packing;
 } m;
 /* The module inside the app (app_net/module.c) watches through this instead of UART0. Both run on core 0.
- * It gives a ring of mask + 1 bytes and takes the output from there. */
-volatile struct { uint32_t on, ring, mask, wr, rd, key; } mon_net;
+ * It takes the output from the ring. */
+volatile struct { uint32_t on, ring, unused, wr, rd, key; } mon_net;
+
+/* Never touch the memory of the app while core 1 stands still: it can stand in the middle of an atomic access
+ * (s32c1i) and keep the bus, and then this core waits for ever. So the bytes for Wi-Fi wait here for the module. */
+#define RING 2048U                 /* Power of 2 */
+static volatile uint8_t ring[RING] __attribute__((section(".slow,\"aw\",@nobits#")));
 static bool net;
 static uint16_t sums[LONG_SIDE];
 static uint32_t raw[PIECE * 3U / 4U]; /* As the display sends it: 3 bytes a pixel */
@@ -134,7 +139,7 @@ static bool sent(void) { return m.out_at >= m.out_len + 2U; }
 
 static void send_some(void) {
     uint32_t wr = mon_net.wr;
-    const uint32_t mask = mon_net.mask;
+    const uint32_t mask = RING - 1U;
     uint32_t used = net ? wr - mon_net.rd : (REG_READ(UART_STATUS_REG(0)) >> UART_TXFIFO_CNT_S) & 0xFFU;
     const uint32_t most = net ? mask : FIFO;
     for (; !sent() && used < most; ++used, ++m.out_at) {
@@ -150,7 +155,7 @@ static void send_some(void) {
         } else {
             b = m.out_at == m.out_len ? m.sum_a : m.sum_b;
         }
-        if (net) ((volatile uint8_t *)mon_net.ring)[wr++ & mask] = (uint8_t)b;
+        if (net) ring[wr++ & mask] = (uint8_t)b;
         else REG_WRITE(UART_FIFO_AHB_REG(0), b);
     }
     mon_net.wr = wr;
@@ -577,6 +582,7 @@ static void work(void) {
         for (uint32_t i = 0; i < sizeof(m) / 4U; ++i) p[i] = 0;
         REG_SET_BIT(IO_MUX_GPIO0_REG, FUN_IE);
         mon_net.on = 0;
+        mon_net.ring = (uint32_t)ring;
         mon_ready = 1;
     }
 

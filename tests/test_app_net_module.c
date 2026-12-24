@@ -5,6 +5,8 @@
 #include <string.h>
 static unsigned s_random;
 #define RANDOM() (0x03020100U + 0x04040404U * s_random++) /* 0, 1, 2... */
+static unsigned char s_ring[2048]; /* In the monitor's memory */
+#define RING_AT(t) s_ring
 #include "../app_net/module.c"
 
 #define VIEWER 7
@@ -111,7 +113,7 @@ int main(void) {
     answer(&t, &w, 9);
     assert(w.viewer == 9 && !memcmp(s_answer, "HTTP/1.1 200", 12) && BOX[0] == 1U && BOX[3] == 0U && BOX[5] == 0U);
     s_viewer = 9;
-    for (uint32_t i = 0; i < RING; ++i) w.ring[i] = (uint8_t)(i * 7U ^ i >> 5);
+    for (uint32_t i = 0; i < RING; ++i) s_ring[i] = (uint8_t)(i * 7U ^ i >> 5);
     s_sent = 0;
     s_part = 97;
     for (int i = 0; i < 2000; ++i) wait(&t, &w);
@@ -124,7 +126,7 @@ int main(void) {
         c_tag(w.key, nonce, s_seen + at + 2, n, tag);
         assert(!memcmp(tag, s_seen + at + 2U + n, TAG));
         c_xor(w.key, nonce, s_seen + at + 2, n);
-        for (uint32_t i = 0; i < n; ++i, ++got) assert(s_seen[at + 2U + i] == w.ring[got % RING]);
+        for (uint32_t i = 0; i < n; ++i, ++got) assert(s_seen[at + 2U + i] == s_ring[got % RING]);
         at += 2U + n + TAG;
     }
     printf("  %u B of picture in %u pieces\n", got, number);

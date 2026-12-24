@@ -26,7 +26,10 @@
 #include "crypt.h"
 
 #define PORT       8089U
-#define RING       4096U     /* Power of 2 */
+#define RING       2048U     /* As in monitor.c */
+#ifndef RING_AT
+#define RING_AT(t) ((const volatile uint8_t *)(t)->box->ring) /* In the memory of the monitor */
+#endif
 #define REQUEST    768U
 #define PIECE      512U      /* Bytes of the picture that are encrypted together */
 #define STACK_REST 3584U     /* For this code and the network functions of the app */
@@ -57,14 +60,13 @@ typedef struct {
     int  (*send)(int, const void *, size_t, int);
     int  (*close)(int);
     int  (*fcntl)(int, int, int);
-    volatile struct { uint32_t on, ring, mask, wr, rd, key; } *box; /* mon_net in monitor.c. Core 0 only */
+    volatile struct { uint32_t on, ring, unused, wr, rd, key; } *box; /* mon_net in monitor.c. Core 0 only */
     uint32_t key[KEY_WORDS];
     uint32_t page, page_len;
 } table_t;
 extern const table_t mod_table;
 
 typedef struct {
-    uint8_t ring[RING];
     uint8_t buf[REQUEST];
     int     viewer;          /* Socket of the one who watches, -1: nobody */
     uint32_t stuck;
@@ -234,8 +236,6 @@ static void answer(const table_t *t, work_t *w, int s) {
                 for (uint32_t i = 0; i < 8U; ++i) w->key[i] = key[i];
                 w->pieces = w->piece_len = w->piece_at = 0;
                 w->last = c_rd(proof);
-                t->box->ring = (uint32_t)w->ring;
-                t->box->mask = RING - 1U;
                 t->box->wr = t->box->rd = t->box->key = 0;
                 w->viewer = s;
                 w->stuck = 0;
@@ -278,7 +278,7 @@ static void pass_on(const table_t *t, work_t *w) {
             }
             w->piece[0] = (uint8_t)n;
             w->piece[1] = (uint8_t)(n >> 8);
-            for (uint32_t k = 0; k < n; ++k) w->piece[2U + k] = w->ring[at + k];
+            for (uint32_t k = 0; k < n; ++k) w->piece[2U + k] = RING_AT(t)[at + k];
             t->box->rd = rd + n;
             c_xor(w->key, nonce, w->piece + 2, n);
             c_tag(w->key, nonce, w->piece + 2, n, w->piece + 2 + n);
