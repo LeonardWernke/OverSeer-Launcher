@@ -1246,7 +1246,8 @@ static void finish_job(inst_ctx_t *c, bool start_after) {
         esp_err_t serr = rlp_update_start_other_slot();
         final_err = serr;
         snprintf(final_msg, sizeof(final_msg), "%s",
-                 serr == ESP_ERR_NOT_SUPPORTED ? "Needs USB bootloader update"
+                 serr == ESP_OK                ? "Starting..."
+                 : serr == ESP_ERR_NOT_SUPPORTED ? "Needs USB bootloader update"
                                                : "Installed; start failed");
         if (s_lock) {
             xSemaphoreTake(s_lock, portMAX_DELAY);

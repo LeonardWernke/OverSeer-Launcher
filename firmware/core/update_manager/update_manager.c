@@ -31,6 +31,7 @@
 #include "storage_manager/storage_manager.h"
 #include "system_manager/destruct.h"
 #include "update_manager/ota_txn.h"
+#include "vault/vault_board.h"
 
 #define RLP_UPDATE_HIST_PATH      "/storage/update_hist.log"
 #define RLP_UPDATE_HIST_MAX_BYTES 8192U
@@ -611,7 +612,7 @@ static esp_err_t start_wide_app(void) {
     rlp_lcd_keep_light();
     if (!rlp_pref_get(RLP_PREF_APP_LED)) rlp_hw_hold_rgb_off();
     REG_WRITE(RLP_APP_NOTE_REG, LDR_NOTE_GO_APP);
-    esp_restart();
+    rlp_vault_restart();
     return ESP_OK;
 }
 
@@ -622,6 +623,7 @@ static esp_err_t switch_to_other_slot_and_reboot(const char *reason) {
     }
     if (rlp_wide_app(NULL)) {
         esp_err_t we = start_wide_app();
+        if (we == ESP_OK) return we; /* The restart follows */
         rlp_update_release_op(RLP_FLASH_OP_SWITCH);
         return we;
     }
@@ -640,7 +642,8 @@ static esp_err_t switch_to_other_slot_and_reboot(const char *reason) {
             rlp_lcd_keep_light();
             if (!rlp_pref_get(RLP_PREF_APP_LED)) rlp_hw_hold_rgb_off();
         }
-        esp_restart();
+        rlp_vault_restart();
+        return ESP_OK;
     }
     rlp_update_release_op(RLP_FLASH_OP_SWITCH);
     return err;
@@ -657,6 +660,8 @@ esp_err_t rlp_update_rollback_and_reboot(void) {
         rlp_log_event(RLP_LOG_WARN, "upd", "No previous launcher in the other slot");
         return ESP_ERR_NOT_FOUND;
     }
+    const esp_err_t ve = rlp_vault_check_launcher(esp_ota_get_next_update_partition(NULL), s_status.alt_used_bytes);
+    if (ve != ESP_OK) return ve;
     return switch_to_other_slot_and_reboot("rollback");
 }
 
@@ -814,6 +819,11 @@ esp_err_t rlp_update_stage_commit(const rlp_fw_meta_t *candidate_meta) {
             rlp_update_invalidate_alt_slot();
             return ESP_ERR_INVALID_VERSION;
         }
+    }
+    err = rlp_vault_check_launcher(s_stage_part, 0);
+    if (err != ESP_OK) {
+        rlp_update_invalidate_alt_slot();
+        return err == ESP_ERR_INVALID_VERSION ? ESP_ERR_NOT_ALLOWED : err;
     }
     err = set_stage_dirty(0);
     if (err != ESP_OK) return err;

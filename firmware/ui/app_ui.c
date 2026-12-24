@@ -20,6 +20,7 @@
 #include "system_manager/system_manager.h"
 #include "touchscreen/xpt2046_driver.h"
 #include "ui_text.h"
+#include "vault/vault_board.h"
 #include "update_manager/update_manager.h"
 #include "web_ui/web_server.h"
 
@@ -826,6 +827,7 @@ void ui_style_slider(lv_obj_t *sl, const ui_palette_t *p) {
 static void on_back(lv_event_t *e) {
     (void)e;
     if (g_view == RLP_VIEW_DESTRUCT && ui_destruct_handle_back()) return;
+    if (g_view == RLP_VIEW_VAULT && ui_vault_handle_back()) return;
     ui_open_view(g_back_view);
 }
 
@@ -956,7 +958,10 @@ static void on_rec_rollback(lv_event_t *e) {
             return;
         }
     }
-    if (rlp_update_rollback_and_reboot() != ESP_OK) {
+    const esp_err_t rerr = rlp_update_rollback_and_reboot();
+    if (rerr == ESP_ERR_INVALID_VERSION) {
+        ui_vault_old_launcher(true);
+    } else if (rerr != ESP_OK) {
         ui_show_toast("No backup available");
     }
 }
@@ -1113,6 +1118,10 @@ void ui_open_view(rlp_view_t v) {
     } else if (v == RLP_VIEW_DESTRUCT && g_view != v && !ui_at_board()) {
         return;
     }
+    if (!force_cover) {
+        v = ui_vault_redirect(v);
+        if (v == RLP_VIEW_VAULT && g_view != v && !ui_at_board()) return;
+    }
     rlp_view_t prev = g_view;
     if (v != prev) {
         ui_apps_on_leave(prev, v);
@@ -1160,7 +1169,9 @@ void ui_open_view(rlp_view_t v) {
         case RLP_VIEW_RECOVERY:       ui_render_recovery(); break;
         case RLP_VIEW_CLOCK:          ui_render_clock(); break;
         case RLP_VIEW_DESTRUCT:       ui_render_destruct(); break;
+        case RLP_VIEW_VAULT:          ui_render_vault(); break;
     }
+    if (prev == RLP_VIEW_VAULT && v != prev) ui_vault_left();
 }
 
 void ui_apply_display_cfg(void) {
@@ -1231,7 +1242,7 @@ static bool hides_password(const lv_obj_t *ta) {
 rlp_live_state_t ui_live_state(void) {
     if (screen_asleep()) return RLP_LIVE_ASLEEP;
     /* The last typed character of a password is readable for a moment */
-    if (g_view == RLP_VIEW_DESTRUCT || hides_password(g_ta_a) || hides_password(g_ta_b) ||
+    if (g_view == RLP_VIEW_DESTRUCT || g_view == RLP_VIEW_VAULT || hides_password(g_ta_a) || hides_password(g_ta_b) ||
         hides_password(g_ta_c) || hides_password(g_ta_d)) return RLP_LIVE_PRIVATE;
     return RLP_LIVE_ON;
 }
@@ -1254,8 +1265,8 @@ static void screen_sleep(void) {
     if (!s_idle_eye) rlp_lcd_set_sleep(true);
 }
 
-/* The self-destruct and lock screens only listen to the board itself. */
-bool ui_live_input_ok(void) { return g_view != RLP_VIEW_DESTRUCT; }
+/* The self-destruct, lock and vault screens only listen to the board itself. */
+bool ui_live_input_ok(void) { return g_view != RLP_VIEW_DESTRUCT && g_view != RLP_VIEW_VAULT; }
 
 void ui_live_key(uint8_t key) {
     if (screen_asleep()) {
@@ -1287,7 +1298,7 @@ static bool any_job_busy(void) {
     rlp_data_status_t ds;
     rlp_data_get_status(&ds);
     return rlp_inst_is_busy() || rlp_launcher_bkp_is_restoring() ||
-           gs.downloading || fms.busy || ds.busy;
+           gs.downloading || fms.busy || ds.busy || rlp_vault_job_busy();
 }
 
 static void create_wake_guard(void) {
@@ -1313,6 +1324,10 @@ static void remove_wake_guard(void) {
 
 void rlp_app_ui_tick(void) {
     if (s_wipe_failed) return;
+    if (rlp_vault_leaving()) {
+        ui_vault_leave();
+        return;
+    }
     uint32_t now = lv_tick_get();
 
     /* Touch tracking for sleep, wake-swallow and autostart cancel. */
@@ -1409,7 +1424,7 @@ void rlp_app_ui_tick(void) {
             return;
         }
         g_autostart_left--;
-        g_refresh_view = true;
+        if (g_view != RLP_VIEW_VAULT) g_refresh_view = true; /* It shows the time itself */
     }
 
     if (s_sync_display) {
@@ -1479,6 +1494,8 @@ void rlp_app_ui_tick(void) {
         ui_show_toast(s_cover_grace ? "Checked in" : "Unlocked");
         ui_open_view(ui_home_view());
     }
+
+    ui_vault_tick(any_job_busy() || rlp_dl_busy() || rlp_launcher_bkp_is_busy());
 
     /* Display sleep: dim at timeout, switch backlight off 5 s later. */
     uint8_t timeout_s = rlp_cfg_get()->sleep_timeout_s;

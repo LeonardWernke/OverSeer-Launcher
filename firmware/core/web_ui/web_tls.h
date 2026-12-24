@@ -12,6 +12,8 @@
  * ESP_ERR_INVALID_STATE until ready. On failure, logs once and retries every 60 s.
  */
 esp_err_t rlp_web_tls_ensure_ready(void);
+/* Overwrites the private key in RAM, just before a restart. */
+void rlp_web_tls_forget_secrets(void);
 bool      rlp_web_tls_is_ready(void);
 
 const uint8_t *rlp_web_tls_cert_der(size_t *out_len);

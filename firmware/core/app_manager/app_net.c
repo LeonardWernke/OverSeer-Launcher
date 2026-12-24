@@ -9,10 +9,10 @@
 #include "app_manager/monitor_image.h"
 #include "esp_app_format.h"
 #include "esp_ota_ops.h"
-#include "esp_random.h"
 #include "esp_timer.h"
 #include "logging_manager/logging_manager.h"
 #include "mbedtls/sha256.h"
+#include "vault/vault.h"
 
 #define SECTOR   4096U
 #define MON_BOX  20U        /* In the monitor: address of mon_net (monitor/vectors.S) */
@@ -38,7 +38,7 @@ static esp_err_t change(const esp_partition_t *p, uint32_t at, const uint8_t *d,
 static void new_key(char key[NET_KEY_LEN]) {
     static const char kLetters[] = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-_";
     uint8_t r[NET_KEY_LEN];
-    esp_fill_random(r, sizeof(r));
+    rlp_vault_fill_random(r, sizeof(r));
     for (uint32_t i = 0; i < NET_KEY_LEN; ++i) key[i] = kLetters[r[i] & 63U];
 }
 

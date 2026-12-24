@@ -487,6 +487,27 @@ def test_hardening_invariants() -> None:
         "Only backups recorded by this board may be deleted"
     assert "ota->max_launcher_bytes" in gh_c
 
+    # 22. Vault: no app starts without cleaning RAM, only the screen controls it, nothing secret is logged
+    vault = ROOT / "firmware" / "core" / "vault"
+    core_c, plain_c, board_c = ((vault / n).read_text() for n in ("vault.c", "vault_plain.c", "vault_board.c"))
+    for fn in ("static esp_err_t start_wide_app(", "static esp_err_t switch_to_other_slot_and_reboot("):
+        body = upd_c.split(fn, 1)[1].split("\n}\n", 1)[0]
+        assert "rlp_vault_restart();" in body and "esp_restart()" not in body, fn
+    assert "esp_register_shutdown_handler(clean_ram)" in board_c
+    # Launchers without this text are refused while the vault is on, so each new one must have it.
+    mark = re.search(r'k_mark\[\] = "([^"]+)"', (vault / "vault_extra.c").read_text()).group(1)
+    assert f'kPre[] = "{mark}"' in core_c
+    fw_bin = ROOT / ".pio" / "build" / "cyd_2432s024r_phase1" / "firmware.bin"
+    assert not fw_bin.is_file() or mark.encode() in fw_bin.read_bytes()
+    commit = upd_c.split("esp_err_t rlp_update_stage_commit(", 1)[1].split("\n}\n", 1)[0]
+    assert commit.index("rlp_vault_check_launcher(") < commit.index("esp_ota_set_boot_partition(")
+    for word in ("rlp_vault_job_start", "rlp_vault_unlock", "rlp_vault_turn_", "rlp_vault_change", "rlp_vault_card_delete"):
+        assert word not in web_c, f"{word}: the web page must not control the vault"
+    for name, src in (("vault.c", core_c), ("vault_plain.c", plain_c), ("vault_board.c", board_c)):
+        for call in re.findall(r"rlp_log_event\((.*?)\);", src, re.S):
+            assert not re.search(r"\b(pass|key|buf|kek|again|g->a|g->b|out|data)\b(?!\w)", re.sub(r'"[^"]*"', "", call)), f"{name}: {call}"
+    for bad in ("esp_efuse", "nvs_flash_secure", "esp_flash_encrypt"):
+        assert bad not in core_c + plain_c + board_c
     print("  PASS hardening invariants (ota_txn_logic, boot_logic, drill guard, fail-closed OTA, P-256/bak, HTTPS Web auth/CSRF/XSS, no serial PIN, RAM Wi-Fi, physical wipe, SD firmware/slots, home layout/move-home/SD backup, SD HAL, brand, repo, .gitignore)")
 
 

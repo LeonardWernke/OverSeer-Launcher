@@ -21,6 +21,7 @@
 #include "hardware_manager/hardware_manager.h"
 #include "logging_manager/logging_manager.h"
 #include "mbedtls/sha256.h"
+#include "mbedtls/platform_util.h"
 #include "network_manager/http_stream.h"
 #include "network_manager/network_manager.h"
 #include "rlp_brand.h"
@@ -223,7 +224,7 @@ static esp_err_t https_get_text(const char *url, http_text_ctx_t *ctx, int *out_
         esp_http_client_handle_t c = esp_http_client_init(&cfg);
         if (!c) {
             rlp_http_turn_give();
-            memset(pat, 0, sizeof(pat));
+            mbedtls_platform_zeroize(pat, sizeof(pat));
             if (out_err) snprintf(out_err, err_len, "HTTP init");
             return ESP_FAIL;
         }
@@ -235,7 +236,7 @@ static esp_err_t https_get_text(const char *url, http_text_ctx_t *ctx, int *out_
             char auth[144];
             snprintf(auth, sizeof(auth), "Bearer %s", pat);
             esp_http_client_set_header(c, "Authorization", auth);
-            memset(auth, 0, sizeof(auth));
+            mbedtls_platform_zeroize(auth, sizeof(auth));
         }
 
         err = esp_http_client_perform(c);
@@ -247,7 +248,7 @@ static esp_err_t https_get_text(const char *url, http_text_ctx_t *ctx, int *out_
         if (ctx->oom || ctx->overflow || ctx->bad_content_type) break;
         if (status >= 400 && status < 500) break; /* Never retry client errors or rate limits */
     }
-    memset(pat, 0, sizeof(pat));
+    mbedtls_platform_zeroize(pat, sizeof(pat));
     if (out_status) *out_status = status;
 
     xSemaphoreTake(s_lock, portMAX_DELAY);
@@ -891,7 +892,8 @@ static void download_task(void *arg) {
     esp_err_t cerr = rlp_update_stage_commit(&cand);
     if (cerr != ESP_OK) {
         snprintf(logline, sizeof(logline), "COMMIT_ERR %s %s", s_dl_target.tag, esp_err_to_name(cerr));
-        snprintf(ui_msg, sizeof(ui_msg), "Verify err: %s", esp_err_to_name(cerr));
+        if (cerr == ESP_ERR_NOT_ALLOWED) snprintf(ui_msg, sizeof(ui_msg), "Turn the vault off first");
+        else snprintf(ui_msg, sizeof(ui_msg), "Verify err: %s", esp_err_to_name(cerr));
         abort_download(false, ctx.written, sha_pref, ki.key_id, sig_str,
                        esp_err_to_name(cerr), logline, NULL, NULL, ui_msg);
         vTaskDelete(NULL);

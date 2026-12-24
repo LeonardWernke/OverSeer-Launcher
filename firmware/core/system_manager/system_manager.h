@@ -51,6 +51,8 @@ bool     rlp_sys_should_enter_safe_mode(void);
 bool rlp_sys_is_crash_reset(int reset_reason);
 void rlp_sys_safe_restart(const char *reason);
 esp_err_t rlp_sys_wipe_device(void);
+/* Overwrites a file on the SD card, then deletes it. False: it is still there or was not overwritten. */
+bool rlp_sys_shred_file(const char *path);
 /* The same, and it also deletes /overseer, /firmware and /launcher on the SD card.
  * whole_card: everything on the card, also files that are not from OverSeer.
  * decoy: the screen shows an update being installed, not that the board is being erased.

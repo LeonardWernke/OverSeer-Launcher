@@ -7,6 +7,8 @@
 #include "network_manager/network_logic.h"
 #include "nvs.h"
 #include "nvs_flash.h"
+#include "mbedtls/platform_util.h"
+#include "vault/vault.h"
 
 #define RLP_NVS_NS       "rlp_cfg"
 #define RLP_NVS_SEC_NS   "rlp_sec"
@@ -22,6 +24,50 @@
 
 static rlp_config_t s_cfg;
 static bool s_clean = false;
+static bool s_nets_lost = false; /* The networks in the vault could not be read */
+
+static void drop_networks(rlp_config_t *c) {
+    memset(c->saved_nets, 0, sizeof(c->saved_nets));
+    c->saved_net_count = 0;
+    rlp_cfg_sanitize(c);
+}
+
+/* While the vault is locked nothing is written: the networks in RAM are missing, not deleted. */
+static esp_err_t nets_to_vault(void) {
+    if (rlp_vault_locked() || (s_nets_lost && s_cfg.saved_net_count == 0U)) return ESP_OK;
+    rlp_secret_nets_t *n = malloc(sizeof(*n));
+    if (!n) return ESP_ERR_NO_MEM;
+    n->count = s_cfg.saved_net_count;
+    memcpy(n->nets, s_cfg.saved_nets, sizeof(n->nets));
+    const esp_err_t err = rlp_vault_set(RLP_SECRET_NETS, n, sizeof(*n));
+    mbedtls_platform_zeroize(n, sizeof(*n));
+    free(n);
+    return err;
+}
+
+void rlp_cfg_vault_opened(void) {
+    rlp_secret_nets_t *n = malloc(sizeof(*n));
+    size_t len = sizeof(*n);
+    const esp_err_t err = n ? rlp_vault_get(RLP_SECRET_NETS, n, &len) : ESP_ERR_NO_MEM;
+    s_nets_lost = err != ESP_OK && err != ESP_ERR_NOT_FOUND;
+    if (err == ESP_OK && len == sizeof(*n) && n->count <= RLP_MAX_SAVED_NETS) {
+        for (size_t i = 0; i < RLP_MAX_SAVED_NETS; ++i) {
+            n->nets[i].ssid[sizeof(n->nets[i].ssid) - 1U] = '\0';
+            n->nets[i].password[sizeof(n->nets[i].password) - 1U] = '\0';
+        }
+        memcpy(s_cfg.saved_nets, n->nets, sizeof(s_cfg.saved_nets));
+        s_cfg.saved_net_count = n->count;
+        rlp_cfg_sanitize(&s_cfg);
+    }
+    if (n) mbedtls_platform_zeroize(n, sizeof(*n));
+    free(n);
+    if (s_nets_lost) rlp_log_event(RLP_LOG_ERR, "cfg", "Saved networks not readable: %s", esp_err_to_name(err));
+}
+
+void rlp_cfg_forget_secrets(void) {
+    mbedtls_platform_zeroize(s_cfg.saved_nets, sizeof(s_cfg.saved_nets));
+    s_cfg.saved_net_count = 0;
+}
 
 rlp_config_t *rlp_cfg_get(void) { return &s_cfg; }
 bool rlp_cfg_loaded_cleanly(void) { return s_clean; }
@@ -121,8 +167,23 @@ static esp_err_t save_config(bool keep_prev) {
         nvs_set_blob(h, RLP_NVS_KEY_PREV, &old_blob, sizeof(old_blob));
     }
 
-    err = nvs_set_blob(h, RLP_NVS_KEY_BLOB, &s_cfg, sizeof(s_cfg));
-    if (err == ESP_OK && !keep_prev) err = nvs_set_blob(h, RLP_NVS_KEY_PREV, &s_cfg, sizeof(s_cfg));
+    /* With the vault on, the networks go there and never into these settings. */
+    rlp_config_t *bare = NULL;
+    if (rlp_vault_on()) {
+        bare = malloc(sizeof(*bare));
+        if (!bare) {
+            nvs_close(h);
+            return ESP_ERR_NO_MEM;
+        }
+        *bare = s_cfg;
+        drop_networks(bare);
+        err = nets_to_vault();
+    }
+    const rlp_config_t *out = bare ? bare : &s_cfg;
+    if (err == ESP_OK) err = nvs_set_blob(h, RLP_NVS_KEY_BLOB, out, sizeof(*out));
+    if (err == ESP_OK && !keep_prev) err = nvs_set_blob(h, RLP_NVS_KEY_PREV, out, sizeof(*out));
+    if (bare) mbedtls_platform_zeroize(bare, sizeof(*bare));
+    free(bare);
     if (err == ESP_OK) err = nvs_commit(h);
     nvs_close(h);
     if (err == ESP_OK) {
@@ -166,12 +227,6 @@ static bool read_backup(rlp_config_t *c) {
     return n == sizeof(*c) && rlp_cfg_validate(c);
 }
 
-static void drop_networks(rlp_config_t *c) {
-    memset(c->saved_nets, 0, sizeof(c->saved_nets));
-    c->saved_net_count = 0;
-    rlp_cfg_sanitize(c);
-}
-
 /* The backup holds no Wi-Fi networks: a forgotten password must not stay in a file. */
 esp_err_t rlp_cfg_backup_to_storage(void) {
     rlp_config_t *c = malloc(sizeof(*c));
@@ -212,7 +267,37 @@ void rlp_cfg_clean_old_backup(void) {
     free(c);
 }
 
+/* Texts in the vault have a fixed length, so the record does not show how long they are. */
+static esp_err_t vault_put_text(rlp_secret_t id, const char *text, size_t size) {
+    char b[RLP_SECRET_PAT_LEN] = {0};
+    const size_t n = strlen(text);
+    if (n == 0U) return rlp_vault_del(id);
+    if (n >= size || size > sizeof(b)) return ESP_ERR_INVALID_SIZE;
+    memcpy(b, text, n);
+    const esp_err_t err = rlp_vault_set(id, b, size);
+    mbedtls_platform_zeroize(b, sizeof(b));
+    return err;
+}
+
+static bool vault_get_text(rlp_secret_t id, char *out, size_t cap) {
+    char b[RLP_SECRET_PAT_LEN] = {0};
+    size_t n = sizeof(b);
+    bool ok = rlp_vault_get(id, b, &n) == ESP_OK && n > 0U;
+    if (ok) {
+        b[n - 1U] = '\0';
+        ok = strlen(b) < cap && b[0] != '\0';
+        if (ok) strcpy(out, b);
+    }
+    mbedtls_platform_zeroize(b, sizeof(b));
+    return ok;
+}
+
 esp_err_t rlp_sec_set_github_token(const char *token) {
+    if (rlp_vault_on()) {
+        const esp_err_t ve = vault_put_text(RLP_SECRET_PAT, token ? token : "", RLP_SECRET_PAT_LEN);
+        if (ve == ESP_OK) rlp_log_event(RLP_LOG_INFO, "sec", "GitHub token updated (present=%d)", (token && token[0]) ? 1 : 0);
+        return ve;
+    }
     nvs_handle_t h = 0;
     esp_err_t err = nvs_open(RLP_NVS_SEC_NS, NVS_READWRITE, &h);
     if (err != ESP_OK) return err;
@@ -228,6 +313,12 @@ esp_err_t rlp_sec_set_github_token(const char *token) {
 }
 
 bool rlp_sec_has_github_token(void) {
+    if (rlp_vault_on()) {
+        char b[RLP_SECRET_PAT_LEN];
+        const bool yes = vault_get_text(RLP_SECRET_PAT, b, sizeof(b));
+        mbedtls_platform_zeroize(b, sizeof(b));
+        return yes;
+    }
     nvs_handle_t h = 0;
     if (nvs_open(RLP_NVS_SEC_NS, NVS_READONLY, &h) != ESP_OK) return false;
     size_t sz = 0;
@@ -239,6 +330,7 @@ bool rlp_sec_has_github_token(void) {
 bool rlp_sec_get_github_token(char *out_buf, size_t out_len) {
     if (!out_buf || out_len < 2) return false;
     out_buf[0] = '\0';
+    if (rlp_vault_on()) return vault_get_text(RLP_SECRET_PAT, out_buf, out_len);
     nvs_handle_t h = 0;
     if (nvs_open(RLP_NVS_SEC_NS, NVS_READONLY, &h) != ESP_OK) return false;
     size_t sz = out_len;
@@ -253,6 +345,7 @@ esp_err_t rlp_sec_clear_github_token(void) {
 
 esp_err_t rlp_sec_set_web_pin(const char *pin) {
     if (!rlp_netl_pin_ok(pin)) return ESP_ERR_INVALID_ARG;
+    if (rlp_vault_on()) return vault_put_text(RLP_SECRET_PIN, pin, RLP_SECRET_PIN_LEN);
     nvs_handle_t h = 0;
     esp_err_t err = nvs_open(RLP_NVS_SEC_NS, NVS_READWRITE, &h);
     if (err != ESP_OK) return err;
@@ -271,6 +364,11 @@ bool rlp_sec_has_custom_web_pin(void) {
 bool rlp_sec_get_web_pin(char *out_buf, size_t out_len) {
     if (!out_buf || out_len < 7) return false;
     out_buf[0] = '\0';
+    if (rlp_vault_on()) {
+        if (vault_get_text(RLP_SECRET_PIN, out_buf, out_len) && rlp_netl_pin_ok(out_buf)) return true;
+        out_buf[0] = '\0';
+        return false;
+    }
     nvs_handle_t h = 0;
     if (nvs_open(RLP_NVS_SEC_NS, NVS_READONLY, &h) != ESP_OK) return false;
     size_t sz = out_len;
@@ -282,6 +380,7 @@ bool rlp_sec_get_web_pin(char *out_buf, size_t out_len) {
 }
 
 esp_err_t rlp_sec_clear_web_pin(void) {
+    if (rlp_vault_on()) return rlp_vault_del(RLP_SECRET_PIN);
     nvs_handle_t h = 0;
     esp_err_t err = nvs_open(RLP_NVS_SEC_NS, NVS_READWRITE, &h);
     if (err != ESP_OK) return err;

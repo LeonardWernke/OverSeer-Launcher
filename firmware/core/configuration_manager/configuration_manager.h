@@ -14,6 +14,10 @@ void      rlp_cfg_clean_old_backup(void);
 esp_err_t rlp_cfg_restore_from_storage(void);
 rlp_config_t *rlp_cfg_get(void);
 bool rlp_cfg_loaded_cleanly(void);
+/* The passphrase was right: takes the saved networks from the vault. UI task only. */
+void rlp_cfg_vault_opened(void);
+/* Overwrites the networks in RAM, just before a restart. */
+void rlp_cfg_forget_secrets(void);
 
 /* Isolated secure credential storage (never logged/backed up/exported!) */
 esp_err_t rlp_sec_set_github_token(const char *token);

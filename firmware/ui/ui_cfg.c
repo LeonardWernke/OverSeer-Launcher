@@ -21,6 +21,7 @@
 #include "update_manager/crypto_verify.h"
 #include "update_manager/ota_txn.h"
 #include "update_manager/update_manager.h"
+#include "vault/vault.h"
 #include "board.h"
 #include "network_manager/http_stream.h"
 #include "web_ui/web_server.h"
@@ -32,7 +33,7 @@
 #else
 #define RLP_HAS_LCD_BOOST 0
 #endif
-#define ADV_ROWS (16U + (RLP_HAS_LCD_BOOST ? 1U : 0U) + (RLP_HAS_APP_FIX ? 4U : 0U) + (RLP_HAS_RGB ? 1U : 0U))
+#define ADV_ROWS (17U + (RLP_HAS_LCD_BOOST ? 1U : 0U) + (RLP_HAS_APP_FIX ? 4U : 0U) + (RLP_HAS_RGB ? 1U : 0U))
 static uint16_t s_set_pg      = 0;
 static uint16_t s_adv_pg      = 0;
 static uint16_t s_wifi_pg     = 0;
@@ -1066,7 +1067,9 @@ static void on_upd_rollback(lv_event_t *e) {
             return;
         }
     }
-    if (rlp_update_rollback_and_reboot() != ESP_OK) ui_show_toast("No backup available");
+    const esp_err_t err = rlp_update_rollback_and_reboot();
+    if (err == ESP_ERR_INVALID_VERSION) ui_vault_old_launcher(true);
+    else if (err != ESP_OK) ui_show_toast("No backup available");
 }
 
 void ui_render_update(void) {
@@ -1269,7 +1272,7 @@ static void on_adv_reset(lv_event_t *e) {
     ui_apply_display_cfg();
     rlp_lcd_set_brightness(rlp_cfg_get()->brightness);
     lv_obj_invalidate(lv_scr_act());
-    ui_show_toast("Settings reset");
+    ui_show_toast(rlp_vault_locked() ? "Reset. The locked vault stays" : "Settings reset");
     g_refresh_view = true;
 }
 static void on_adv_wipe(lv_event_t *e) {
@@ -1393,6 +1396,7 @@ void ui_render_advanced(void) {
         { "Web: live screen", kLive[rlp_pref_get(RLP_PREF_LIVE) % 3U], RLP_VIEW_ADVANCED, on_adv_live },
         { "Recovery",            "Open",  RLP_VIEW_RECOVERY,     NULL },
         { "Lock, self-destruct", v_sd,    RLP_VIEW_DESTRUCT,     NULL },
+        { "Secrets vault", !rlp_vault_on() ? "Off" : rlp_vault_locked() ? "Locked" : "On", RLP_VIEW_VAULT, NULL },
         { "Reset settings",      "Clear", RLP_VIEW_ADVANCED,     on_adv_reset },
         { "Wipe device",         "Erase", RLP_VIEW_ADVANCED,     on_adv_wipe },
     };

@@ -13,6 +13,7 @@
 #include "logging_manager/logging_manager.h"
 #include "nvs_flash.h"
 #include "storage/sd_driver.h"
+#include "vault/vault_board.h"
 
 static rlp_storage_info_t s_info;
 
@@ -62,6 +63,7 @@ esp_err_t rlp_storage_init(void) {
     s_info.nvs_ok = (err == ESP_OK);
     rlp_log_event(s_info.nvs_ok ? RLP_LOG_INFO : RLP_LOG_ERR, "stor",
                   "NVS: %s", esp_err_to_name(err));
+    if (s_info.nvs_ok) rlp_vault_boot();
 
     err = mount_files();
     s_info.spiffs_ok = (err == ESP_OK);

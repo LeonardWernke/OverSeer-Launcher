@@ -19,6 +19,7 @@
 #include "lvgl.h"
 #include "storage_manager/launcher_backup.h"
 #include "storage_manager/sd_firmware.h"
+#include "update_manager/update_manager.h"
 
 #define UI_GAP        6
 #define UI_PAD        8
@@ -232,6 +233,15 @@ void ui_destruct_enter_cover(void);
 bool ui_destruct_in_cover(void);
 bool ui_destruct_handle_back(void);
 void ui_destruct_update_grace(uint32_t grace_s, bool lock);
+
+/* Vault (ui_vault.c) */
+void       ui_render_vault(void);
+rlp_view_t ui_vault_redirect(rlp_view_t v); /* Locked: the passphrase comes before what needs the secrets */
+bool       ui_vault_handle_back(void);
+void       ui_vault_left(void);
+void       ui_vault_leave(void);
+void       ui_vault_tick(bool busy);
+void       ui_vault_old_launcher(bool rollback); /* Refused: warns, and offers to turn the vault off */
 
 /* False, with a message, when the tap came from the web page. For whatever the web page must not do. */
 bool ui_at_board(void);

@@ -92,6 +92,35 @@ What it cannot do:
 - The card has to be in the board. With several large saved apps the erasing can take a minute or more.
 - Someone who takes the board can keep it without power, or read the flash with a USB cable.
 
+## Secrets vault
+Without the vault, saved passwords are readable in the board's memory, for anyone with a USB cable and for every installed app. The vault encrypts them with a passphrase: Wi-Fi networks, hotspot, web PIN, GitHub token and the keys of the board. It is off until you turn it on. It has not been tested on a board yet.
+
+**Turn on:** **Settings > Advanced > Secrets vault > Turn on**.
+
+1. If the SD card has saved app settings, OverSeer offers to delete them: they are not encrypted and may hold passwords.
+2. The board shows **six random words**. Write them down on paper, then tap **Use** and type them in. **Others** shows new words. **My own** lets you choose: five or more random words, at least 16 characters, not only digits, not the code of the lock.
+3. Keep the paper in a safe place, not with the board. **Nobody can recover a forgotten passphrase.** Only **Wipe device** helps then, and it erases everything.
+4. The board restarts, erases the old copies and asks for the passphrase. Do not unplug it meanwhile. If the power fails, it goes on at the next start.
+
+**At each start**, also after RESET from an app, OverSeer asks for the passphrase. **Skip** goes on without it: apps, files and settings work, but Wi-Fi, the hotspot and the web page stay off. Enter it later by opening **Wi-Fi** or **Secrets vault**. After five wrong tries you have to wait.
+
+**Autostart** still works: the time runs on the passphrase screen, and a touch stops it. **Remote lock and erase** work only after the passphrase. The right passphrase also counts as a check-in for the self-destruct timer. If that timer runs out while the vault is locked and the board does not know the time, the board locks and erases nothing.
+
+**Lock now** closes the vault again with a restart. **Auto** does the same after 10, 30 or 60 minutes without use; it is off at first. After that the web page is gone until somebody enters the passphrase at the board.
+
+**Change passphrase** and **Turn vault off** are in the same place and ask for the passphrase. After turning it off, all passwords are readable again.
+
+What it cannot do:
+
+- A fake launcher can steal the passphrase. If a stranger had the board, check it first with `python scripts/check_board.py --port COM3`, or flash OverSeer again.
+- While the vault is open, someone who holds the running board may be able to read its memory. Lock the vault or cut the power before you leave the board alone.
+- A weak passphrase can be guessed on a computer by someone who copied the memory.
+- Apps, their data and the files on the SD card are not encrypted.
+
+**Older launcher:** if you restore a launcher copy that does not know the vault, OverSeer warns you. Turn the vault off first.
+
+The words come from the [EFF short word list](https://www.eff.org/dice) (CC BY 3.0 US). More: [Security model](SECURITY_MODEL.md#secrets-vault).
+
 ## Web access
 
 1. **Settings > Web access**: choose **Wi-Fi** or **Hotspot**. The screen shows the address, the PIN and the certificate fingerprint. For the hotspot it also shows the network name and password. **Edit** changes them, makes a new random password, or hides the name. If the hotspot is on, it starts again and your devices have to join again. The web page has the same settings on its **Wi-Fi** tab.
