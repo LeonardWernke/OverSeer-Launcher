@@ -19,6 +19,7 @@ from build_monitor import tools
 
 ROOT = Path(__file__).resolve().parents[1]
 SRC = ROOT / "app_net" / "module.c"
+CRYPT = ROOT / "app_net" / "crypt.h"
 PAGE = ROOT / "tools" / "app_screen.html"
 HEADER = ROOT / "firmware" / "core" / "app_manager" / "net_image.h"
 BASE, OTHER = 0x400D0000, 0x40210000
@@ -30,7 +31,7 @@ AT_KEY = AT_BOX + 1
 
 def source_hash() -> str:
     h = hashlib.sha256()
-    for f in (SRC, PAGE):
+    for f in (SRC, CRYPT, PAGE):
         h.update(f.name.encode() + b"\0" + f.read_bytes().replace(b"\r\n", b"\n") + b"\0")
     return h.hexdigest()
 

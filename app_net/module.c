@@ -4,8 +4,16 @@
  * The monitor (monitor/) reads the display. This module takes what it writes into a ring and offers the same
  * web calls as scripts/app_screen.py, so the same page shows the picture:
  *   GET /         the page
+ *   GET /hello    16 random bytes for the next session
  *   GET /stream   the picture, with the header X-Key
- *   POST /key?c=  one letter for the monitor, with the header X-Key
+ *   POST /key     one letter for the monitor, with the header X-Key
+ *
+ * Everything but the page itself is encrypted (crypt.h). The key of the address never crosses the network:
+ *   Session key   HChaCha20(key of the address, the 16 bytes). A stream uses them up.
+ *   X-Key         42 hex digits: a number, one encrypted letter and its tag. Nonce: 1, the number, 0.
+ *                 For the stream the letter is 's', for the monitor one of its letters. Each number
+ *                 must be higher than the one before, so a request that somebody recorded does nothing.
+ *   Picture       pieces: 2 bytes length, the encrypted bytes, their tag. Nonce: 2, number of the piece, 0.
  *
  * The installer puts it behind the code of the app and fills in the table below (app_net_logic.c). It starts
  * with the app's network thread, so it runs only if the app uses Wi-Fi.
@@ -15,17 +23,24 @@
  */
 #include <stddef.h>
 #include <stdint.h>
+#include "crypt.h"
 
 #define PORT       8089U
 #define RING       4096U     /* Power of 2 */
 #define REQUEST    768U
-#define STACK_REST 3072U     /* For this code and the network functions of the app */
+#define PIECE      512U      /* Bytes of the picture that are encrypted together */
+#define STACK_REST 3584U     /* For this code and the network functions of the app */
 #define PRIORITY   3U
 #define NO_WAIT    8         /* MSG_DONTWAIT */
 #define SET_FLAGS  4         /* F_SETFL */
 #define NONBLOCK   0x4000    /* O_NONBLOCK */
-#define KEY_LEN    22U
-#define KEY_WORDS  6U
+#define KEY_WORDS  6U        /* 22 letters and zeros */
+#define PROOF      21U       /* Number, letter, tag */
+
+/* Random numbers of the chip. They are good while the radio is on, and it is when somebody asks. */
+#ifndef RANDOM
+#define RANDOM() (*(volatile uint32_t *)0x3FF75144U)
+#endif
 
 /* The order is that of net_fn_t in app_net_logic.h */
 typedef struct {
@@ -53,6 +68,13 @@ typedef struct {
     uint8_t buf[REQUEST];
     int     viewer;          /* Socket of the one who watches, -1: nobody */
     uint32_t stuck;
+    uint32_t salt[4];        /* For the next session */
+    uint32_t has_salt;
+    uint32_t key[8];         /* Of the session of the viewer */
+    uint32_t pieces;         /* Sent in this session */
+    uint32_t last;           /* Number of the last request */
+    uint8_t  piece[2U + PIECE + TAG];
+    uint32_t piece_len, piece_at;
 } work_t;
 
 #define TEXT(name, s) static const char name[] __attribute__((aligned(4), section(".rodata.text"))) = s
@@ -61,6 +83,7 @@ TEXT(k_page, "HTTP/1.1 200 OK\r\nContent-Type: text/html; charset=utf-8\r\nConte
      "Referrer-Policy: no-referrer\r\nContent-Security-Policy: default-src 'none'; script-src 'unsafe-inline'; "
      "style-src 'unsafe-inline'; connect-src 'self'; frame-ancestors 'none'; base-uri 'none'; form-action 'none'\r\n\r\n");
 TEXT(k_stream, "HTTP/1.1 200 OK\r\nContent-Type: application/octet-stream\r\n" NO_STORE "\r\n");
+TEXT(k_hello, "HTTP/1.1 200 OK\r\nContent-Type: application/octet-stream\r\nContent-Length: 16\r\n" NO_STORE "\r\n");
 TEXT(k_done, "HTTP/1.1 204 No Content\r\nConnection: close\r\n\r\n");
 TEXT(k_no_key, "HTTP/1.1 403 Forbidden\r\nContent-Length: 0\r\nConnection: close\r\n\r\n");
 TEXT(k_unknown, "HTTP/1.1 404 Not Found\r\nContent-Length: 0\r\nConnection: close\r\n\r\n");
@@ -71,53 +94,96 @@ static void words(void *to, const void *from, uint32_t bytes) {
     for (uint32_t i = 0; i < (bytes + 3U) / 4U; ++i) t[i] = f[i];
 }
 
-/* Gives up after 3 s without progress */
-static int send_all(const table_t *t, int s, const uint8_t *p, uint32_t n) {
-    for (uint32_t bad = 0; n > 0U && bad < 300U;) {
+static void pass_on(const table_t *t, work_t *w);
+
+/* Waits for somebody else. The one who watches gets the picture meanwhile. Returns the ms. */
+static uint32_t wait(const table_t *t, work_t *w) {
+    uint32_t ms = 10;
+    if (w->viewer >= 0) {
+        pass_on(t, w);
+        ms = 4;
+    }
+    t->delay(ms);
+    return ms;
+}
+
+/* Gives up after 3 s without progress, or 15 s of waiting in all */
+static int send_all(const table_t *t, work_t *w, int s, const uint8_t *p, uint32_t n) {
+    uint32_t all = 0;
+    for (uint32_t bad = 0; n > 0U && bad < 3000U && all < 15000U;) {
         const int k = t->send(s, p, n, NO_WAIT);
         if (k > 0) {
             p += k;
             n -= (uint32_t)k;
             bad = 0;
         } else {
-            t->delay(10);
-            bad++;
+            const uint32_t ms = wait(t, w);
+            bad += ms;
+            all += ms;
         }
     }
     return n == 0U;
 }
 
-static int send_flash(const table_t *t, int s, uint8_t *buf, const void *from, uint32_t n) {
+static int send_flash(const table_t *t, work_t *w, int s, const void *from, uint32_t n) {
     const uint8_t *f = from;
     while (n > 0U) {
         const uint32_t k = n < 512U ? n : 512U;
-        words(buf, f, k);
-        if (!send_all(t, s, buf, k)) return 0;
+        words(w->buf, f, k);
+        if (!send_all(t, w, s, w->buf, k)) return 0;
         f += k;
         n -= k;
     }
     return 1;
 }
-#define SEND(text) send_flash(t, s, w->buf, text, sizeof(text) - 1U)
+#define SEND(text) send_flash(t, w, s, text, sizeof(text) - 1U)
 
 /* Compares with numbers in the code: texts in flash cannot be read letter by letter */
 #define FOUR(a, b, c, d) ((uint32_t)(a) | (uint32_t)(b) << 8 | (uint32_t)(c) << 16 | (uint32_t)(d) << 24)
 static uint32_t four(const uint8_t *p) { return FOUR(p[0], p[1], p[2], p[3]); }
 static int begins(const uint8_t *p, uint32_t a, uint32_t b) { return four(p) == a && four(p + 4) == b; }
 
-/* The header "X-Key: " with the right key, in a time that says nothing about the key */
-static int allowed(const table_t *t, const uint8_t *b, uint32_t n) {
-    uint8_t key[KEY_WORDS * 4U];
-    words(key, t->key, sizeof(key));
-    for (uint32_t i = 0; i + 9U + KEY_LEN <= n; ++i) {
+static uint32_t digit(uint32_t c) {
+    if (c - '0' < 10U) return c - '0';
+    c = (c | 0x20U) - 'a';
+    return c < 6U ? c + 10U : 16U;
+}
+
+/* The proof in the header "X-Key: " */
+static int find_proof(const uint8_t *b, uint32_t n, uint8_t proof[PROOF]) {
+    for (uint32_t i = 0; i + 9U + 2U * PROOF < n; ++i) {
         const uint8_t *const h = b + i + 1U;
         if (b[i] != '\n' || (four(h) | 0x20200020U) != FOUR('x', '-', 'k', 'e') || (h[4] | 0x20U) != 'y' ||
             h[5] != ':' || h[6] != ' ') continue;
-        uint32_t diff = 0;
-        for (uint32_t k = 0; k < KEY_LEN; ++k) diff |= (uint32_t)h[7U + k] ^ key[k];
-        return diff == 0U && i + 8U + KEY_LEN < n && h[7U + KEY_LEN] == '\r';
+        for (uint32_t k = 0; k < PROOF; ++k) {
+            const uint32_t x = digit(h[7U + 2U * k]), y = digit(h[8U + 2U * k]);
+            if (x > 15U || y > 15U) return 0;
+            proof[k] = (uint8_t)(x << 4 | y);
+        }
+        return h[7U + 2U * PROOF] == '\r';
     }
     return 0;
+}
+
+/* The letter in a proof, 0: it was not made with this key. In a time that says nothing about the tag */
+static uint32_t open_proof(const uint32_t key[8], uint8_t proof[PROOF]) {
+    const uint32_t nonce[3] = { 1, c_rd(proof), 0 };
+    uint8_t tag[TAG];
+    uint32_t diff = 0;
+    c_tag(key, nonce, proof + 4, 1, tag);
+    for (uint32_t i = 0; i < TAG; ++i) diff |= (uint32_t)tag[i] ^ proof[5U + i];
+    if (diff != 0U) return 0;
+    c_xor(key, nonce, proof + 4, 1);
+    return proof[4];
+}
+
+static void next_salt(const table_t *t, work_t *w) {
+    if (w->has_salt) return;
+    for (uint32_t i = 0; i < 4U; ++i) {
+        t->delay(1); /* The chip needs a moment to collect noise */
+        w->salt[i] = RANDOM();
+    }
+    w->has_salt = 1;
 }
 
 static void end_viewer(const table_t *t, work_t *w) {
@@ -130,12 +196,12 @@ static void answer(const table_t *t, work_t *w, int s) {
     uint8_t *const b = w->buf;
     uint32_t n = 0;
     int whole = 0;
-    for (uint32_t waited = 0; waited < 100U && !whole && n < REQUEST;) {
+    uint8_t proof[PROOF];
+    for (uint32_t waited = 0; waited < 1000U && !whole && n < REQUEST;) {
         const int k = t->recvfrom(s, b + n, REQUEST - n, NO_WAIT, 0, 0);
         if (k == 0) break;
         if (k < 0) {
-            t->delay(10);
-            waited++;
+            waited += wait(t, w);
             continue;
         }
         n += (uint32_t)k;
@@ -146,14 +212,28 @@ static void answer(const table_t *t, work_t *w, int s) {
         return;
     }
     if (begins(b, FOUR('G', 'E', 'T', ' '), FOUR('/', ' ', 'H', 'T'))) {
-        if (SEND(k_page)) send_flash(t, s, b, (const void *)t->page, t->page_len);
+        if (SEND(k_page)) send_flash(t, w, s, (const void *)t->page, t->page_len);
+    } else if (begins(b, FOUR('G', 'E', 'T', ' '), FOUR('/', 'h', 'e', 'l'))) {
+        next_salt(t, w);
+        if (SEND(k_hello)) {
+            for (uint32_t i = 0; i < 4U; ++i) c_wr(b + 4U * i, w->salt[i]);
+            send_all(t, w, s, b, 16);
+        }
     } else if (begins(b, FOUR('G', 'E', 'T', ' '), FOUR('/', 's', 't', 'r'))) {
-        if (!allowed(t, b, n)) {
+        uint32_t key[8];
+        words(key, t->key, KEY_WORDS * 4U);
+        key[6] = key[7] = 0;
+        c_session(key, key, w->salt);
+        if (!w->has_salt || !find_proof(b, n, proof) || open_proof(key, proof) != 's') {
             SEND(k_no_key);
         } else {
+            w->has_salt = 0;       /* Never the same session key again */
             end_viewer(t, w);      /* The newest one watches */
             t->delay(50);          /* The monitor sees that and stops writing */
             if (SEND(k_stream)) {
+                for (uint32_t i = 0; i < 8U; ++i) w->key[i] = key[i];
+                w->pieces = w->piece_len = w->piece_at = 0;
+                w->last = c_rd(proof);
                 t->box->ring = (uint32_t)w->ring;
                 t->box->mask = RING - 1U;
                 t->box->wr = t->box->rd = t->box->key = 0;
@@ -163,11 +243,12 @@ static void answer(const table_t *t, work_t *w, int s) {
                 return;
             }
         }
-    } else if (begins(b, FOUR('P', 'O', 'S', 'T'), FOUR(' ', '/', 'k', 'e')) && four(b + 8) == FOUR('y', '?', 'c', '=')) {
-        const uint32_t c = b[12];
-        if (!allowed(t, b, n)) {
+    } else if (begins(b, FOUR('P', 'O', 'S', 'T'), FOUR(' ', '/', 'k', 'e'))) {
+        const uint32_t c = w->viewer >= 0 && find_proof(b, n, proof) && c_rd(proof) > w->last ? open_proof(w->key, proof) : 0U;
+        if (c == 0U) {
             SEND(k_no_key);
         } else {
+            w->last = c_rd(proof);
             SEND(k_done);
             if (c == 'x') t->delay(100); /* The answer goes out first: this ends the app */
             if (c == 'a' || c == 'w' || c == 'u' || c == 'f' || c == 'x') t->box->key = c;
@@ -184,18 +265,35 @@ static void pass_on(const table_t *t, work_t *w) {
         end_viewer(t, w);
         return;
     }
-    for (uint32_t i = 0; i < 4U; ++i) {
-        const uint32_t rd = t->box->rd, have = t->box->wr - rd, at = rd & (RING - 1U);
-        if (have == 0U) return;
-        const uint32_t n = have < RING - at ? have : RING - at;
-        const int k = t->send(w->viewer, w->ring + at, n, NO_WAIT);
+    for (uint32_t i = 0; i < 8U; ++i) {
+        if (w->piece_at == w->piece_len) {
+            const uint32_t rd = t->box->rd, have = t->box->wr - rd, at = rd & (RING - 1U);
+            if (have == 0U) return;
+            uint32_t n = have < RING - at ? have : RING - at;
+            if (n > PIECE) n = PIECE;
+            const uint32_t nonce[3] = { 2, w->pieces, 0 };
+            if (++w->pieces == 0U) { /* No number twice */
+                end_viewer(t, w);
+                return;
+            }
+            w->piece[0] = (uint8_t)n;
+            w->piece[1] = (uint8_t)(n >> 8);
+            for (uint32_t k = 0; k < n; ++k) w->piece[2U + k] = w->ring[at + k];
+            t->box->rd = rd + n;
+            c_xor(w->key, nonce, w->piece + 2, n);
+            c_tag(w->key, nonce, w->piece + 2, n, w->piece + 2 + n);
+            w->piece_len = 2U + n + TAG;
+            w->piece_at = 0;
+        }
+        const uint32_t left = w->piece_len - w->piece_at;
+        const int k = t->send(w->viewer, w->piece + w->piece_at, left, NO_WAIT);
         if (k <= 0) {
             if (++w->stuck > 1000U) end_viewer(t, w);
             return;
         }
         w->stuck = 0;
-        t->box->rd = rd + (uint32_t)k;
-        if ((uint32_t)k < n) return;
+        w->piece_at += (uint32_t)k;
+        if ((uint32_t)k < left) return;
     }
 }
 
@@ -205,6 +303,7 @@ static void run(void *arg) {
     work_t w;
     int door = -1;
     w.viewer = -1;
+    w.has_salt = 0;
     t->delay(3000); /* The app starts first */
     for (;;) {
         if (door < 0) {
@@ -237,6 +336,6 @@ void mod_start(void *arg) {
     const table_t *const t = &mod_table;
     const uint32_t name[1] = { FOUR('s', 'e', 'e', 'r') };
     uint32_t name0[2] = { name[0], 0 };
-    t->task_create(run, (const char *)name0, RING + REQUEST + STACK_REST, 0, PRIORITY, 0, 0);
+    t->task_create(run, (const char *)name0, sizeof(work_t) + STACK_REST, 0, PRIORITY, 0, 0);
     t->network_thread(arg);
 }

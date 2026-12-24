@@ -95,7 +95,7 @@ dialog::backdrop{background:#000a}dialog .bs{justify-content:flex-end;margin-top
 
 <main class="in">
 <div id="run" class="c" role="status" hidden><h2 id="rname"></h2><p id="rtext"></p><div class="bs"><a class="b a" id="rlink" target="_blank" rel="noopener noreferrer">Open the app's web page</a><a class="b" id="rlive" target="_blank" rel="noopener noreferrer">Live screen (OverSeer Link apps)</a><a class="b a" id="rnet" target="_blank" rel="noopener noreferrer" hidden>Show the screen over Wi-Fi</a><button class="b" id="rmon" hidden>Show the screen over USB</button></div>
-<p class="mu" id="rnett" hidden>Over Wi-Fi: the app must be in the same network as this device. If the address does not open, wait until the app is connected, or look up its new address in the router. Everybody who has the address can watch and end the app. It is not encrypted.</p>
+<p class="mu" id="rnett" hidden>Over Wi-Fi: the app must be in the same network as this device. If the address does not open, wait until the app is connected, or look up its new address in the router. Everybody who has the address can watch and end the app. The picture is encrypted.</p>
 <p class="mu" id="rnomon" hidden>This app was installed without the monitor, so its screen cannot be shown over USB. Turn on Settings &gt; Apps &gt; Monitor in new apps, then install the app again.</p>
 <h3>Back to OverSeer</h3><div class="bs"><a class="b" id="rback" target="_blank" rel="noopener noreferrer">Over Wi-Fi</a><button class="b" id="rusb" hidden>Over the USB cable</button><button class="b" id="rhide">Hide</button></div><p class="mu">The app must be in the same Wi-Fi. Its live screen and the way back over Wi-Fi exist only in apps built with OverSeer Link. With any other app, press RESET<span id="rusbt" hidden>, or use the cable if the board is plugged into this computer</span>. This page connects again by itself when OverSeer is back.</p></div>
 <div id="eye" class="eye" aria-hidden="true"><pre></pre><pre></pre><pre></pre></div>
@@ -212,7 +212,7 @@ dialog::backdrop{background:#000a}dialog .bs{justify-content:flex-end;margin-top
 <div id="amonl"><label class="k"><input id="amon" type="checkbox">Monitor in new apps</label>
 <p class="mu">Adds a small program to each app you install from now on. It shows the screen of the app over USB, and holding BOOT for 4 seconds ends the app. New, tried with few apps: if an app does not start, turn this off and install it again.</p>
 <label class="k"><input id="anet" type="checkbox">Also over the Wi-Fi of the app</label>
-<p class="mu">Works with many apps made with Arduino that join your Wi-Fi. Others get the monitor over USB only. The link is on the page after Start. The picture is not encrypted.</p></div>
+<p class="mu">Works with many apps made with Arduino that join your Wi-Fi. Others get the monitor over USB only. The link is on the page after Start. The picture is encrypted.</p></div>
 <button class="b a" id="asave">Save</button></div>
 <div class="c"><h2>Privacy</h2>
 <label class="k"><input id="pmac" type="checkbox">Private Wi-Fi address</label>
