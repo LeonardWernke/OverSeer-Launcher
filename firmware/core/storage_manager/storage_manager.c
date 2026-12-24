@@ -138,9 +138,8 @@ esp_err_t rlp_storage_write_atomic(const char *path, const void *data, size_t le
     FILE *f = fopen(tmp, "wb");
     if (!f) return ESP_FAIL;
     size_t w = len > 0 ? fwrite(data, 1, len, f) : 0;
-    fflush(f);
-    fclose(f);
-    if (w != len) {
+    /* The last bytes are written here: a full disk may only show now */
+    if (fclose(f) != 0 || w != len) {
         unlink(tmp);
         return ESP_FAIL;
     }
@@ -167,9 +166,9 @@ esp_err_t rlp_storage_copy_file(const char *src_path, const char *dst_path) {
     while ((r = fread(buf, 1, sizeof(buf), in)) > 0) {
         if (fwrite(buf, 1, r, out) != r) { ok = false; break; }
     }
-    fflush(out);
+    if (ferror(in)) ok = false;
     fclose(in);
-    fclose(out);
+    if (fclose(out) != 0) ok = false;
     if (!ok) { unlink(tmp); return ESP_FAIL; }
     unlink(dst_path);
     if (rename(tmp, dst_path) != 0) { unlink(tmp); return ESP_FAIL; }

@@ -15,6 +15,16 @@
 ### Changed
 - **The owner's code is asked once:** at the screen it then counts for five minutes from the last use, and ends when the display goes dark or the board locks. On the web page, checking in asks once per sign-in. **Erase now**, **Remove code** and unlocking always ask.
 - **The web page asks for the PIN less often:** an open page stays signed in for up to 8 hours instead of 30 minutes, and it stays signed in when you start an app or restart the board from it.
+- **Smaller launcher:** about 65 KB less on the `ESP32-2432S024R`. The fonts hold only the symbols that OverSeer shows, and drawing code for round corners, shadows and pictures is left out. The targets of the touch calibration and the scroll bars are now square.
+- **Less work in the background:** a timer that woke the processor 500 times a second is gone, the touch chip is asked less often, and files on the SD card are read in blocks of 4 KB instead of 128 bytes: 1 MB took 0.76 s instead of 1.5 s on the `ESP32-2432S024R`.
+
+### Fixed
+- The launcher could not be built for the boards with an ESP32-S3.
+- **Restoring a launcher copy** lost the data of the installed app. If that app had its own space plan, the restored launcher could also fail to start.
+- The web page asked for the PIN again after each download or internet request that needed the memory of the web server.
+- Settings backup, key files and copied files: if the last bytes could not be written, the good file was replaced by a broken one.
+- An automatic launcher copy that failed at its end left a file open.
+- The web page got `200 OK` instead of `409 Conflict` for one refused request.
 
 ## [2.4.0] — 2026-12-23 OverSeer
 ### Added

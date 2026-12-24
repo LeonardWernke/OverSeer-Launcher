@@ -13,7 +13,7 @@
 #define LV_DISP_DEF_REFR_PERIOD   25
 #define LV_INDEV_DEF_READ_PERIOD  20
 
-#define LV_TICK_CUSTOM            0   /* Driven explicitly via lv_tick_inc() from esp_timer */
+#define LV_TICK_CUSTOM            1   /* See rlp_lv_tick.h */
 
 #define LV_USE_LOG                0
 #define LV_USE_USER_DATA          1
@@ -38,7 +38,7 @@
 #define LV_USE_LINE               0
 #define LV_USE_SLIDER             1
 #define LV_USE_SWITCH             1
-#define LV_USE_FLEX               1
+#define LV_USE_FLEX               0
 #define LV_USE_GRID               0
 
 #define LV_USE_DEMO_WIDGETS       0

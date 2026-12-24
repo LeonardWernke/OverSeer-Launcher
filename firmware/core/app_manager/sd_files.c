@@ -12,6 +12,7 @@
 #include "freertos/semphr.h"
 #include "freertos/task.h"
 #include "logging_manager/logging_manager.h"
+#include "storage_manager/fast_read.h"
 #include "storage_manager/launcher_backup.h"
 #include "storage_manager/storage_manager.h"
 #include "update_manager/update_manager.h"
@@ -170,7 +171,7 @@ static esp_err_t copy_one_file(const char *src, const char *dst, uint8_t *buf,
     if (!tmp) return ESP_ERR_NO_MEM;
     snprintf(tmp, RLP_FM_PATH_MAX + 6U, "%s.part", dst);
 
-    FILE *in = fopen(src, "rb");
+    FILE *in = rlp_open_fast(src);
     if (!in) { free(tmp); return ESP_ERR_NOT_FOUND; }
     FILE *out = fopen(tmp, "wb");
     if (!out) { fclose(in); free(tmp); return ESP_FAIL; }

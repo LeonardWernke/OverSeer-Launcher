@@ -2,6 +2,7 @@ idf_component_register(
     SRCS
         "main.c"
         "../core/logging_manager/logging_manager.c"
+        "../core/logging_manager/err_names.c"
         "../core/hardware_manager/hardware_manager.c"
         "../core/configuration_manager/config_logic.c"
         "../core/configuration_manager/configuration_manager.c"
@@ -55,6 +56,9 @@ idf_component_register(
         "../drivers/touchscreen/xpt2046_driver.c"
         "../drivers/touchscreen/cap_touch.c"
         "../drivers/storage/sd_driver.c"
+        "../ui/fonts/font_12.c"
+        "../ui/fonts/font_14.c"
+        "../ui/fonts/font_20.c"
         "../ui/ui_text.c"
         "../ui/boot/eye_render.c"
         "../ui/boot/ui_boot.c"
@@ -100,8 +104,22 @@ target_compile_definitions(${COMPONENT_LIB} PRIVATE
     RLP_MIN_BOOTLOADER_MAJOR=1
 )
 
-# Build LVGL for speed. Everything else is built for size.
+# The names of all errors of ESP-IDF take 8 KB. err_names.c has those that the log needs.
+target_link_libraries(${COMPONENT_LIB} INTERFACE "-Wl,--wrap=esp_err_to_name")
+
+# Build the parts of LVGL that draw for speed. Everything else is built for size.
 idf_component_get_property(rlp_lvgl_lib lvgl__lvgl COMPONENT_LIB)
 idf_component_get_property(rlp_lvgl_dir lvgl__lvgl COMPONENT_DIR)
-file(GLOB_RECURSE rlp_lvgl_fast ${rlp_lvgl_dir}/src/*.c)
+file(GLOB rlp_lvgl_fast
+    ${rlp_lvgl_dir}/src/draw/*.c
+    ${rlp_lvgl_dir}/src/draw/sw/*.c
+    ${rlp_lvgl_dir}/src/misc/*.c
+    ${rlp_lvgl_dir}/src/font/lv_font.c
+    ${rlp_lvgl_dir}/src/font/lv_font_fmt_txt.c
+    ${rlp_lvgl_dir}/src/core/lv_refr.c
+    ${rlp_lvgl_dir}/src/core/lv_obj_draw.c
+    ${rlp_lvgl_dir}/src/core/lv_obj_pos.c
+    ${rlp_lvgl_dir}/src/core/lv_obj_style.c
+    ${rlp_lvgl_dir}/src/widgets/lv_label.c
+)
 set_source_files_properties(${rlp_lvgl_fast} TARGET_DIRECTORY ${rlp_lvgl_lib} PROPERTIES COMPILE_OPTIONS "-O2")

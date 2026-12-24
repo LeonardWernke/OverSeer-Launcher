@@ -54,9 +54,6 @@ static lv_color_t         s_buf1[RLP_LCD_WIDTH * LVGL_BUF_LINES];
 static lv_color_t         s_buf2[RLP_LCD_WIDTH * LVGL_BUF_LINES];
 static lv_disp_drv_t      s_disp_drv;
 static lv_indev_drv_t     s_indev_drv;
-static esp_timer_handle_t s_tick_timer = NULL;
-
-static void lv_tick_cb(void *arg) { (void)arg; lv_tick_inc(2); }
 
 static void lv_flush_done(void *drv) { lv_disp_flush_ready((lv_disp_drv_t *)drv); }
 
@@ -101,10 +98,6 @@ static void init_lvgl(uint8_t rot, uint8_t bright, bool *lcd_ok, bool *touch_ok)
     s_indev_drv.type = LV_INDEV_TYPE_POINTER;
     s_indev_drv.read_cb = lv_touch_cb;
     lv_indev_drv_register(&s_indev_drv);
-
-    const esp_timer_create_args_t targs = { .callback = lv_tick_cb, .name = "lv_tick" };
-    esp_timer_create(&targs, &s_tick_timer);
-    esp_timer_start_periodic(s_tick_timer, 2000);
 }
 
 void app_main(void) {

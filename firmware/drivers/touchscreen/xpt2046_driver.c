@@ -202,13 +202,14 @@ void rlp_touch_set_transform(const uint16_t cal[4], bool inv_x, bool inv_y, bool
     s_swap_xy = swap_xy;
 }
 
-bool rlp_touch_read_diag(rlp_touch_diag_t *out) {
-    return touch_raw(out);
-}
+static bool s_down = false;
+
+bool rlp_touch_is_down(void) { return s_down; }
 
 bool rlp_touch_read(int16_t *out_x, int16_t *out_y) {
     rlp_touch_diag_t d = {0};
-    if (!touch_raw(&d)) return false;
+    s_down = touch_raw(&d);
+    if (!s_down) return false;
 
     uint16_t ax = s_swap_xy ? d.raw_y : d.raw_x;
     uint16_t ay = s_swap_xy ? d.raw_x : d.raw_y;
@@ -265,7 +266,7 @@ static void draw_cal_screen(int step, int cx, int cy, bool captured, const char 
     for (int i = 0; i < 4; ++i) {
         lv_obj_t *dot = lv_obj_create(scr);
         lv_obj_set_size(dot, 12, 12);
-        lv_obj_set_style_radius(dot, LV_RADIUS_CIRCLE, 0);
+        lv_obj_set_style_radius(dot, 0, 0);
         lv_obj_set_style_border_width(dot, 1, 0);
         lv_obj_set_style_pad_all(dot, 0, 0);
         lv_color_t c = (i < step) ? lv_color_hex(0x4ADE80)
@@ -282,12 +283,12 @@ static void draw_cal_screen(int step, int cx, int cy, bool captured, const char 
     lv_obj_set_style_text_color(skip, lv_color_hex(0x64748B), 0);
     lv_obj_align(skip, LV_ALIGN_CENTER, 0, 50);
 
-    /* Corner target ring + crosshair */
+    /* Corner target box + crosshair */
     uint32_t tc = captured ? 0x4ADE80 : c_ac;
     lv_obj_t *ring = lv_obj_create(scr);
     lv_obj_set_size(ring, 30, 30);
     lv_obj_set_pos(ring, cx - 15, cy - 15);
-    lv_obj_set_style_radius(ring, LV_RADIUS_CIRCLE, 0);
+    lv_obj_set_style_radius(ring, 0, 0);
     lv_obj_set_style_bg_opa(ring, LV_OPA_TRANSP, 0);
     lv_obj_set_style_border_width(ring, 2, 0);
     lv_obj_set_style_border_color(ring, lv_color_hex(tc), 0);
@@ -307,7 +308,7 @@ static void draw_cal_screen(int step, int cx, int cy, bool captured, const char 
     lv_obj_t *center = lv_obj_create(scr);
     lv_obj_set_size(center, 6, 6);
     lv_obj_set_pos(center, cx - 3, cy - 3);
-    lv_obj_set_style_radius(center, LV_RADIUS_CIRCLE, 0);
+    lv_obj_set_style_radius(center, 0, 0);
     lv_obj_set_style_bg_color(center, lv_color_hex(0xFFFFFF), 0);
     lv_obj_set_style_border_width(center, 0, 0);
 

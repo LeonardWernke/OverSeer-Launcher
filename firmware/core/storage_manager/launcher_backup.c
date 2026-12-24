@@ -1,5 +1,6 @@
 #include "storage_manager/launcher_backup.h"
 #include "app_manager/app_install.h"
+#include "app_manager/app_space.h"
 
 #include <stdio.h>
 #include <stdlib.h>
@@ -15,6 +16,7 @@
 #include "logging_manager/logging_manager.h"
 #include "mbedtls/sha256.h"
 #include "nvs.h"
+#include "storage_manager/fast_read.h"
 #include "storage_manager/storage_manager.h"
 #include "update_manager/update_manager.h"
 
@@ -254,13 +256,14 @@ static void auto_backup_task(void *arg) {
         vTaskDelay(1);
     }
 
-    if (fflush(f) != 0 || fclose(f) != 0) {
+    const bool flushed = fflush(f) == 0;
+    if (fclose(f) != 0 || !flushed) {
         finish_auto(ctx, buf, NULL, true, ESP_FAIL, "SD flush failed");
         return;
     }
 
     /* Read the written .part file back and compare SHA-256 against flash before renaming. */
-    f = fopen(ctx->part_path, "rb");
+    f = rlp_open_fast(ctx->part_path);
     if (!f) {
         finish_auto(ctx, buf, NULL, true, ESP_FAIL, "SD verify open err");
         return;
@@ -373,7 +376,7 @@ static void restore_task(void *arg) {
         return;
     }
 
-    FILE *f = fopen(ctx->path, "rb");
+    FILE *f = rlp_open_fast(ctx->path);
     if (!f) {
         finish_restore(ctx, NULL, NULL, false, false, ESP_FAIL, 0,
                        "Cannot open backup");
@@ -387,9 +390,23 @@ static void restore_task(void *arg) {
         return;
     }
 
+    /* The copy is staged in the app space, so the installed app and its data go away. */
+    const esp_err_t oe = rlp_inst_save_old_data();
+    if (oe != ESP_OK && oe != ESP_ERR_NOT_FOUND) {
+        finish_restore(ctx, buf, f, false, false, oe, 0,
+                       "App data not saved");
+        return;
+    }
     if (rlp_inst_keep_app() != ESP_OK) {
         finish_restore(ctx, buf, f, false, false, ESP_FAIL, 0,
                        "Installed app not saved");
+        return;
+    }
+    /* With the space plan of the app, the slot in the partition table can be smaller than the launcher:
+     * the bootloader would not start it. */
+    if (rlp_space_reset() != ESP_OK) {
+        finish_restore(ctx, buf, f, false, false, ESP_FAIL, 0,
+                       "Space reset failed");
         return;
     }
     if (rlp_update_stage_begin(ctx->rec.size_bytes) != ESP_OK) {

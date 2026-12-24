@@ -18,6 +18,7 @@ static rlp_log_entry_t   s_ring[RLP_LOG_RING_CAP];
 static size_t s_head = 0;
 static size_t s_count = 0;
 static bool   s_file_enabled = false;
+static long   s_file_size = -1; /* Of the log file, -1: not known yet */
 
 static const char *level_str(rlp_log_level_t lvl) {
     switch (lvl) {
@@ -38,6 +39,7 @@ void rlp_log_init(void) {
 
 void rlp_log_enable_file(bool enabled) {
     s_file_enabled = enabled;
+    s_file_size = -1; /* The file may be new or gone */
 }
 
 void rlp_log_event(rlp_log_level_t level, const char *tag, const char *fmt, ...) {
@@ -73,13 +75,17 @@ void rlp_log_event(rlp_log_level_t level, const char *tag, const char *fmt, ...)
     if (s_file_enabled) {
         struct stat st;
         const char *mode = "a";
-        if (stat(RLP_BOOT_LOG_PATH, &st) == 0 && st.st_size > RLP_BOOT_LOG_MAX_BYTES) {
+        /* Looking a file up is slow in SPIFFS, and this runs for every line. Only this function writes it. */
+        if (s_file_size < 0) s_file_size = stat(RLP_BOOT_LOG_PATH, &st) == 0 ? (long)st.st_size : 0;
+        if (s_file_size > RLP_BOOT_LOG_MAX_BYTES) {
             mode = "w";  /* Rotate on size cap to protect SPIFFS space */
+            s_file_size = 0;
         }
         FILE *f = fopen(RLP_BOOT_LOG_PATH, mode);
         if (f) {
-            fprintf(f, "[%lu] [%s] [%s] %s\n",
-                    (unsigned long)ms, level_str(level), tag_buf, buf);
+            const int n = fprintf(f, "[%lu] [%s] [%s] %s\n",
+                                  (unsigned long)ms, level_str(level), tag_buf, buf);
+            if (n > 0) s_file_size += n;
             fclose(f);
         }
     }

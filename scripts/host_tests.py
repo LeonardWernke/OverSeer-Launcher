@@ -597,6 +597,27 @@ def test_boards() -> None:
     print(f"  PASS boards ({len(names)})")
 
 
+def test_fonts() -> None:
+    sys.path.insert(0, str(ROOT / "scripts"))
+    import build_fonts
+    known = set(build_fonts.SYMBOLS)
+    used = set()
+    for f in (ROOT / "firmware").rglob("*.[ch]"):
+        used |= set(re.findall(r"\bLV_SYMBOL_([A-Z_0-9]+)", f.read_text(encoding="utf-8")))
+    assert used <= known | {"BULLET"}, f"Not in build_fonts.py: {used - known}"
+    ui_text = (ROOT / "firmware" / "ui" / "ui_text.c").read_text(encoding="utf-8")
+    table = re.search(r"k_lv_symbol_cps\[\][^{]*\{(.*?)\};", ui_text, re.S)[1]
+    assert {int(n, 16) for n in re.findall(r"0x[0-9A-Fa-f]+", table)} == set(build_fonts.SYMBOLS.values()), \
+        "k_lv_symbol_cps and build_fonts.py differ"
+    if not build_fonts.LVGL.is_dir():
+        print("  PASS symbols; SKIP fonts (LVGL not downloaded yet)")
+        return
+    for size in build_fonts.SIZES:
+        assert build_fonts.path(size).read_text(encoding="utf-8") == build_fonts.build(size), \
+            f"font_{size}.c is old: run scripts/build_fonts.py"
+    print(f"  PASS fonts ({len(known)} symbols)")
+
+
 def main() -> None:
     print("=== OverSeer Automated Verification ===")
     sizes = test_partitions()
@@ -608,6 +629,7 @@ def main() -> None:
     test_no_non_ascii_string_literals()
     test_small_printf()
     test_boards()
+    test_fonts()
     print("ALL AUTOMATED CHECKS PASSED!")
 
 
