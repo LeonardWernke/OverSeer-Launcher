@@ -121,6 +121,8 @@ static void put_le32(uint8_t *p, uint32_t v) {
 #define VEC_USER  0x340U
 #define VEC_GAP   0x380U /* 64 unused bytes behind the handler for exceptions */
 #define MON_ADDR  0x400C0400U
+#define MON_SLOW  0x50001800U /* Its buffers in the RTC slow memory, monitor/monitor.ld */
+#define MON_SLOW_LEN 0x700U
 #define MON_ENTRY 8U     /* In the monitor: addresses for level 1 and NMI, then the place for the app's own */
 #define MON_OWN   16U
 
@@ -290,6 +292,7 @@ static void track(rlp_fix_t *f, uint8_t b) {
         if (at == f->next_hdr + 7U) {
             const uint32_t addr = le32(f->hdr), len = le32(f->hdr + 4);
             if (overlaps(addr, len, 0x400C0000U) || overlaps(addr, len, 0x3FF80000U)) f->conflict = true;
+            if (addr < MON_SLOW + MON_SLOW_LEN && addr + len > MON_SLOW) f->conflict = true;
             if (addr == VEC_ADDR && len >= RLP_FIX_VECTORS) f->vec_at = f->next_hdr + 8U + f->added;
             f->next_hdr += 8U + len;
             f->end_of_hdr = true;

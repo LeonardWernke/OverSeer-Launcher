@@ -1,15 +1,17 @@
 /* The monitor lives in the RTC fast memory of the ESP32. ESP-IDF and Arduino use at most the
  * first bytes of it. Core 0 reaches it on two buses: code from 0x400C0000, the same bytes as data
- * from 0x3FF80000. */
+ * from 0x3FF80000. The large buffers lie near the end of the RTC slow memory, of which apps use the start. */
 MEMORY {
-    code (rx)  : ORIGIN = 0x400C0400, LENGTH = 0x12A0
-    data (rw)  : ORIGIN = 0x3FF816A0, LENGTH = 0x960
+    code (rx)  : ORIGIN = 0x400C0400, LENGTH = 0x1900
+    data (rw)  : ORIGIN = 0x3FF81D00, LENGTH = 0x300
+    slow (rw)  : ORIGIN = 0x50001800, LENGTH = 0x700
 }
 ENTRY(mon_head)
 SECTIONS {
     .text : { KEEP(*(.head)) *(.literal .literal.* .text .text.*) . = ALIGN(4); } > code
     .bss (NOLOAD) : { *(.bss .bss.* COMMON) . = ALIGN(16); . += 0x100; mon_stack_top = .; } > data
     /* Stack: the deepest chain of calls takes 112 bytes, and nothing else uses it. */
+    .slow (NOLOAD) : { *(.slow) } > slow
     /DISCARD/ : { *(.comment) *(.xtensa.info) *(.xt.*) *(.eh_frame*) }
     /* Constants would need a third part. The code has none. */
     .rodata : { *(.rodata .rodata.*) } > code

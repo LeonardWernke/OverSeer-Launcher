@@ -85,6 +85,8 @@ _Static_assert(PIN_SCLK == 14 && PIN_MOSI == 13 && PIN_MISO == 12 && PIN_CS == 1
 #define ASKED_ADDR 0x50001FC0UL    /* RTC slow memory: both cores of the launcher can read it */
 #define ASKED_MARK 0x4B434142UL    /* "BACK" */
 
+#define SLOW __attribute__((section(".slow,\"aw\",@nobits#")))
+
 uint32_t mon_regs[19];
 volatile uint32_t mon_ready, mon_busy; /* vectors.S clears both before the first run */
 
@@ -110,11 +112,11 @@ static struct {
  * in the lowest byte, and for 'R' the pixels with 3 bytes each. */
 volatile struct { uint32_t on, ring, mask, wr, rd, key; } mon_net;
 static bool net;
-static uint16_t sums[LONG_SIDE];
-static uint32_t raw[PIECE * 3U / 4U]; /* As the display sends it: 3 bytes a pixel */
+static uint16_t sums[LONG_SIDE] SLOW;
+static uint32_t raw[PIECE * 3U / 4U] SLOW; /* As the display sends it: 3 bytes a pixel */
 #define px ((uint16_t *)raw)          /* The same place after pixels_of() */
 #define HEAD 6U
-static uint8_t  part[HEAD + 1U + LONG_SIDE * 2U + 10U];
+static uint8_t  part[HEAD + 1U + LONG_SIDE * 2U + 10U] SLOW;
 static uint8_t  state[HEAD + 4U];
 static const uint8_t *sending;
 
