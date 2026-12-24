@@ -1,5 +1,9 @@
 # CHANGELOG
 
+## [Unreleased]
+### Changed
+- **Faster picture of apps over Wi-Fi:** about a quarter more on the `ESP32-2432S024R`, measured with a test app. A small moving part comes about 13 instead of 10 times a second, a full picture of coloured areas 2.4 instead of 1.8 times. The display is read at 26.7 instead of 20 MHz if a check finds no difference, and the module in the app packs the rows. An app that works hard on core 0 gets less time there while somebody watches; core 1 is not affected. Apps need a new install for this.
+
 ## [2.5.0] — not released yet
 ### Added
 - **Secrets vault, off by default:** **Settings > Advanced > Secrets vault** encrypts saved Wi-Fi networks, the hotspot, the web PIN, the GitHub token and the keys of the board with a passphrase. OverSeer asks for it at each start. **Skip** goes on without Wi-Fi and web page. Turning it on erases the old unencrypted copies and offers to delete saved app settings on the SD card. Before an app starts, the secrets in memory are overwritten. If the dead man's switch runs out while the vault is locked and the clock is not set, the board locks and does not erase. The board suggests a passphrase of six random words. **Lock now** and an automatic lock close the vault again. An older launcher that does not know the vault is refused, or started only after a warning at the board. Checked on the PC, **not tested on a board yet**. Limits: [Security model](SECURITY_MODEL.md#secrets-vault).
@@ -33,6 +37,7 @@
 - **Go on** for an older launcher without the vault stayed allowed until the next restart if that launcher did not start.
 - The vault said `Not enough memory` while another job was still running.
 - Any device in the network could stop the Wi-Fi picture of an app for a second or more. Apps need a new install for this.
+- **An app could hang and restart** while its picture went out over Wi-Fi and the app did much at the same time. Tried under load on one board. Apps need a new install for this.
 - The launcher could not be built for the boards with an ESP32-S3.
 - **Restoring a launcher copy** lost the data of the installed app. If that app had its own space plan, the restored launcher could also fail to start.
 - The web page asked for the PIN again after each download or internet request that needed the memory of the web server.
