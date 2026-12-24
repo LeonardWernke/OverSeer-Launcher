@@ -15,16 +15,36 @@ static uint8_t  s_answer[60000];
 static uint32_t s_answer_n;
 static const char *s_ask;
 static uint32_t s_ask_at, s_ask_step; /* 0: silent */
-static uint8_t  s_seen[600000];        /* What the viewer gets */
+static uint8_t  s_seen[20000000];        /* What the viewer gets */
 static int      s_viewer = VIEWER, s_part; /* s_part: the viewer takes only so many bytes at once */
 static int      s_slow;               /* The guest takes one byte in so many calls, 0: all at once, -1: never */
 static uint32_t s_calls;
 static bool     s_closed;
 
+static work_t w;
+static uint32_t s_rows;
+/* Pixel x of the n-th row: noise, one colour, single pixels, short runs, small steps */
+static uint16_t colour(uint32_t n, uint32_t x) {
+    const uint32_t v = n % 5U == 0U ? (x + n) * 40503U >> 3 : n % 5U == 1U ? n : n % 5U == 2U ? (x % 7U == n % 7U) * 0xFFFFU
+                     : n % 5U == 3U ? x / 3U * 4129U : x / (1U + n % 200U) * 811U;
+    return (uint16_t)v;
+}
+/* The monitor leaves a row in each ms if there is a place */
 static void t_delay(uint32_t ms) {
-    s_ms += ms;
-    BOX[3] += ms * 20U; /* The monitor writes 20 bytes a ms */
-    if (BOX[3] - BOX[4] > RING) BOX[3] = BOX[4] + RING;
+    for (s_ms += ms; ms > 0U; --ms) {
+        if (BOX[3] - BOX[4] > BOX[2]) continue;
+        uint32_t *o = w.ring[BOX[3] & BOX[2]];
+        const uint32_t n = s_rows++, wide = n / 1000U & 1U;
+        o[0] = 'R' | wide << 8 | (n % 240U) << 16;
+        for (uint32_t x = 0; x < (wide ? 320U : 240U); ++x) {
+            const uint32_t c = colour(n, x);
+            uint8_t *p = (uint8_t *)(o + 1) + 3U * x;
+            p[0] = (uint8_t)((c >> 8 & 0xF8U) | (n & 7U));  /* The display fills the low bits with anything */
+            p[1] = (uint8_t)((c >> 3 & 0xFCU) | (n & 3U));
+            p[2] = (uint8_t)((c << 3 & 0xF8U) | (n & 7U));
+        }
+        BOX[3]++;
+    }
 }
 static int t_recv(int s, void *b, size_t n, int f, void *a, void *l) {
     (void)f; (void)a; (void)l;
@@ -72,11 +92,11 @@ static void guest(table_t *t, work_t *w, const char *ask, uint32_t step, int slo
 
 int main(void) {
     table_t t = { .delay = t_delay, .recvfrom = t_recv, .send = t_send, .close = t_close };
-    static work_t w;
     t.box = (void *)s_box;
     memcpy(t.key, "ABCDEFGHIJKLMNOPQRSTUV\0", 24);
     w.viewer = VIEWER;
     BOX[0] = 1;
+    BOX[2] = PLACES - 1U;
 
     guest(&t, &w, "", 0, 0);                                         /* Connects and says nothing */
     assert(s_sent > 15000U && s_gap <= 10U && w.viewer == VIEWER);
@@ -111,11 +131,11 @@ int main(void) {
     answer(&t, &w, 9);
     assert(w.viewer == 9 && !memcmp(s_answer, "HTTP/1.1 200", 12) && BOX[0] == 1U && BOX[3] == 0U && BOX[5] == 0U);
     s_viewer = 9;
-    for (uint32_t i = 0; i < RING; ++i) w.ring[i] = (uint8_t)(i * 7U ^ i >> 5);
-    s_sent = 0;
-    s_part = 97;
+    assert(BOX[2] == PLACES - 1U);
+    s_rows = s_sent = 0;
+    s_part = 397;
     for (int i = 0; i < 2000; ++i) wait(&t, &w);
-    uint32_t at = 0, got = 0, number = 0;
+    uint32_t at = 0, got = 0, number = 0, rows = 0;
     while (at + 2U <= s_sent) {
         const uint32_t n = s_seen[at] | (uint32_t)s_seen[at + 1U] << 8, nonce[3] = { 2, number++, 0 };
         uint8_t tag[TAG];
@@ -124,11 +144,26 @@ int main(void) {
         c_tag(w.key, nonce, s_seen + at + 2, n, tag);
         assert(!memcmp(tag, s_seen + at + 2U + n, TAG));
         c_xor(w.key, nonce, s_seen + at + 2, n);
-        for (uint32_t i = 0; i < n; ++i, ++got) assert(s_seen[at + 2U + i] == w.ring[got % RING]);
+        for (uint32_t i = 0; i < n; ++rows) {                        /* Whole packets */
+            const uint8_t *const p = s_seen + at + 2U + i;
+            const uint32_t len = p[4] | (uint32_t)p[5] << 8, wide = p[6] & 1U;
+            uint32_t a = 0, b = 0, x = 0;
+            assert(p[0] == 0xA5U && p[1] == 0x5AU && p[2] == 'R' && p[3] == rows % 240U && wide == (rows / 1000U & 1U));
+            for (uint32_t k = 2; k < 6U + len; ++k) b = (b + (a = (a + p[k]) % 255U)) % 255U;
+            assert(p[6U + len] == a && p[7U + len] == b);
+            for (uint32_t k = 7; k < 6U + len;) {
+                const uint32_t c = p[k++], same = c < 128U, count = same ? c + 1U : c - 127U;
+                for (uint32_t q = 0; q < count; ++q, ++x) assert((p[k + (same ? 0U : 2U * q)] << 8 | p[k + (same ? 1U : 2U * q + 1U)]) == colour(rows, x));
+                k += same ? 2U : 2U * count;
+            }
+            assert(x == (wide ? 320U : 240U));
+            i += 8U + len;
+        }
+        got += n;
         at += 2U + n + TAG;
     }
-    printf("  %u B of picture in %u pieces\n", got, number);
-    assert(got > 100000U);
+    printf("  %u rows, %u B of picture in %u pieces\n", rows, got, number);
+    assert(got > 100000U && rows > 1100U);
     s_part = 0;
 
     guest(&t, &w, OPEN, 500, 0);                                     /* Recorded and sent again: nothing */

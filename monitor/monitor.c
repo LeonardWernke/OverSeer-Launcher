@@ -20,7 +20,9 @@
  * Input: 'k' at least every 3 s, 'x' back to OverSeer, 'a' 'w' 'u' picture automatic, wide, upright,
  *   'f' send all rows again.
  *
- * With the module of app_net/ in the app, output and input go through mon_net instead, to the app's Wi-Fi.
+ * With the module of app_net/ in the app, output and input go through mon_net instead, to the app's Wi-Fi. The
+ * rows then go into the app's memory as the display sends them, and the module packs them: its code runs from
+ * the cache and is much faster, and the app's interrupts do not wait for it.
  */
 #include <stdbool.h>
 #include <stdint.h>
@@ -46,7 +48,9 @@
 #define FORCE_US    25000U         /* A display that is never at rest is read anyway */
 #define BUSY_US     150000U
 #define PIECE       112U           /* Pixels to pack in one run */
-#define SPI_DIVIDER 4U             /* 80 MHz / 4 = 20 MHz. On the board 26.7 MHz still read right, 40 MHz did not */
+/* 80 MHz / 3 = 26.7 MHz, or / 4 = 20 MHz if a row reads differently that way. On the board 40 MHz read wrong. */
+#define CLOCK(n) ((((n) - 1U) << SPI_CLKCNT_N_S) | (((n) / 2U - 1U) << SPI_CLKCNT_H_S) | (((n) - 1U) << SPI_CLKCNT_L_S))
+#define CHECKS      32U            /* So many rows are read both ways at first, then one after as many runs */
 #define LONG_SIDE   320U
 #define PIXELS      (240U * 320U)
 #define FIFO        120U
@@ -97,18 +101,20 @@ static struct {
     enum { LOOK, UP, DOWN } way;
     uint8_t  force;                /* 0 automatic, 1 wide, 2 upright */
     uint8_t  madctl;
-    uint8_t  fill;                 /* Number of the part that is being filled */
+    uint8_t  checks;
+    bool     slow;                 /* Only 20 MHz reads right */
     bool     watched, wide, send_state, full, boot_up, packing;
 } m;
 /* The module inside the app (app_net/module.c) watches through this instead of UART0. Both run on core 0.
- * It gives a ring of mask + 1 bytes and takes the output from there. */
+ * It gives a ring of mask + 1 places of 1 KB each and takes the output from there. A place is one word, 'R' or 'S'
+ * in the lowest byte, and for 'R' the pixels with 3 bytes each. */
 volatile struct { uint32_t on, ring, mask, wr, rd, key; } mon_net;
 static bool net;
 static uint16_t sums[LONG_SIDE];
 static uint32_t raw[PIECE * 3U / 4U]; /* As the display sends it: 3 bytes a pixel */
 #define px ((uint16_t *)raw)          /* The same place after pixels_of() */
 #define HEAD 6U
-static uint8_t  part[2][HEAD + 1U + LONG_SIDE * 2U + 10U];
+static uint8_t  part[HEAD + 1U + LONG_SIDE * 2U + 10U];
 static uint8_t  state[HEAD + 4U];
 static const uint8_t *sending;
 
@@ -133,11 +139,8 @@ static void start_sending(const uint8_t *o, uint32_t len) {
 static bool sent(void) { return m.out_at >= m.out_len + 2U; }
 
 static void send_some(void) {
-    uint32_t wr = mon_net.wr;
-    const uint32_t mask = mon_net.mask;
-    uint32_t used = net ? wr - mon_net.rd : (REG_READ(UART_STATUS_REG(0)) >> UART_TXFIFO_CNT_S) & 0xFFU;
-    const uint32_t most = net ? mask : FIFO;
-    for (; !sent() && used < most; ++used, ++m.out_at) {
+    uint32_t used = (REG_READ(UART_STATUS_REG(0)) >> UART_TXFIFO_CNT_S) & 0xFFU;
+    for (; !sent() && used < FIFO; ++used, ++m.out_at) {
         uint32_t b;
         if (m.out_at < m.out_len) {
             b = sending[m.out_at];
@@ -150,10 +153,14 @@ static void send_some(void) {
         } else {
             b = m.out_at == m.out_len ? m.sum_a : m.sum_b;
         }
-        if (net) ((volatile uint8_t *)mon_net.ring)[wr++ & mask] = (uint8_t)b;
-        else REG_WRITE(UART_FIFO_AHB_REG(0), b);
+        REG_WRITE(UART_FIFO_AHB_REG(0), b);
     }
-    mon_net.wr = wr;
+}
+
+/* The next free place for the module, or 0 */
+static uint32_t *place(void) {
+    const uint32_t wr = mon_net.wr, mask = mon_net.mask;
+    return wr - mon_net.rd > mask ? 0 : (uint32_t *)(mon_net.ring + (wr & mask) * 1024U);
 }
 
 /* Same packing as firmware/core/web_ui/live_logic.c */
@@ -181,6 +188,11 @@ static uint32_t pack(uint32_t n, uint8_t *o) {
         *head = (uint8_t)(127U + len);
     }
     return (uint32_t)(o - start);
+}
+
+static void forget_rows(void) {
+    /* The value of a real row is never this one: see next_piece() */
+    for (uint32_t i = 0; i < LONG_SIDE; ++i) sums[i] = 0xFFFFU;
 }
 
 /* ---- display ---- */
@@ -226,8 +238,7 @@ static void take_spi(void) {
     SPI(O(SPI_SLAVE_REG)) = 0;                 /* Master, and no interrupt for the app */
     SPI(O(SPI_CTRL_REG)) = 0;
     SPI(O(SPI_CTRL2_REG)) = 0;
-    SPI(O(SPI_CLOCK_REG)) = ((SPI_DIVIDER - 1U) << SPI_CLKCNT_N_S) | ((SPI_DIVIDER / 2U - 1U) << SPI_CLKCNT_H_S) |
-                            ((SPI_DIVIDER - 1U) << SPI_CLKCNT_L_S);
+    SPI(O(SPI_CLOCK_REG)) = m.slow ? CLOCK(4U) : CLOCK(3U);
     SPI(O(SPI_USER1_REG)) = 7U << SPI_USR_DUMMY_CYCLELEN_S;
     SPI(O(SPI_USER2_REG)) = 0;
     SPI(O(SPI_PIN_REG)) = SPI_CS0_DIS | SPI_CS1_DIS | SPI_CS2_DIS;
@@ -278,9 +289,13 @@ static bool bus_idle(void) {
            !(REG_READ(SPI_CMD_REG(3)) & SPI_USR) && (same || m.busy > FORCE_US);
 }
 
+static void wait_spi(void) {
+    while (SPI(0) & SPI_USR) {}
+}
+
 static void go(void) {
     SPI(0) = SPI_USR;
-    while (SPI(0) & SPI_USR) {}
+    wait_spi();
 }
 
 /* `bits` of data, lowest byte first */
@@ -294,7 +309,7 @@ static void put(uint32_t v, uint32_t bits) {
 static void get(uint32_t bits, uint32_t dummy) {
     SPI(O(SPI_USER_REG)) = SPI_USR_MISO | dummy;
     SPI(O(SPI_MISO_DLEN_REG)) = bits - 1U;
-    go();
+    SPI(0) = SPI_USR;
 }
 
 static void command(uint32_t c) {
@@ -341,36 +356,61 @@ static void end_reading(void) {
     go_core1();
 }
 
-/* Reads n pixels, adds them to the hash, and keeps them if `to` is given. */
+/* Reads n pixels, adds them to the hash, and keeps them if `to` is given. Each block is worked on while the
+ * next one comes in. */
 static void read_piece(uint32_t *to, uint32_t x, uint32_t y, uint32_t n) {
     if (x == 0U) {
         command(0x0BU); /* Read MADCTL: tells whether the app draws wide or upright */
         get(8, 0);
+        wait_spi();
         m.madctl = (uint8_t)SPI_W(0);
         HIGH(PIN_CS);
     }
     range(0x2AU, x, x + n - 1U);
     range(0x2BU, y, y);
     command(0x2EU);
-    uint32_t h = m.hash, dummy = SPI_USR_DUMMY;
-    for (uint32_t left = n * 3U; left > 0U;) {
-        const uint32_t bytes = left < 64U ? left : 64U;
-        get(bytes * 8U, dummy);
-        dummy = 0;
-        left -= bytes;
-        const uint32_t *w = (const uint32_t *)SPI_W0_REG(DISPLAY_SPI), *const end = w + (bytes + 3U) / 4U;
+    uint32_t h = m.hash, left = n * 3U, bytes = left < 64U ? left : 64U;
+    uint32_t *d = to ? to : raw;
+    get(bytes * 8U, SPI_USR_DUMMY);
+    while (bytes > 0U) {
+        const uint32_t words = (bytes + 3U) / 4U;
+        const uint32_t *const w = (const uint32_t *)SPI_W0_REG(DISPLAY_SPI);
+        wait_spi();
         __asm__ volatile("memw");
-        while (w < end) {
-            const uint32_t v = *w++;
-            h = (h ^ v) * 0x01000193U;
+        for (uint32_t i = 0; i < words; ++i) d[i] = w[i];
+        __asm__ volatile("memw");
+        left -= bytes;
+        bytes = left < 64U ? left : 64U;
+        if (bytes > 0U) get(bytes * 8U, 0);
+        for (uint32_t i = 0; i < words; ++i) {
+            h = (h ^ d[i]) * 0x01000193U;
             h ^= h >> 15;
-            if (to) *to++ = v;
         }
+        if (to) d += words;
     }
     m.hash = h;
     HIGH(PIN_CS);
 }
+
+/* Not every display may keep up with the faster clock. The app stands still here, so both ways must give the same. */
+static void check_clock(void) {
+    if (m.slow || (++m.checks > CHECKS && m.checks <= 2U * CHECKS)) return;
+    if (m.checks > CHECKS) m.checks = CHECKS;
+    uint32_t h[2];
+    for (uint32_t i = 0; i < 2U; ++i) {
+        m.hash = 0;
+        read_piece(0, 0, m.row, PIXELS / LONG_SIDE);
+        h[i] = m.hash;
+        SPI(O(SPI_CLOCK_REG)) = i ? CLOCK(3U) : CLOCK(4U);
+    }
+    if (h[0] == h[1]) return;
+    m.slow = true;
+    SPI(O(SPI_CLOCK_REG)) = CLOCK(4U);
+    m.hash = 0;
+    forget_rows();
+}
 #else
+static void check_clock(void) {}
 /* In the emulator there is no display: a picture that can be checked */
 static bool begin_reading(void) { return true; }
 static void end_reading(void) {}
@@ -405,11 +445,6 @@ static void back_to_launcher(void) {
     *(volatile uint32_t *)ASKED_ADDR = ASKED_MARK;
     REG_SET_BIT(RTC_CNTL_OPTIONS0_REG, RTC_CNTL_SW_SYS_RST_M);
     for (;;) {}
-}
-
-static void forget_rows(void) {
-    /* The value of a real row is never this one: see next_piece() */
-    for (uint32_t i = 0; i < LONG_SIDE; ++i) sums[i] = 0xFFFFU;
 }
 
 static void start_over(void) {
@@ -506,23 +541,42 @@ static uint32_t short_hash(void) {
     return sum == 0xFFFFU ? 0 : sum; /* That one stands for "send it" */
 }
 
+/* The app turned the picture: everything starts again */
+static bool turned(void) {
+    const bool wide = m.force ? m.force == 1U : (m.madctl & 0x20U) != 0U;
+    if (wide == m.wide) return false;
+    m.wide = wide;
+    start_over();
+    forget_rows();
+    return true;
+}
+
+/* One row for the module. It is read once, and stays if it changed. */
+static void next_place(uint32_t *o) {
+    const uint32_t w = m.wide ? LONG_SIDE : PIXELS / LONG_SIDE, row = m.row;
+    m.hash = HASH_START;
+    read_piece(o + 1, 0, row, w);
+    if (turned()) return;
+    const uint32_t sum = short_hash();
+    const bool changed = sum != sums[row];
+    sums[row] = (uint16_t)sum;
+    next_row(changed, PIXELS / w);
+    if (!changed) return;
+    o[0] = 'R' | (m.wide ? 0x100U : 0U) | row << 16;
+    mon_net.wr++;
+}
+
 /* First reads a whole row only to see whether it changed. Most have not. One that has is read again
- * in pieces and packed, and then waits in its part to be sent. The bus takes most of the time: 480 of
+ * in pieces and packed, and is sent before the next one. The bus takes most of the time: 480 of
  * the 558 us for a row of 320 pixels, measured on the board. */
 static void next_piece(void) {
-    uint8_t *const o = part[m.fill];
+    uint8_t *const o = part;
     const uint32_t w = m.wide ? LONG_SIDE : PIXELS / LONG_SIDE;
     const uint32_t row = m.row;
     const uint32_t n = !m.packing ? w : w - m.col < PIECE ? w - m.col : PIECE;
     if (m.col == 0U) m.hash = HASH_START;
     read_piece(m.packing ? raw : 0, m.col, row, n);
-    const bool wide = m.force ? m.force == 1U : (m.madctl & 0x20U) != 0U;
-    if (m.col == 0U && wide != m.wide) {
-        m.wide = wide;
-        start_over();
-        forget_rows();
-        return;
-    }
+    if (m.col == 0U && turned()) return;
     if (!m.packing) {
         m.packing = short_hash() != sums[row];
         if (!m.packing) next_row(false, PIXELS / w);
@@ -554,7 +608,10 @@ static uint32_t time_us(void) {
 
 static void send_next(void) {
     if (sent()) {
-        if (m.send_state) {
+        if (m.full) {
+            start_sending(part, m.in_len - HEAD);
+            m.full = false;
+        } else if (m.send_state) {
             m.send_state = false;
             state[HEAD] = VERSION;
             state[HEAD + 1U] = m.madctl;
@@ -562,10 +619,6 @@ static void send_next(void) {
             state[HEAD + 3U] = m.busy > BUSY_US;
             head(state, 'S', 0, 4);
             start_sending(state, 4);
-        } else if (m.full) {
-            start_sending(part[m.fill], m.in_len - HEAD);
-            m.fill ^= 1U;
-            m.full = false;
         }
     }
     if (!sent()) send_some();
@@ -628,17 +681,36 @@ static void work(void) {
             m.heal = (uint16_t)((m.heal + 1U) % LONG_SIDE);
         }
     }
-    send_next();
-    if (m.full) return;
+    uint32_t *o = 0;
+    if (net) {
+        o = place();
+        if (o && m.send_state) {
+            m.send_state = false;
+            o[0] = 'S' | (m.wide ? 0x100U : 0U) | (m.busy > BUSY_US ? 0x200U : 0U) | (uint32_t)m.madctl << 16;
+            mon_net.wr++;
+            o = place();
+        }
+        if (!o) return;
+    } else {
+        send_next();
+        if (!sent()) return;
+    }
     if (!begin_reading()) {
         m.busy += m.since;
         return;
     }
     m.busy = 0;
+    if (net || m.col == 0U) check_clock();
     do {
-        next_piece();
-        send_next();
-    } while (!m.full && time_us() < BUDGET_US);
+        if (net) {
+            next_place(o);
+            o = place();
+            if (!o) break;
+        } else {
+            next_piece();
+            send_next();
+        }
+    } while ((net || sent()) && time_us() < BUDGET_US);
     end_reading();
 }
 

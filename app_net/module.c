@@ -26,9 +26,11 @@
 #include "crypt.h"
 
 #define PORT       8089U
-#define RING       4096U     /* Power of 2 */
+#define PLACES     4U        /* Rows from the monitor that can wait here. Power of 2 */
+#define PLACE      1024U     /* One word and up to 320 pixels with 3 bytes */
 #define REQUEST    768U
-#define PIECE      512U      /* Bytes of the picture that are encrypted together */
+#define PIECE      1024U     /* Bytes of the picture that are encrypted together */
+#define PACKET     (8U + 1U + 320U * 2U + 8U) /* The longest one */
 #define STACK_REST 3584U     /* For this code and the network functions of the app */
 #define PRIORITY   3U
 #define NO_WAIT    8         /* MSG_DONTWAIT */
@@ -64,7 +66,7 @@ typedef struct {
 extern const table_t mod_table;
 
 typedef struct {
-    uint8_t ring[RING];
+    uint32_t ring[PLACES][PLACE / 4U];
     uint8_t buf[REQUEST];
     int     viewer;          /* Socket of the one who watches, -1: nobody */
     uint32_t stuck;
@@ -101,7 +103,7 @@ static uint32_t wait(const table_t *t, work_t *w) {
     uint32_t ms = 10;
     if (w->viewer >= 0) {
         pass_on(t, w);
-        ms = 4;
+        ms = 2;
     }
     t->delay(ms);
     return ms;
@@ -235,7 +237,7 @@ static void answer(const table_t *t, work_t *w, int s) {
                 w->pieces = w->piece_len = w->piece_at = 0;
                 w->last = c_rd(proof);
                 t->box->ring = (uint32_t)w->ring;
-                t->box->mask = RING - 1U;
+                t->box->mask = PLACES - 1U;
                 t->box->wr = t->box->rd = t->box->key = 0;
                 w->viewer = s;
                 w->stuck = 0;
@@ -259,6 +261,74 @@ static void answer(const table_t *t, work_t *w, int s) {
     t->close(s);
 }
 
+/* Same packing as firmware/core/web_ui/live_logic.c */
+static uint32_t pack(const uint16_t *px, uint32_t n, uint8_t *o) {
+    uint8_t *const start = o;
+    uint32_t i = 0;
+    while (i < n) {
+        uint32_t r = 1;
+        while (r < 128U && i + r < n && px[i + r] == px[i]) r++;
+        if (r >= 3U || i + r == n) {
+            *o++ = (uint8_t)(r - 1U);
+            *o++ = (uint8_t)(px[i] >> 8);
+            *o++ = (uint8_t)px[i];
+            i += r;
+            continue;
+        }
+        uint8_t *const head = o++;
+        uint32_t len = 0;
+        while (len < 128U && i < n && !(i + 2U < n && px[i] == px[i + 1U] && px[i] == px[i + 2U])) {
+            *o++ = (uint8_t)(px[i] >> 8);
+            *o++ = (uint8_t)px[i];
+            i++;
+            len++;
+        }
+        *head = (uint8_t)(127U + len);
+    }
+    return (uint32_t)(o - start);
+}
+
+/* What the monitor left in one place becomes a packet as in monitor.c. Returns its length. */
+static uint32_t packet(uint32_t *from, uint8_t *o) {
+    const uint32_t head = from[0], wide = head >> 8 & 1U, row = head >> 16;
+    uint32_t n;
+    if ((head & 0xFFU) == 'S') {
+        o[6] = 1;                          /* Version */
+        o[7] = (uint8_t)row;               /* MADCTL */
+        o[8] = (uint8_t)wide;
+        o[9] = (uint8_t)(head >> 9 & 1U);
+        n = 4;
+        o[3] = 0;
+    } else {
+        /* 3 bytes a pixel become 2, in the same place */
+        const uint32_t count = wide ? 320U : 240U;
+        uint16_t *const px = (uint16_t *)(from + 1);
+        const uint8_t *f = (const uint8_t *)(from + 1);
+        for (uint32_t i = 0; i < count; ++i, f += 3) {
+            const uint32_t c = (f[0] & 0xF8U) << 8 | (f[1] & 0xFCU) << 3 | f[2] >> 3;
+            px[i] = (uint16_t)c;
+        }
+        o[6] = (uint8_t)(wide | (row >> 8) << 1);
+        n = 1U + pack(px, count, o + 7);
+        o[3] = (uint8_t)row;
+    }
+    o[0] = 0xA5;
+    o[1] = 0x5A;
+    o[2] = (uint8_t)head;
+    o[4] = (uint8_t)n;
+    o[5] = (uint8_t)(n >> 8);
+    uint32_t a = 0, b = 0;
+    for (uint32_t i = 2; i < 6U + n; ++i) { /* Fletcher-16 */
+        a += o[i];
+        if (a >= 255U) a -= 255U;
+        b += a;
+        if (b >= 255U) b -= 255U;
+    }
+    o[6U + n] = (uint8_t)a;
+    o[7U + n] = (uint8_t)b;
+    return 8U + n;
+}
+
 static void pass_on(const table_t *t, work_t *w) {
     uint8_t x;
     if (t->recvfrom(w->viewer, &x, 1, NO_WAIT, 0, 0) == 0) { /* Gone */
@@ -267,10 +337,12 @@ static void pass_on(const table_t *t, work_t *w) {
     }
     for (uint32_t i = 0; i < 8U; ++i) {
         if (w->piece_at == w->piece_len) {
-            const uint32_t rd = t->box->rd, have = t->box->wr - rd, at = rd & (RING - 1U);
-            if (have == 0U) return;
-            uint32_t n = have < RING - at ? have : RING - at;
-            if (n > PIECE) n = PIECE;
+            uint32_t n = 0;
+            while (t->box->rd != t->box->wr && n + PACKET <= PIECE) {
+                n += packet(w->ring[t->box->rd & (PLACES - 1U)], w->piece + 2U + n);
+                t->box->rd++;
+            }
+            if (n == 0U) return;
             const uint32_t nonce[3] = { 2, w->pieces, 0 };
             if (++w->pieces == 0U) { /* No number twice */
                 end_viewer(t, w);
@@ -278,8 +350,6 @@ static void pass_on(const table_t *t, work_t *w) {
             }
             w->piece[0] = (uint8_t)n;
             w->piece[1] = (uint8_t)(n >> 8);
-            for (uint32_t k = 0; k < n; ++k) w->piece[2U + k] = w->ring[at + k];
-            t->box->rd = rd + n;
             c_xor(w->key, nonce, w->piece + 2, n);
             c_tag(w->key, nonce, w->piece + 2, n, w->piece + 2 + n);
             w->piece_len = 2U + n + TAG;
@@ -323,7 +393,7 @@ static void run(void *arg) {
         if (s >= 0) answer(t, &w, s);
         if (w.viewer >= 0) {
             pass_on(t, &w);
-            t->delay(4);
+            t->delay(2);
         } else {
             t->delay(50);
         }

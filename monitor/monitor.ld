@@ -2,8 +2,8 @@
  * first bytes of it. Core 0 reaches it on two buses: code from 0x400C0000, the same bytes as data
  * from 0x3FF80000. */
 MEMORY {
-    code (rx)  : ORIGIN = 0x400C0400, LENGTH = 0x1060
-    data (rw)  : ORIGIN = 0x3FF81460, LENGTH = 0xBA0
+    code (rx)  : ORIGIN = 0x400C0400, LENGTH = 0x12A0
+    data (rw)  : ORIGIN = 0x3FF816A0, LENGTH = 0x960
 }
 ENTRY(mon_head)
 SECTIONS {
