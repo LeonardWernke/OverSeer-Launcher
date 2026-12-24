@@ -186,7 +186,7 @@ New, off by default. OverSeer can also put a small module into the app that send
 
 Works with apps made with Arduino-ESP32 2.0.11 to 2.0.17 that contain a web server, for example many of the small network displays and NerdMiner. Newer Arduino versions, ESP-IDF apps and apps so large that a part of them lies on the SD card get the monitor over USB only.
 
-The app must be in a network itself. While it scans or changes the channel, the picture stops. The module needs about 8 KB of the app's memory. Every install makes a new key. Everybody who has the address can watch the app and end it, and the picture is not encrypted: use it only in networks that you trust.
+The app must be in a network itself. While it scans or changes the channel, the picture stops. The module needs about 9 KB of the app's memory. Every install makes a new key. Everybody who has the address can watch the app and end it. The picture and the commands are encrypted, so somebody who only listens in the network sees nothing. The page itself comes over plain HTTP: somebody who can change what the network carries could send another page and get the key. In networks that you do not trust, use the USB cable.
 
 ## Launcher updates
 

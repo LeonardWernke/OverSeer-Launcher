@@ -32,8 +32,22 @@ button:hover{border-color:#38bdf8}#go{background:#38bdf8;border-color:#38bdf8;co
 const $=i=>document.getElementById(i),say=t=>$("msg").textContent=t,key=new URLSearchParams(location.hash.slice(1)).get("key");
 let link=null;const view=()=>monView($("cv"),say);
 function shown(on){$("go").hidden=on||!!key;$("stop").hidden=!on||!!key;for(const i of["way","again","home"])$(i).disabled=!on}
+/* CRYPT: ChaCha20-Poly1305 (RFC 8439) and HChaCha20. Browsers offer their own only over HTTPS. */
+function chaRounds(k,n){const x=new Uint32Array([0x61707865,0x3320646e,0x79622d32,0x6b206574,...k,...n]),s=(a,b,d,r)=>{x[a]+=x[b];const v=x[d]^x[a];x[d]=v<<r|v>>>32-r},q=(a,b,c,d)=>{s(a,b,d,16);s(c,d,b,12);s(a,b,d,8);s(c,d,b,7)};for(let i=0;i<10;i++)for(let r=0;r<8;r++)r<4?q(r,r+4,r+8,r+12):q(r-4,4+(r+1)%4,8+(r+2)%4,12+(r+3)%4);return x}
+function chaBlock(k,n){const x=chaRounds(k,n);[0x61707865,0x3320646e,0x79622d32,0x6b206574,...k,...n].forEach((v,i)=>x[i]+=v);return new Uint8Array(x.buffer)}
+const chaSession=(k,salt)=>{const x=chaRounds(k,salt);return[...x.slice(0,4),...x.slice(12)]};
+function chaXor(k,n,d){const o=new Uint8Array(d);let b;for(let i=0;i<o.length;i++){if(!(i%64))b=chaBlock(k,[1+i/64,...n]);o[i]^=b[i%64]}return o}
+const bigOf=(d,a,e)=>{let v=0n;for(let i=e;i-->a;)v=v<<8n|BigInt(d[i]);return v};
+function chaTag(k,n,d){const b=chaBlock(k,[0,...n]),r=bigOf(b,0,16)&0x0ffffffc0ffffffc0ffffffc0fffffffn,p=(1n<<130n)-5n,one=1n<<128n;let h=0n;for(let i=0;i<d.length;i+=16)h=(h+bigOf(d,i,Math.min(i+16,d.length))+one)*r%p;h=(h+(BigInt(d.length)<<64n)+one)*r%p+bigOf(b,16,32);const t=new Uint8Array(16);for(let i=0;i<16;i++,h>>=8n)t[i]=Number(h&255n);return t}
+/* Text of the header X-Key: a number, one letter, the tag */
+function chaProof(k,no,c){const n=[1,no,0],e=chaXor(k,n,[c.charCodeAt(0)]);return[no&255,no>>>8&255,no>>>16&255,no>>>24,...e,...chaTag(k,n,e)].map(v=>v.toString(16).padStart(2,"0")).join("")}
+/* Takes the pieces of the picture apart. A wrong tag ends the connection. */
+class ChaReader{constructor(k,out){this.k=k;this.out=out;this.no=0;this.b=new Uint8Array(0)}
+push(d){const b=new Uint8Array(this.b.length+d.length);b.set(this.b);b.set(d,this.b.length);let i=0;for(;;){if(b.length-i<2)break;const n=b[i]|b[i+1]<<8,e=i+2+n;if(b.length<e+16)break;const c=b.subarray(i+2,e),o=[2,this.no++,0];if(chaTag(this.k,o,c).some((v,j)=>v!=b[e+j]))throw Error("tag");this.out(chaXor(this.k,o,c));i=e+16}this.b=b.slice(i)}}
+/* CRYPT END */
 /* From scripts/app_screen.py or from the app itself (app_net/): any browser, no Web Serial needed */
-async function relay(){const h={"X-Key":key},send=c=>fetch("/key?c="+c,{method:"POST",headers:h}).catch(()=>{});for(;;){try{const r=await fetch("/stream",{headers:h,cache:"no-store"});if(r.status==403){say("The address is not complete. Copy it again.");return}if(!r.ok)throw 0;link={send};shown(true);say("Waiting for the app...");const v=view(),d=r.body.getReader();for(;;){const{value,done}=await d.read();if(done)break;v.push(value)}}catch(e){}link=null;shown(false);say("No answer. Trying again...");await monWait(2000)}}
+async function relay(){const long=new Uint8Array(32);new TextEncoder().encodeInto(key,long);const words=u=>[...new Uint32Array(u.buffer)];let bad=0;for(;;){try{const g=await fetch("/hello",{cache:"no-store"});if(!g.ok)throw 0;const k=chaSession(words(long),words(new Uint8Array(await g.arrayBuffer())));let no=0;const r=await fetch("/stream",{headers:{"X-Key":chaProof(k,no,"s")},cache:"no-store"});if(r.status==403){if(++bad>4){say("The address is not complete. Copy it again.");return}throw 0}if(!r.ok)throw 0;bad=0;
+let last=Promise.resolve();link={send:c=>last=last.then(()=>fetch("/key",{method:"POST",headers:{"X-Key":chaProof(k,++no,c)}})).catch(()=>{})};shown(true);say("Waiting for the app...");const v=view(),cr=new ChaReader(k,d=>v.push(d)),d=r.body.getReader();try{for(;;){const{value,done}=await d.read();if(done)break;cr.push(value)}}finally{d.cancel().catch(()=>{})}}catch(e){}link=null;shown(false);say("No answer. Trying again...");await monWait(bad?300:2000)}}
 $("go").onclick=async()=>{let p;try{p=await navigator.serial.requestPort()}catch(e){return}say("Calling the app...");try{link=await monOpen(p,view(),w=>{link=null;shown(false);say(w||"Not connected.")},say);shown(true)}catch(e){say("The port did not open. Is another program using it?")}};
 $("stop").onclick=()=>link&&link.close();$("way").onchange=()=>link&&link.send($("way").value);$("again").onclick=()=>link&&link.send("f");
 $("home").onclick=()=>{if(link&&confirm("End the app and go back to OverSeer?"))link.send("x")};
