@@ -1,6 +1,7 @@
 #include "app_manager/app_install.h"
 #include "app_manager/app_download.h"
 #include "app_manager/app_fix_logic.h"
+#include "app_manager/app_net.h"
 
 #include <limits.h>
 #include <stdio.h>
@@ -114,6 +115,9 @@ typedef struct {
     bool                   sized;       /* The size rule corrected the picture */
     uint8_t                radio;       /* RLP_INST_RADIO_... */
     bool                   longer;      /* The app got one more part: longer than in the file */
+    uint32_t               net_at;      /* Room for the module of app_net.h: place and address, 0: none */
+    uint32_t               net_addr;
+    bool                   net_missing; /* Asked for, but it does not fit this app */
     rlp_fix_t             *fix;         /* Display fixes, NULL: the app is written as it is */
     bool                   old_data_saved;
     bool                   verified_ok;
@@ -447,6 +451,7 @@ static bool cb_header(void *user, const rlp_str_header_t *hdr) {
         if (hdr->app_part_size > 0 && hdr->app_part_size < bound) bound = hdr->app_part_size;
 #if RLP_HAS_APP_FIX
         if (rlp_pref_get(RLP_PREF_APP_MON)) bound += rlp_fix_monitor_room(sizeof(k_monitor_image));
+        if (rlp_pref_get(RLP_PREF_APP_MON) == RLP_APP_MON_NET) bound += rlp_net_size() + 16U;
 #endif
         if (bound > c->app_max) bound = c->app_max;
         /* The file may be longer than the app: do not erase settings that can stay. */
@@ -525,6 +530,7 @@ static bool cb_write_app(void *user, uint32_t off, const uint8_t *data, size_t l
             if (rlp_pref_get(RLP_PREF_APP_MON) && !c->stream.hdr.kept) {
                 c->fix->monitor = k_monitor_image;
                 c->fix->monitor_len = sizeof(k_monitor_image);
+                if (rlp_pref_get(RLP_PREF_APP_MON) == RLP_APP_MON_NET && !(block & RLP_RADIO_WIFI)) c->fix->room = rlp_net_size();
             }
 #endif
         } else if (block != 0U) {
@@ -546,6 +552,11 @@ static bool cb_write_app(void *user, uint32_t off, const uint8_t *data, size_t l
     if (ok && mon == RLP_MON_CONFLICT) set_err(c, ESP_ERR_NOT_SUPPORTED, "Not possible with this app: switch Apps: monitor off");
     if (mon == RLP_MON_ODD_TABLE) rlp_log_event(RLP_LOG_WARN, "inst", "Installed without the monitor: the app is built in another way");
     c->longer = mon != RLP_MON_NONE;
+    if (mon == RLP_MON_ADDED) {
+        c->net_at = c->fix->room_at;
+        c->net_addr = c->fix->room_addr;
+    }
+    c->net_missing = c->fix->room > 0U && c->net_at == 0U;
     const bool good = ok && !c->fix->damaged && blocked && mon != RLP_MON_CONFLICT;
     c->radio = (c->fix->wifi ? RLP_INST_RADIO_WIFI : 0U) | (c->fix->bt ? RLP_INST_RADIO_BT : 0U);
     if (c->fix->block & RLP_RADIO_WIFI) c->radio |= (c->radio & RLP_INST_RADIO_WIFI) << 2;
@@ -1045,6 +1056,19 @@ static bool cb_done(void *user, uint32_t app_len, const uint32_t data_len[RLP_SP
         return false;
     }
 
+    /* The whole app is in flash and right: now the module can look for its place. The staging functions check
+     * the changed image once more. The two parts of a large app are not in one piece. */
+    if (c->net_at != 0U) {
+        const esp_err_t ne = c->wide ? ESP_ERR_NOT_SUPPORTED
+                                     : rlp_net_add(esp_ota_get_next_update_partition(NULL), app_len, c->net_at, c->net_addr);
+        c->net_missing = ne == ESP_ERR_NOT_SUPPORTED;
+        if (ne != ESP_OK && !c->net_missing) {
+            set_err(c, ne, "Flash write failed");
+            return false;
+        }
+        rlp_log_event(RLP_LOG_INFO, "inst", c->net_missing ? "No picture over Wi-Fi in this app, only over USB" : "Picture over Wi-Fi added");
+    }
+
     /* Apply partition table before clearing the dirty mark in stage_finish_no_switch. */
     if (!c->is_launcher && rlp_space_supported()) {
         if (!erase_data_rest(c, &final_plan)) return false;
@@ -1147,6 +1171,10 @@ static bool cb_done(void *user, uint32_t app_len, const uint32_t data_len[RLP_SP
     if (c->radio >= RLP_INST_RADIO_NO_WIFI) {
         snprintf(c->msg, sizeof(c->msg), "Installed (%s); %s blocked", sig_tag,
                  (c->radio & RLP_INST_RADIO_NO_BT) == 0U ? "Wi-Fi" : (c->radio & RLP_INST_RADIO_NO_WIFI) == 0U ? "Bluetooth" : "radio");
+    }
+    if (c->net_missing) {
+        const size_t ml = strlen(c->msg);
+        snprintf(c->msg + ml, sizeof(c->msg) - ml, "; screen only over USB");
     }
     if (c->save_failed) {
         size_t ml = strlen(c->msg);

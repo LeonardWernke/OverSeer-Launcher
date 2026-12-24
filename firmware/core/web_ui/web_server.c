@@ -17,6 +17,7 @@
 #include "app_manager/app_wide.h"
 #include "board.h"
 #include "app_manager/app_install.h"
+#include "app_manager/app_net.h"
 #include "app_manager/sd_files.h"
 #include "app_manager/sd_files_logic.h"
 #include "app_ui.h"
@@ -514,7 +515,7 @@ static esp_err_t h_status(httpd_req_t *req) {
     cJSON_AddBoolToObject(root, "appBt", rlp_pref_get(RLP_PREF_APP_BT) != 0U);
     cJSON_AddBoolToObject(root, "rgb", RLP_HAS_RGB);
     cJSON_AddBoolToObject(root, "appLed", rlp_pref_get(RLP_PREF_APP_LED) != 0U);
-    cJSON_AddBoolToObject(root, "appMon", rlp_pref_get(RLP_PREF_APP_MON) != 0U);
+    cJSON_AddNumberToObject(root, "appMon", rlp_pref_get(RLP_PREF_APP_MON));
     cJSON_AddBoolToObject(root, "keepApps", rlp_pref_get(RLP_PREF_KEEP_APPS) != 0U);
     cJSON_AddBoolToObject(root, "sdOk", st->sd_ok);
 
@@ -863,12 +864,17 @@ static esp_err_t h_settings(httpd_req_t *req) {
     static const struct { const char *key; rlp_pref_t pref; } kFlags[] = {
         { "keepApps", RLP_PREF_KEEP_APPS }, { "startEye", RLP_PREF_START_EYE },
         { "appWifi", RLP_PREF_APP_WIFI }, { "appBt", RLP_PREF_APP_BT },
-        { "appLed", RLP_PREF_APP_LED }, { "appMon", RLP_PREF_APP_MON },
+        { "appLed", RLP_PREF_APP_LED },
     };
     for (size_t i = 0; i < sizeof(kFlags) / sizeof(kFlags[0]); ++i) {
         it = cJSON_GetObjectItem(root, kFlags[i].key);
         if (!it || !cJSON_IsNumber(it)) continue;
         rlp_pref_set(kFlags[i].pref, it->valuedouble ? 1U : 0U);
+        refresh_ui = true;
+    }
+    it = cJSON_GetObjectItem(root, "appMon");
+    if (it && cJSON_IsNumber(it) && it->valuedouble >= 0 && it->valuedouble <= RLP_APP_MON_NET) {
+        rlp_pref_set(RLP_PREF_APP_MON, (uint32_t)it->valuedouble);
         refresh_ui = true;
     }
     cJSON_Delete(root);
@@ -1540,6 +1546,11 @@ static esp_err_t h_app_status(httpd_req_t *req) {
     cJSON_AddStringToObject(root, "name", st.name);
     cJSON_AddStringToObject(root, "msg", st.msg);
     cJSON_AddStringToObject(root, "appName", app_name);
+    char net_key[NET_KEY_LEN + 1U];
+    if (app_name[0] != '\0' && rlp_net_installed_key(net_key)) {
+        cJSON_AddStringToObject(root, "net", net_key);
+        cJSON_AddNumberToObject(root, "netPort", RLP_NET_PORT);
+    }
     cJSON_AddBoolToObject(root, "mon", app_name[0] != '\0' && rlp_inst_app_has_monitor());
     cJSON_AddBoolToObject(root, "swap", RLP_HAS_APP_FIX != 0);
     rlp_inst_origin_t from;

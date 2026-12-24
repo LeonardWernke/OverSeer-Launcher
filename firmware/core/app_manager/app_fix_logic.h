@@ -19,6 +19,9 @@
  *           jumps in the app's interrupt table lead to it. It shows the app's screen over USB and can end
  *           the app. scripts/add_monitor.py does the same on a PC.
  *
+ *   Room    Only on request, with the monitor. Unused space behind the code of the app, for the module that
+ *           sends the picture over the app's Wi-Fi. app_net.c fills it when the whole app is there.
+ *
  * An app image holds a checksum and a SHA-256 of itself. Both are checked against the original
  * and then written new, so a damaged download is still found.
  *
@@ -58,6 +61,9 @@ typedef struct {
     uint8_t         block;      /* RLP_RADIO_WIFI, RLP_RADIO_BT: set after rlp_fix_init() */
     const uint8_t  *monitor;    /* k_monitor_image, NULL: no monitor. Set after rlp_fix_init() */
     uint32_t        monitor_len;
+    uint32_t        room;       /* Bytes behind the code, a multiple of 16. 0: none. Only with the monitor */
+    uint32_t        room_at;    /* Result: where they start in the written app. 0: the app has no code in flash */
+    uint32_t        room_addr;  /* Result: their address when the app runs, a multiple of 16 */
     rlp_mon_t       mon;        /* Result */
     uint8_t         wifi;       /* Result: number of marks. 0: the app has no Wi-Fi */
     uint8_t         bt;
@@ -80,6 +86,9 @@ typedef struct {
     uint32_t        vec_at;     /* Offset of the interrupt table in the app, 0: not seen */
     uint32_t        own_user;   /* Address of the app's own handler */
     bool            vec_done;
+    bool            end_of_hdr; /* The header of a part is complete */
+    uint32_t        room_in;    /* Offset of the end of the code in the app, 0: not seen */
+    uint32_t        added;      /* Bytes put in so far */
     bool            conflict;   /* The app uses the memory of the monitor */
     bool            more;       /* One more part is added */
     rlp_fix_sha_t   sha_in;

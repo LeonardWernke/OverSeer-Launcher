@@ -204,6 +204,42 @@ static bool append(rlp_fix_t *f, const uint8_t *d, uint32_t n, bool content) {
     return true;
 }
 
+/* ---- room behind the code ---- */
+
+static void scan(rlp_fix_t *f, uint32_t len);
+
+#define IROM_ADDR 0x400D0000U
+#define IROM_END  0x40400000U
+#define DROM_ADDR 0x3F400000U
+#define DROM_END  0x3F800000U
+
+/* The header of a part was just stored. The part with the code gets longer. */
+static void make_room(rlp_fix_t *f) {
+    const uint32_t addr = le32(f->hdr), len = le32(f->hdr + 4);
+    const bool code = addr >= IROM_ADDR && addr < IROM_END, data = addr >= DROM_ADDR && addr < DROM_END;
+    if (f->room_in != 0U && (code || data)) f->conflict = true; /* Mapped parts cannot move in the file */
+    if (!f->more || f->room == 0U || f->room_in != 0U || !code || (len & 3U) || addr + len + f->room + 16U > IROM_END) return;
+    f->room_in = f->next_hdr;
+    const uint32_t gap = (0U - (addr + len)) & 15U;
+    f->room_at = f->next_hdr + gap;
+    f->room_addr = addr + len + gap;
+    put_le32(f->buf + f->fill - 4U, len + gap + f->room);
+}
+
+/* 0xFF, as in erased flash: the module can be written later. An even number of them leaves the checksum. */
+static bool fill_room(rlp_fix_t *f) {
+    const uint32_t n = f->room_at + f->room - f->room_in;
+    for (uint32_t i = 0; i < n; ++i) {
+        f->buf[f->fill++] = 0xFFU;
+        if (f->fill == RLP_FIX_BUF) {
+            scan(f, f->fill);
+            if (!emit(f, f->fill - RLP_FIX_KEEP)) return false;
+        }
+    }
+    f->added = n;
+    return true;
+}
+
 /* The number of parts at the start of the app is written long before the table is seen. So one more
  * part always follows: the monitor, or four bytes that the bootloader skips (address 0). */
 static bool append_part(rlp_fix_t *f) {
@@ -254,8 +290,9 @@ static void track(rlp_fix_t *f, uint8_t b) {
         if (at == f->next_hdr + 7U) {
             const uint32_t addr = le32(f->hdr), len = le32(f->hdr + 4);
             if (overlaps(addr, len, 0x400C0000U) || overlaps(addr, len, 0x3FF80000U)) f->conflict = true;
-            if (addr == VEC_ADDR && len >= RLP_FIX_VECTORS) f->vec_at = f->next_hdr + 8U;
+            if (addr == VEC_ADDR && len >= RLP_FIX_VECTORS) f->vec_at = f->next_hdr + 8U + f->added;
             f->next_hdr += 8U + len;
+            f->end_of_hdr = true;
             if (f->segs_left > 0U) f->segs_left--;
             if (f->segs_left == 0U) f->end = f->next_hdr;
         }
@@ -264,6 +301,7 @@ static void track(rlp_fix_t *f, uint8_t b) {
 
 bool rlp_fix_feed(rlp_fix_t *f, const uint8_t *data, size_t len) {
     while (len > 0U) {
+        if (f->room_in != 0U && f->added == 0U && f->in_off == f->room_in && !fill_room(f)) return false;
         const uint8_t b = *data;
         const uint32_t sum_at = f->end | 15U; /* The checksum is the last byte of a row of 16 */
         if (f->end != 0U && f->in_off >= f->end) {
@@ -304,6 +342,10 @@ bool rlp_fix_feed(rlp_fix_t *f, const uint8_t *data, size_t len) {
             f->buf[f->fill] = (uint8_t)(b + 1U);
         }
         f->fill += n;
+        if (in_hdr && f->end_of_hdr) {
+            f->end_of_hdr = false;
+            make_room(f);
+        }
         look_for_table(f);
         f->in_off += n;
         data += n;

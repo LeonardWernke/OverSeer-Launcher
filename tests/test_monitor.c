@@ -56,12 +56,15 @@ static void seal(uint8_t *d, uint32_t *len) {
     *len = at + 32U;
 }
 
+static uint32_t s_room; /* Asked for in run() */
+static rlp_fix_t f;
+
 static rlp_mon_t run(const uint8_t *in, uint32_t len, uint32_t step, bool want, out_t *o) {
-    static rlp_fix_t f;
     rlp_fix_init(&f, false, store, o);
     if (want) {
         f.monitor = k_monitor_image;
         f.monitor_len = sizeof(k_monitor_image);
+        f.room = s_room;
     }
     for (uint32_t at = 0; at < len; at += step) assert(rlp_fix_feed(&f, in + at, len - at < step ? len - at : step));
     assert(rlp_fix_complete(&f) && rlp_fix_finish(&f) && !f.damaged);
@@ -144,6 +147,43 @@ int main(int argc, char **argv) {
     len = make(in, 100U, 0x3FF81000U, true, false);
     o.len = 0;
     assert(run(in, len, 512U, true, &o) == RLP_MON_ODD_TABLE && image_ok(a, o.len));
+    /* Room behind the code: its part gets longer, the rest moves, and the image stays whole */
+    for (uint32_t n1 = 4U; n1 < 4400U; n1 += 36U) {
+        for (int last = 0; last < 2; ++last) {
+            /* The code before the interrupt table, or as the last part */
+            len = make(in, last ? 100U : n1, last ? 0x400D0020U : 0U, false, false);
+            if (!last) {
+                wr32(in + 24U, 0x400D0020U);
+                seal(in, &len);
+            }
+            const uint32_t code_at = last ? 24U + 8U + 100U + 8U + 5000U : 24U, code = last ? 64U : n1;
+            s_room = 5792U;
+            o.len = 0;
+            assert(run(in, len, n1 % 700U + 1U, true, &o) == RLP_MON_ADDED && image_ok(a, o.len));
+            const uint32_t end = 0x400D0020U + code;
+            assert(f.room_addr >= end && f.room_addr < end + 16U && f.room_addr % 16U == 0U);
+            assert(f.room_at == code_at + 8U + (f.room_addr - 0x400D0020U));
+            assert(rd32(a + code_at + 4U) == f.room_addr - 0x400D0020U + s_room);
+            assert(memcmp(a + code_at + 8U, in + code_at + 8U, code) == 0);
+            for (uint32_t i = f.room_at; i < f.room_at + s_room; ++i) assert(a[i] == 0xFFU);
+            const uint32_t moved = f.room_at + s_room - (code_at + 8U + code);
+            if (!last) {
+                assert(memcmp(a + 24U + 8U + n1 + moved, in + 24U + 8U + n1, 8U) == 0);
+                /* The jumps are at the new place of the table */
+                assert(memcmp(a + 24U + 16U + n1 + moved + 0x380U, "\x00\xEB\x03\x17\xE0\x02", 6) == 0);
+            }
+        }
+    }
+    /* No code in flash: no room. Another mapped part behind the code: not possible */
+    len = make(in, 100U, 0U, false, false);
+    o.len = 0;
+    assert(run(in, len, 512U, true, &o) == RLP_MON_ADDED && f.room_at == 0U && image_ok(a, o.len));
+    len = make(in, 100U, 0x3F400020U, false, false);
+    wr32(in + 24U, 0x400D0020U);
+    seal(in, &len);
+    o.len = 0;
+    assert(run(in, len, 512U, true, &o) == RLP_MON_CONFLICT);
+    s_room = 0;
     puts("monitor: all tests passed");
     return 0;
 }

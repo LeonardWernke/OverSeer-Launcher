@@ -171,6 +171,11 @@ jobs:
             -o /tmp/test_monitor
           /tmp/test_monitor
           gcc -std=gnu11 -Wall -Wextra -Werror \
+            -Ifirmware/core -Iloader \
+            tests/test_app_net.c \
+            -o /tmp/test_app_net
+          /tmp/test_app_net
+          gcc -std=gnu11 -Wall -Wextra -Werror \
             -Ifirmware/core \
             tests/test_app_cal_logic.c \
             firmware/core/app_manager/app_cal_logic.c \

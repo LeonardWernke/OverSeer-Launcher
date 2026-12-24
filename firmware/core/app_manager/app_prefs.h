@@ -4,6 +4,11 @@
 #include <stdint.h>
 #include "esp_err.h"
 
+/* Values of RLP_PREF_APP_MON */
+#define RLP_APP_MON_OFF 0U
+#define RLP_APP_MON_USB 1U
+#define RLP_APP_MON_NET 2U /* Also over the Wi-Fi of the app, if it is one that can (app_net.h) */
+
 typedef enum {
     RLP_PREF_AUTOSTART = 0,  /* 0 off, else seconds to wait at power-on before the app starts */
     RLP_PREF_KEEP_DATA,      /* Save app data to SD when another app replaces it (default 1) */
@@ -24,7 +29,7 @@ typedef enum {
     RLP_PREF_APP_BT,         /* 0 = the same for Bluetooth (default 1) */
     RLP_PREF_LIVE,           /* The screen on the web page: 0 off, 1 view, 2 with mouse and keyboard (default 2) */
     RLP_PREF_APP_LED,        /* 0 = apps cannot switch the coloured light on (default 1) */
-    RLP_PREF_APP_MON,        /* 1 = newly installed apps get the monitor: screen over USB, way back (default 0) */
+    RLP_PREF_APP_MON,        /* RLP_APP_MON_...: newly installed apps get the monitor: screen over USB, way back (default 0) */
     RLP_PREF_LCD_BOOST,      /* 1 = the display finds its fastest safe speed at the start (default 1) */
     RLP_PREF_LCD_BUS,        /* What it found for the bus: 0 not tested, 1 fast, 2 standard (default 0) */
     RLP_PREF_COUNT

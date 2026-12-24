@@ -286,6 +286,9 @@ def test_hardening_invariants() -> None:
     import build_monitor
     assert build_monitor.source_hash() in build_monitor.HEADER.read_text(encoding="ascii"), \
         "monitor_image.h is old: run scripts/build_monitor.py"
+    import build_app_net
+    assert build_app_net.source_hash() in build_app_net.HEADER.read_text(encoding="ascii"), \
+        "net_image.h is old: run scripts/build_app_net.py"
     assert build_web_page.VIEWER.read_bytes().replace(b"\r\n", b"\n") == build_web_page.read_viewer(), \
         "tools/app_screen.html is old: run scripts/build_web_page.py"
     assert "RLP_WEB_PAGE_CSP" in web_c and ' onclick=' not in html_part

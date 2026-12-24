@@ -19,6 +19,8 @@
  *   'S' state, twice a second: version, MADCTL, wide, 1 = the app keeps the bus busy
  * Input: 'k' at least every 3 s, 'x' back to OverSeer, 'a' 'w' 'u' picture automatic, wide, upright,
  *   'f' send all rows again.
+ *
+ * With the module of app_net/ in the app, output and input go through mon_net instead, to the app's Wi-Fi.
  */
 #include <stdbool.h>
 #include <stdint.h>
@@ -43,7 +45,7 @@
 #define STATE_US    500000U
 #define FORCE_US    25000U         /* A display that is never at rest is read anyway */
 #define BUSY_US     150000U
-#define PIECE       120U           /* Pixels to pack in one run */
+#define PIECE       112U           /* Pixels to pack in one run */
 #define SPI_DIVIDER 4U             /* 80 MHz / 4 = 20 MHz. On the board 26.7 MHz still read right, 40 MHz did not */
 #define LONG_SIDE   320U
 #define PIXELS      (240U * 320U)
@@ -98,6 +100,10 @@ static struct {
     uint8_t  fill;                 /* Number of the part that is being filled */
     bool     watched, wide, send_state, full, boot_up, packing;
 } m;
+/* The module inside the app (app_net/module.c) watches through this instead of UART0. Both run on core 0.
+ * It gives a ring of mask + 1 bytes and takes the output from there. */
+volatile struct { uint32_t on, ring, mask, wr, rd, key; } mon_net;
+static bool net;
 static uint16_t sums[LONG_SIDE];
 static uint32_t raw[PIECE * 3U / 4U]; /* As the display sends it: 3 bytes a pixel */
 #define px ((uint16_t *)raw)          /* The same place after pixels_of() */
@@ -127,8 +133,11 @@ static void start_sending(const uint8_t *o, uint32_t len) {
 static bool sent(void) { return m.out_at >= m.out_len + 2U; }
 
 static void send_some(void) {
-    uint32_t used = (REG_READ(UART_STATUS_REG(0)) >> UART_TXFIFO_CNT_S) & 0xFFU;
-    for (; !sent() && used < FIFO; ++used, ++m.out_at) {
+    uint32_t wr = mon_net.wr;
+    const uint32_t mask = mon_net.mask;
+    uint32_t used = net ? wr - mon_net.rd : (REG_READ(UART_STATUS_REG(0)) >> UART_TXFIFO_CNT_S) & 0xFFU;
+    const uint32_t most = net ? mask : FIFO;
+    for (; !sent() && used < most; ++used, ++m.out_at) {
         uint32_t b;
         if (m.out_at < m.out_len) {
             b = sending[m.out_at];
@@ -141,8 +150,10 @@ static void send_some(void) {
         } else {
             b = m.out_at == m.out_len ? m.sum_a : m.sum_b;
         }
-        REG_WRITE(UART_FIFO_AHB_REG(0), b);
+        if (net) ((volatile uint8_t *)mon_net.ring)[wr++ & mask] = (uint8_t)b;
+        else REG_WRITE(UART_FIFO_AHB_REG(0), b);
     }
+    mon_net.wr = wr;
 }
 
 /* Same packing as firmware/core/web_ui/live_logic.c */
@@ -446,6 +457,7 @@ static void next_row(bool changed, uint32_t rows) {
 }
 
 static void attach(void) {
+    if (!net) {
     m.clkdiv = REG_READ(UART_CLKDIV_REG(0));
     m.conf0 = REG_READ(UART_CONF0_REG(0));
     m.int_ena = REG_READ(UART_INT_ENA_REG(0));
@@ -453,6 +465,7 @@ static void attach(void) {
     const uint32_t div16 = (80000000U << 4) / BAUD;
     REG_WRITE(UART_CLKDIV_REG(0), (div16 >> 4) | ((div16 & 15U) << UART_CLKDIV_FRAG_S));
     REG_WRITE(UART_CONF0_REG(0), (3U << UART_BIT_NUM_S) | (1U << UART_STOP_BIT_NUM_S) | UART_TICK_REF_ALWAYS_ON);
+    }
     m.watched = true;
     m.quiet = 0;
     start_over();
@@ -464,17 +477,19 @@ static void attach(void) {
 }
 
 static void detach(void) {
+    m.watched = false;
+    if (net) return;
     REG_WRITE(UART_CLKDIV_REG(0), m.clkdiv);
     REG_WRITE(UART_CONF0_REG(0), m.conf0);
     REG_WRITE(UART_INT_ENA_REG(0), m.int_ena);
-    m.watched = false;
 }
 
 static void take_input(void) {
-    uint32_t n = REG_READ(UART_STATUS_REG(0)) & 0xFFU;
-    m.quiet += m.since;
+    uint32_t n = net ? mon_net.key != 0U : REG_READ(UART_STATUS_REG(0)) & 0xFFU;
+    m.quiet = !net ? m.quiet + m.since : mon_net.on ? 0U : LEAVE_US + 1U;
     while (n--) {
-        const uint32_t c = REG_READ(UART_FIFO_REG(0)) & 0xFFU;
+        const uint32_t c = net ? mon_net.key : REG_READ(UART_FIFO_REG(0)) & 0xFFU;
+        if (net) mon_net.key = 0;
         if (c == 'x') back_to_launcher();
         if (c == 'a') m.force = 0;
         if (c == 'w') m.force = 1;
@@ -561,6 +576,7 @@ static void work(void) {
         uint32_t *p = (uint32_t *)&m;
         for (uint32_t i = 0; i < sizeof(m) / 4U; ++i) p[i] = 0;
         REG_SET_BIT(IO_MUX_GPIO0_REG, FUN_IE);
+        mon_net.on = 0;
         mon_ready = 1;
     }
 
@@ -579,6 +595,11 @@ static void work(void) {
     }
 
     if (!m.watched) {
+        net = mon_net.on;
+        if (net) {
+            attach();
+            return;
+        }
         /* A line that is always low has nobody at the other end: only low and then high again counts. */
         if (!(REG_READ(UART_STATUS_REG(0)) & UART_RXD)) {
             if (m.rx_low < LONG_BREAK_US) m.rx_low += m.since;
