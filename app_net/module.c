@@ -26,8 +26,10 @@
 #include "crypt.h"
 
 #define PORT       8089U
-#define PLACES     4U        /* Rows from the monitor that can wait here. Power of 2 */
-#define PLACE      1024U     /* One word and up to 320 pixels with 3 bytes */
+#define PLACE      241U      /* Words: one, and up to 320 pixels with 3 bytes */
+#ifndef RING_AT
+#define RING_AT(t) ((const volatile uint32_t *)(t)->box->ring)
+#endif
 #define REQUEST    768U
 #define PIECE      1024U     /* Bytes of the picture that are encrypted together */
 #define PACKET     (8U + 1U + 320U * 2U + 8U) /* The longest one */
@@ -59,14 +61,14 @@ typedef struct {
     int  (*send)(int, const void *, size_t, int);
     int  (*close)(int);
     int  (*fcntl)(int, int, int);
-    volatile struct { uint32_t on, ring, mask, wr, rd, key; } *box; /* mon_net in monitor.c. Core 0 only */
+    volatile struct { uint32_t on, ring, places, wr, rd, key; } *box; /* mon_net in monitor.c. Core 0 only */
     uint32_t key[KEY_WORDS];
     uint32_t page, page_len;
 } table_t;
 extern const table_t mod_table;
 
 typedef struct {
-    uint32_t ring[PLACES][PLACE / 4U];
+    uint32_t row[PLACE];
     uint8_t buf[REQUEST];
     int     viewer;          /* Socket of the one who watches, -1: nobody */
     uint32_t stuck;
@@ -236,8 +238,6 @@ static void answer(const table_t *t, work_t *w, int s) {
                 for (uint32_t i = 0; i < 8U; ++i) w->key[i] = key[i];
                 w->pieces = w->piece_len = w->piece_at = 0;
                 w->last = c_rd(proof);
-                t->box->ring = (uint32_t)w->ring;
-                t->box->mask = PLACES - 1U;
                 t->box->wr = t->box->rd = t->box->key = 0;
                 w->viewer = s;
                 w->stuck = 0;
@@ -339,7 +339,12 @@ static void pass_on(const table_t *t, work_t *w) {
         if (w->piece_at == w->piece_len) {
             uint32_t n = 0;
             while (t->box->rd != t->box->wr && n + PACKET <= PIECE) {
-                n += packet(w->ring[t->box->rd & (PLACES - 1U)], w->piece + 2U + n);
+                /* The rows wait in the slow memory of the monitor */
+                const volatile uint32_t *const from = RING_AT(t) + t->box->rd % t->box->places * PLACE;
+                const uint32_t head = w->row[0] = from[0];
+                const uint32_t words = (head & 0xFFU) != 'R' ? 1U : head & 0x100U ? PLACE : 1U + 240U * 3U / 4U;
+                for (uint32_t i = 1; i < words; ++i) w->row[i] = from[i];
+                n += packet(w->row, w->piece + 2U + n);
                 t->box->rd++;
             }
             if (n == 0U) return;

@@ -104,19 +104,29 @@ static struct {
     uint8_t  force;                /* 0 automatic, 1 wide, 2 upright */
     uint8_t  madctl;
     uint8_t  checks;
+    uint8_t  fill;                 /* Number of the part that is being filled */
     bool     slow;                 /* Only 20 MHz reads right */
     bool     watched, wide, send_state, full, boot_up, packing;
 } m;
 /* The module inside the app (app_net/module.c) watches through this instead of UART0. Both run on core 0.
- * It gives a ring of mask + 1 places of 1 KB each and takes the output from there. A place is one word, 'R' or 'S'
+ * It takes the output from the places below. A place is one word, 'R' or 'S'
  * in the lowest byte, and for 'R' the pixels with 3 bytes each. */
-volatile struct { uint32_t on, ring, mask, wr, rd, key; } mon_net;
+volatile struct { uint32_t on, ring, places, wr, rd, key; } mon_net;
+
 static bool net;
 static uint16_t sums[LONG_SIDE] SLOW;
-static uint32_t raw[PIECE * 3U / 4U] SLOW; /* As the display sends it: 3 bytes a pixel */
-#define px ((uint16_t *)raw)          /* The same place after pixels_of() */
 #define HEAD 6U
-static uint8_t  part[HEAD + 1U + LONG_SIDE * 2U + 10U] SLOW;
+/* Never touch the memory of the app while core 1 stands still: it can stand in the middle of an atomic access
+ * (s32c1i) and keep the bus, and then this core waits for ever. So the rows for Wi-Fi wait here for the module.
+ * Without Wi-Fi the two packets for the serial port take the same bytes. */
+#define PLACES 3U
+static union {
+    uint32_t places[PLACES][1U + LONG_SIDE * 3U / 4U];
+    uint8_t  part[2][HEAD + 1U + LONG_SIDE * 2U + 10U]; /* One is being sent while the other is being filled */
+} buf SLOW;
+static uint32_t raw[PIECE * 3U / 4U]; /* As the display sends it: 3 bytes a pixel. Too slow in the other memory */
+#define part buf.part
+#define px ((uint16_t *)raw)          /* The same place after pixels_of() */
 static uint8_t  state[HEAD + 4U];
 static const uint8_t *sending;
 
@@ -161,8 +171,8 @@ static void send_some(void) {
 
 /* The next free place for the module, or 0 */
 static uint32_t *place(void) {
-    const uint32_t wr = mon_net.wr, mask = mon_net.mask;
-    return wr - mon_net.rd > mask ? 0 : (uint32_t *)(mon_net.ring + (wr & mask) * 1024U);
+    const uint32_t wr = mon_net.wr;
+    return wr - mon_net.rd >= PLACES ? 0 : buf.places[wr % PLACES];
 }
 
 /* Same packing as firmware/core/web_ui/live_logic.c */
@@ -572,7 +582,7 @@ static void next_place(uint32_t *o) {
  * in pieces and packed, and is sent before the next one. The bus takes most of the time: 480 of
  * the 558 us for a row of 320 pixels, measured on the board. */
 static void next_piece(void) {
-    uint8_t *const o = part;
+    uint8_t *const o = part[m.fill];
     const uint32_t w = m.wide ? LONG_SIDE : PIXELS / LONG_SIDE;
     const uint32_t row = m.row;
     const uint32_t n = !m.packing ? w : w - m.col < PIECE ? w - m.col : PIECE;
@@ -610,10 +620,7 @@ static uint32_t time_us(void) {
 
 static void send_next(void) {
     if (sent()) {
-        if (m.full) {
-            start_sending(part, m.in_len - HEAD);
-            m.full = false;
-        } else if (m.send_state) {
+        if (m.send_state) {
             m.send_state = false;
             state[HEAD] = VERSION;
             state[HEAD + 1U] = m.madctl;
@@ -621,6 +628,10 @@ static void send_next(void) {
             state[HEAD + 3U] = m.busy > BUSY_US;
             head(state, 'S', 0, 4);
             start_sending(state, 4);
+        } else if (m.full) {
+            start_sending(part[m.fill], m.in_len - HEAD);
+            m.fill ^= 1U;
+            m.full = false;
         }
     }
     if (!sent()) send_some();
@@ -632,6 +643,8 @@ static void work(void) {
         for (uint32_t i = 0; i < sizeof(m) / 4U; ++i) p[i] = 0;
         REG_SET_BIT(IO_MUX_GPIO0_REG, FUN_IE);
         mon_net.on = 0;
+        mon_net.ring = (uint32_t)buf.places;
+        mon_net.places = PLACES;
         mon_ready = 1;
     }
 
@@ -695,7 +708,7 @@ static void work(void) {
         if (!o) return;
     } else {
         send_next();
-        if (!sent()) return;
+        if (m.full) return;
     }
     if (!begin_reading()) {
         m.busy += m.since;
@@ -712,7 +725,7 @@ static void work(void) {
             next_piece();
             send_next();
         }
-    } while ((net || sent()) && time_us() < BUDGET_US);
+    } while ((net || !m.full) && time_us() < BUDGET_US);
     end_reading();
 }
 

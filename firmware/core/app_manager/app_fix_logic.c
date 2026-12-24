@@ -121,8 +121,8 @@ static void put_le32(uint8_t *p, uint32_t v) {
 #define VEC_USER  0x340U
 #define VEC_GAP   0x380U /* 64 unused bytes behind the handler for exceptions */
 #define MON_ADDR  0x400C0400U
-#define MON_SLOW  0x50001800U /* Its buffers in the RTC slow memory, monitor/monitor.ld */
-#define MON_SLOW_LEN 0x700U
+#define MON_SLOW  0x50001000U /* Its buffers in the RTC slow memory, monitor/monitor.ld */
+#define MON_SLOW_LEN 0xF00U
 #define MON_ENTRY 8U     /* In the monitor: addresses for level 1 and NMI, then the place for the app's own */
 #define MON_OWN   16U
 

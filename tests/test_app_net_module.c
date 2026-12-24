@@ -5,6 +5,8 @@
 #include <string.h>
 static unsigned s_random;
 #define RANDOM() (0x03020100U + 0x04040404U * s_random++) /* 0, 1, 2... */
+static unsigned s_ring[3][241]; /* In the monitor's memory */
+#define RING_AT(t) (&s_ring[0][0])
 #include "../app_net/module.c"
 
 #define VIEWER 7
@@ -32,8 +34,8 @@ static uint16_t colour(uint32_t n, uint32_t x) {
 /* The monitor leaves a row in each ms if there is a place */
 static void t_delay(uint32_t ms) {
     for (s_ms += ms; ms > 0U; --ms) {
-        if (BOX[3] - BOX[4] > BOX[2]) continue;
-        uint32_t *o = w.ring[BOX[3] & BOX[2]];
+        if (BOX[3] - BOX[4] >= BOX[2]) continue;
+        uint32_t *o = s_ring[BOX[3] % BOX[2]];
         const uint32_t n = s_rows++, wide = n / 1000U & 1U;
         o[0] = 'R' | wide << 8 | (n % 240U) << 16;
         for (uint32_t x = 0; x < (wide ? 320U : 240U); ++x) {
@@ -96,7 +98,7 @@ int main(void) {
     memcpy(t.key, "ABCDEFGHIJKLMNOPQRSTUV\0", 24);
     w.viewer = VIEWER;
     BOX[0] = 1;
-    BOX[2] = PLACES - 1U;
+    BOX[2] = 3U;
 
     guest(&t, &w, "", 0, 0);                                         /* Connects and says nothing */
     assert(s_sent > 15000U && s_gap <= 10U && w.viewer == VIEWER);
@@ -131,7 +133,6 @@ int main(void) {
     answer(&t, &w, 9);
     assert(w.viewer == 9 && !memcmp(s_answer, "HTTP/1.1 200", 12) && BOX[0] == 1U && BOX[3] == 0U && BOX[5] == 0U);
     s_viewer = 9;
-    assert(BOX[2] == PLACES - 1U);
     s_rows = s_sent = 0;
     s_part = 397;
     for (int i = 0; i < 2000; ++i) wait(&t, &w);

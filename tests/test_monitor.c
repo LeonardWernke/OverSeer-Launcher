@@ -148,7 +148,7 @@ int main(int argc, char **argv) {
     len = make(in, 100U, 0x50000200U, false, false);
     o.len = 0;
     assert(run(in, len, 512U, true, &o) == RLP_MON_ADDED && image_ok(a, o.len));
-    len = make(in, 100U, 0x500017E0U, false, false);
+    len = make(in, 100U, 0x50000FE0U, false, false);
     o.len = 0;
     assert(run(in, len, 512U, true, &o) == RLP_MON_CONFLICT);
     len = make(in, 100U, 0x3FF81000U, true, false);
