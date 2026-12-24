@@ -34,6 +34,7 @@
 #include "update_manager/crypto_verify.h"
 #include "update_manager/ota_txn.h"
 #include "update_manager/update_manager.h"
+#include "vault/vault_board.h"
 #include "web_ui/web_server.h"
 
 #define LVGL_BUF_LINES 12
@@ -108,6 +109,7 @@ static void init_lvgl(uint8_t rot, uint8_t bright, bool *lcd_ok, bool *touch_ok)
 }
 
 void app_main(void) {
+    rlp_vault_seed();
     rlp_log_init();
     rlp_sys_set_state(RLP_SYS_BOOTING);
     rlp_log_event(RLP_LOG_INFO, "boot", "=== %s v%s (b%d) ===", RLP_BRAND_NAME, RLP_FW_VERSION, RLP_FW_BUILD_NUM);
@@ -225,11 +227,7 @@ void app_main(void) {
         rlp_app_ui_show_recovery("SAFE MODE: nonessential services off");
     } else {
         rlp_ui_boot_update(75, "Starting Wi-Fi & update services...");
-        rlp_net_init();
-        rlp_net_try_auto_connect();
-        if (rlp_pref_get(RLP_PREF_HOTSPOT)) {
-            rlp_net_hotspot_start();
-        }
+        rlp_net_start_services(); /* With a locked vault: later, after the passphrase */
         rlp_gh_start_auto_checker();
 
         /* Health gate passed completely offline — mark image valid & record good boot */

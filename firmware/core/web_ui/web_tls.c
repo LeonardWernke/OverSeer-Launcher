@@ -21,6 +21,7 @@
 #include "mbedtls/x509_crt.h"
 #include "nvs.h"
 #include "rlp_brand.h"
+#include "vault/vault.h"
 
 #define RLP_TLS_NVS_NS       "rlp_tls"
 #define RLP_TLS_KEY_COMMIT   "commit"
@@ -160,8 +161,11 @@ static esp_err_t load_from_nvs(uint8_t **out_cert, size_t *out_cert_len,
         cert_len == 0 || cert_len > RLP_TLS_CERT_BUF_SZ) {
         goto cleanup;
     }
-    if (nvs_get_blob(h, RLP_TLS_KEY_PRIV, NULL, &key_len) != ESP_OK ||
-        key_len == 0 || key_len > RLP_TLS_KEY_BUF_SZ) {
+    const bool vault = rlp_vault_on();
+    if (vault) {
+        key_len = RLP_TLS_KEY_BUF_SZ;
+    } else if (nvs_get_blob(h, RLP_TLS_KEY_PRIV, NULL, &key_len) != ESP_OK ||
+               key_len == 0 || key_len > RLP_TLS_KEY_BUF_SZ) {
         goto cleanup;
     }
 
@@ -173,8 +177,16 @@ static esp_err_t load_from_nvs(uint8_t **out_cert, size_t *out_cert_len,
     }
 
     if (nvs_get_blob(h, RLP_TLS_KEY_CERT, cert, &cert_len) != ESP_OK ||
-        nvs_get_blob(h, RLP_TLS_KEY_PRIV, key, &key_len) != ESP_OK) {
+        (!vault && nvs_get_blob(h, RLP_TLS_KEY_PRIV, key, &key_len) != ESP_OK)) {
         goto cleanup;
+    }
+    if (vault) {
+        const esp_err_t ve = rlp_vault_get(RLP_SECRET_TLS, key, &key_len);
+        if (ve != ESP_OK) {
+            /* Locked or no memory: the key is fine, so no new one. */
+            if (ve != ESP_ERR_NOT_FOUND && ve != ESP_ERR_INVALID_CRC) err = ESP_ERR_NO_MEM;
+            goto cleanup;
+        }
     }
     nvs_close(h);
     h = 0;
@@ -212,7 +224,10 @@ static esp_err_t save_to_nvs(const uint8_t *cert, size_t cert_len,
     err = nvs_set_u32(h, RLP_TLS_KEY_COMMIT, 0);
     if (err == ESP_OK) err = nvs_commit(h);
     if (err == ESP_OK) err = nvs_set_blob(h, RLP_TLS_KEY_CERT, cert, cert_len);
-    if (err == ESP_OK) err = nvs_set_blob(h, RLP_TLS_KEY_PRIV, key, key_len);
+    if (err == ESP_OK) {
+        err = rlp_vault_on() ? rlp_vault_set(RLP_SECRET_TLS, key, key_len)
+                             : nvs_set_blob(h, RLP_TLS_KEY_PRIV, key, key_len);
+    }
     if (err == ESP_OK) err = nvs_set_blob(h, RLP_TLS_KEY_CERT_SHA, cert_sha, RLP_TLS_FP_FULL_BYTES);
     if (err == ESP_OK) err = nvs_commit(h);
     if (err == ESP_OK) err = nvs_set_u32(h, RLP_TLS_KEY_COMMIT, RLP_TLS_COMMIT_MAGIC);
@@ -421,7 +436,12 @@ static void tls_id_task(void *arg) {
     vTaskDelete(NULL);
 }
 
+void rlp_web_tls_forget_secrets(void) {
+    if (s_key_der) mbedtls_platform_zeroize(s_key_der, s_key_len);
+}
+
 esp_err_t rlp_web_tls_ensure_ready(void) {
+    if (rlp_vault_locked()) return ESP_ERR_INVALID_STATE;
     if (!s_lock) {
         s_lock = xSemaphoreCreateMutex();
         if (!s_lock) return ESP_ERR_NO_MEM;

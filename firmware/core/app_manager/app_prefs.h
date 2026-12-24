@@ -27,6 +27,7 @@ typedef enum {
     RLP_PREF_APP_MON,        /* 1 = newly installed apps get the monitor: screen over USB, way back (default 0) */
     RLP_PREF_LCD_BOOST,      /* 1 = the display finds its fastest safe speed at the start (default 1) */
     RLP_PREF_LCD_BUS,        /* What it found for the bus: 0 not tested, 1 fast, 2 standard (default 0) */
+    RLP_PREF_VAULT_IDLE,     /* Lock the vault after this many minutes without use, 0 = never (default 0) */
     RLP_PREF_COUNT
 } rlp_pref_t;
 

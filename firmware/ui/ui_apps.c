@@ -486,7 +486,8 @@ void ui_apps_tick_fast(void) {
                 memset(&s_app_upd, 0, sizeof(s_app_upd));
                 rlp_upd_files_changed();
             }
-            ui_open_view(RLP_VIEW_INSTALL);
+            if (g_was_bkp_restoring && bks.last_err == ESP_ERR_INVALID_VERSION) ui_vault_old_launcher(false);
+            else ui_open_view(RLP_VIEW_INSTALL);
         }
     }
     g_was_inst_busy = ist.busy;

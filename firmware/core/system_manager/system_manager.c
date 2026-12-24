@@ -307,6 +307,10 @@ static bool overwrite_file(const char *path, bool small_only) {
     return ok;
 }
 
+bool rlp_sys_shred_file(const char *path) {
+    return overwrite_file(path, false) && unlink(path) == 0;
+}
+
 /* Files of OverSeer on the card. The names in a folder are read anew after each delete.
  * Whatever cannot be deleted stays at the front of the folder and is skipped: the rest still goes. */
 static bool delete_tree(char *path, size_t cap, int depth, bool small_only) {

@@ -28,6 +28,11 @@ typedef struct {
 
 esp_err_t rlp_net_init(void);
 esp_err_t rlp_net_stop(void);
+/* Wi-Fi, the saved networks and the hotspot, as at the start. Does nothing while the vault is locked. */
+void      rlp_net_start_services(void);
+/* For good, until the next start: the driver gives its memory back. */
+void      rlp_net_shutdown(void);
+void      rlp_net_forget_secrets(void);
 esp_err_t rlp_net_start_scan(void);
 bool      rlp_net_is_scanning(void);
 size_t    rlp_net_get_scan_results(rlp_wifi_ap_t *out, size_t max_out);

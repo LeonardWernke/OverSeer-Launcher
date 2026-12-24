@@ -20,7 +20,9 @@
 #include "mbedtls/sha256.h"
 #include "network_manager/network_logic.h"
 #include "nvs_flash.h"
+#include "mbedtls/platform_util.h"
 #include "rlp_brand.h"
+#include "vault/vault_board.h"
 #include "web_ui/web_server.h"
 
 static SemaphoreHandle_t s_lock = NULL;
@@ -51,7 +53,14 @@ static void make_mac(const char *purpose, uint8_t mac[6]) {
     uint8_t key[16];
     nvs_handle_t h = 0;
     bool have = false;
-    if (nvs_open(SEC_NS, NVS_READWRITE, &h) == ESP_OK) {
+    if (rlp_vault_on()) {
+        size_t len = sizeof(key);
+        const esp_err_t err = rlp_vault_get(RLP_SECRET_MAC, key, &len);
+        have = err == ESP_OK && len == sizeof(key);
+        if (!have && (err == ESP_ERR_NOT_FOUND || err == ESP_ERR_INVALID_CRC)) {
+            have = rlp_vault_random(key, sizeof(key)) == ESP_OK && rlp_vault_set(RLP_SECRET_MAC, key, sizeof(key)) == ESP_OK;
+        }
+    } else if (nvs_open(SEC_NS, NVS_READWRITE, &h) == ESP_OK) {
         size_t len = sizeof(key);
         have = nvs_get_blob(h, "mac_key", key, &len) == ESP_OK && len == sizeof(key);
         if (!have) {
@@ -70,6 +79,7 @@ static void make_mac(const char *purpose, uint8_t mac[6]) {
     mbedtls_sha256_finish(&c, d);
     mbedtls_sha256_free(&c);
     memcpy(mac, d, 6);
+    mbedtls_platform_zeroize(key, sizeof(key));
     rlp_netl_local_mac(mac);
 }
 
@@ -287,6 +297,7 @@ static void sign_off(void) {
 }
 
 esp_err_t rlp_net_init(void) {
+    if (!rlp_vault_net_ok()) return ESP_ERR_INVALID_STATE;
     if (s_status.initialized) return ESP_OK;
     memset(&s_status, 0, sizeof(s_status));
     s_lock = xSemaphoreCreateMutex();
@@ -365,6 +376,29 @@ esp_err_t rlp_net_stop(void) {
     }
     rlp_log_event(RLP_LOG_INFO, "net", "Wi-Fi stopped (%s)", esp_err_to_name(err));
     return err;
+}
+
+void rlp_net_start_services(void) {
+    if (rlp_net_init() != ESP_OK) return;
+    rlp_net_try_auto_connect();
+    if (rlp_pref_get(RLP_PREF_HOTSPOT)) rlp_net_hotspot_start();
+}
+
+void rlp_net_shutdown(void) {
+    if (!s_status.initialized) return;
+    rlp_net_stop();
+    /* The driver keeps the passwords until it is removed. */
+    wifi_config_t none = {0};
+    esp_wifi_set_config(WIFI_IF_STA, &none);
+    esp_event_handler_unregister(WIFI_EVENT, ESP_EVENT_ANY_ID, net_event_handler);
+    esp_event_handler_unregister(IP_EVENT, IP_EVENT_STA_GOT_IP, net_event_handler);
+    const esp_err_t err = esp_wifi_deinit();
+    if (err != ESP_OK) rlp_log_event(RLP_LOG_WARN, "net", "Wi-Fi not removed: %s", esp_err_to_name(err));
+}
+
+void rlp_net_forget_secrets(void) {
+    mbedtls_platform_zeroize(s_ap_pass, sizeof(s_ap_pass));
+    mbedtls_platform_zeroize(s_ap_ssid, sizeof(s_ap_ssid));
 }
 
 esp_err_t rlp_net_start_scan(void) {
@@ -515,11 +549,21 @@ static void random_text(char *out, size_t n) {
 }
 
 static esp_err_t ap_store(const rlp_ap_cfg_t *c) {
+    if (rlp_vault_on()) {
+        rlp_secret_ap_t a = {0};
+        strlcpy(a.name, c->name, sizeof(a.name));
+        strlcpy(a.pass, c->pass, sizeof(a.pass));
+        const esp_err_t ve = rlp_vault_set(RLP_SECRET_AP, &a, sizeof(a));
+        mbedtls_platform_zeroize(&a, sizeof(a));
+        if (ve != ESP_OK) return ve;
+    }
     nvs_handle_t h = 0;
     esp_err_t err = nvs_open(SEC_NS, NVS_READWRITE, &h);
     if (err != ESP_OK) return err;
-    err = nvs_set_str(h, "ap_name", c->name);
-    if (err == ESP_OK) err = nvs_set_str(h, "ap_pass", c->pass);
+    if (!rlp_vault_on()) {
+        err = nvs_set_str(h, "ap_name", c->name);
+        if (err == ESP_OK) err = nvs_set_str(h, "ap_pass", c->pass);
+    }
     if (err == ESP_OK) err = nvs_set_u8(h, "ap_hide", c->hidden ? 1U : 0U);
     if (err == ESP_OK) err = nvs_commit(h);
     nvs_close(h);
@@ -545,6 +589,19 @@ void rlp_net_hotspot_cfg(rlp_ap_cfg_t *out) {
         out->hidden = nvs_get_u8(h, "ap_hide", &hide) == ESP_OK && hide == 1U;
         nvs_close(h);
     }
+    if (rlp_vault_on()) {
+        rlp_secret_ap_t a = {0};
+        size_t len = sizeof(a);
+        out->name[0] = out->pass[0] = '\0';
+        const esp_err_t err = rlp_vault_get(RLP_SECRET_AP, &a, &len);
+        if (err == ESP_OK && len == sizeof(a)) {
+            strlcpy(out->name, a.name, sizeof(out->name));
+            strlcpy(out->pass, a.pass, sizeof(out->pass));
+        }
+        mbedtls_platform_zeroize(&a, sizeof(a));
+        /* Locked, or not readable just now: a new password must not replace the stored one. */
+        if (err != ESP_OK && err != ESP_ERR_NOT_FOUND && err != ESP_ERR_INVALID_CRC) return;
+    }
     const bool ok = rlp_netl_name_ok(out->name) && rlp_netl_pass_ok(out->pass);
     if (!rlp_netl_name_ok(out->name)) default_name(out->name);
     if (!rlp_netl_pass_ok(out->pass)) random_text(out->pass, 10);
@@ -559,6 +616,7 @@ static void ap_restart_cb(void *arg) {
 }
 
 esp_err_t rlp_net_hotspot_set(const char *name, const char *pass, int hidden) {
+    if (rlp_vault_locked()) return ESP_ERR_INVALID_STATE;
     rlp_ap_cfg_t c;
     rlp_net_hotspot_cfg(&c);
     if (name && name[0] == '\0') default_name(c.name);
@@ -579,6 +637,7 @@ esp_err_t rlp_net_hotspot_set(const char *name, const char *pass, int hidden) {
 }
 
 esp_err_t rlp_net_hotspot_start(void) {
+    if (!rlp_vault_net_ok()) return ESP_ERR_INVALID_STATE;
     if (!s_status.initialized) {
         esp_err_t ie = rlp_net_init();
         if (ie != ESP_OK) return ie;
@@ -602,6 +661,7 @@ esp_err_t rlp_net_hotspot_start(void) {
 
     rlp_ap_cfg_t set;
     rlp_net_hotspot_cfg(&set);
+    if (!rlp_netl_pass_ok(set.pass)) return ESP_ERR_INVALID_STATE;
 
     wifi_config_t ap = {0};
     ap.ap.ssid_len = (uint8_t)strlen(set.name);

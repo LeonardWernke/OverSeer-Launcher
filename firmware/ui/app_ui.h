@@ -38,6 +38,7 @@ typedef enum {
     RLP_VIEW_RECOVERY,
     RLP_VIEW_CLOCK,
     RLP_VIEW_DESTRUCT,
+    RLP_VIEW_VAULT,
 } rlp_view_t;
 
 void rlp_app_ui_show_home(void);

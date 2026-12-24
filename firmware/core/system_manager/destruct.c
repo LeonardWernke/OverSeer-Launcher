@@ -10,6 +10,7 @@
 #include "mbedtls/pkcs5.h"
 #include "nvs.h"
 #include "update_manager/update_manager.h"
+#include "vault/vault.h"
 
 #define NVS_NS        "seer_dead"
 #define KEY_STATE     "state"
@@ -348,7 +349,9 @@ bool rlp_destruct_poll(void) {
         }
         if (changed) save();
         if (s_grace_end > 0 && t >= s_grace_end && s_fire_at == 0) {
-            if (s_st.dead_lock) {
+            /* With the vault locked there is no Wi-Fi and so no clock. Then only the time switched on has
+             * run out, which is no reason to erase the board. */
+            if (s_st.dead_lock || (rlp_vault_locked() && now < RLP_DEAD_CLOCK_MIN)) {
                 s_owner_until = 0;
                 s_st.locked = ALL_LOCKED;
                 restart_time();

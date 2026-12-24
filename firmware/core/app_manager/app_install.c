@@ -1216,7 +1216,8 @@ static void finish_job(inst_ctx_t *c, bool start_after) {
         esp_err_t serr = rlp_update_start_other_slot();
         final_err = serr;
         snprintf(final_msg, sizeof(final_msg), "%s",
-                 serr == ESP_ERR_NOT_SUPPORTED ? "Needs USB bootloader update"
+                 serr == ESP_OK                ? "Starting..."
+                 : serr == ESP_ERR_NOT_SUPPORTED ? "Needs USB bootloader update"
                                                : "Installed; start failed");
         if (s_lock) {
             xSemaphoreTake(s_lock, portMAX_DELAY);
@@ -1732,6 +1733,7 @@ bool rlp_inst_app_name(char *out, size_t cap) {
 }
 
 bool rlp_inst_app_has_monitor(void) {
+#if RLP_HAS_APP_FIX
     const esp_partition_t *part = esp_ota_get_next_update_partition(NULL);
     esp_image_header_t img;
     if (!part || esp_partition_read(part, 0, &img, sizeof(img)) != ESP_OK || img.magic != ESP_IMAGE_HEADER_MAGIC ||
@@ -1744,6 +1746,7 @@ bool rlp_inst_app_has_monitor(void) {
         if (seg.head.data_len > part->size) return false;
         at += sizeof(seg.head) + seg.head.data_len;
     }
+#endif
     return false;
 }
 

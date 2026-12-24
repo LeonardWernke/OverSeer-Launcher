@@ -39,6 +39,7 @@
 #include "network_manager/http_stream.h"
 #include "network_manager/network_logic.h"
 #include "network_manager/network_manager.h"
+#include "mbedtls/platform_util.h"
 #include "nvs.h"
 #include "nvs_flash.h"
 #include "rlp_brand.h"
@@ -49,6 +50,7 @@
 #include "update_manager/crypto_verify.h"
 #include "update_manager/ota_txn.h"
 #include "update_manager/update_manager.h"
+#include "vault/vault_board.h"
 #include "web_ui/web_page.h"
 #include "web_ui/web_session_logic.h"
 #include "web_ui/web_tls.h"
@@ -113,7 +115,7 @@ static void load_or_gen_pin(void) {
 }
 
 static void session_keep(int slot) {
-    if (slot < 0) return;
+    if (slot < 0 || rlp_vault_on()) return; /* It would lie in flash unencrypted */
     keep_t k;
     memcpy(k.token, s_sessions[slot].token, sizeof(k.token));
     memcpy(k.csrf, s_sessions[slot].csrf, sizeof(k.csrf));
@@ -160,6 +162,11 @@ void rlp_web_reload_pin(void) {
     load_or_gen_pin();
     set_fails(0);
     s_auth_lock_until_us = 0;
+}
+void rlp_web_vault_opened(void) { load_or_gen_pin(); }
+void rlp_web_forget_secrets(void) {
+    mbedtls_platform_zeroize(s_admin_pin, sizeof(s_admin_pin));
+    mbedtls_platform_zeroize(s_sessions, sizeof(s_sessions));
 }
 bool rlp_web_is_custom_pin(void) { return s_custom_pin; }
 const char *rlp_web_get_admin_pin(void) { return s_admin_pin; }
@@ -277,8 +284,12 @@ static bool require_session(httpd_req_t *req, bool check_csrf) {
 }
 
 /* A locked board answers only what opens or erases it. */
+static volatile int64_t s_used_ms;
+uint32_t rlp_web_idle_ms(void) { return (uint32_t)(esp_timer_get_time() / 1000 - s_used_ms); }
+
 static bool require_auth(httpd_req_t *req, bool check_csrf) {
     if (!require_session(req, check_csrf)) return false;
+    if (check_csrf) s_used_ms = esp_timer_get_time() / 1000; /* Reading goes on by itself in an open page */
     if (!rlp_destruct_is_locked()) return true;
     send_json(req, "{\"ok\":false,\"msg\":\"The board is locked\"}", 403);
     return false;
@@ -1951,6 +1962,7 @@ static void start_redirect_server(void) {
 }
 
 static esp_err_t web_start_locked(void) {
+    if (!rlp_vault_net_ok()) return ESP_ERR_INVALID_STATE;
     if (s_srv) return ESP_OK;
     bool ap_on = rlp_net_hotspot_info(NULL, NULL, NULL);
     bool sta_on = rlp_net_is_connected();

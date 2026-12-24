@@ -60,6 +60,12 @@ idf_component_register(
         "../ui/live_view.c"
         "../ui/ui_apps.c"
         "../ui/ui_cfg.c"
+        "../ui/ui_vault.c"
+        "../core/vault/vault.c"
+        "../core/vault/vault_plain.c"
+        "../core/vault/vault_extra.c"
+        "../core/vault/vault_scrub_logic.c"
+        "../core/vault/vault_board.c"
     INCLUDE_DIRS
         "."
         "../../hardware"

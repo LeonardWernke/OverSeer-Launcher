@@ -2,7 +2,7 @@
 
 ## Threat Model & Boundaries
 - **In scope:** Unauthorized LAN Web UI access, passive eavesdropping on the LAN, spoofed/corrupted/downgraded OTA firmware, compromised/revoked signing keys, accidental cross-repo updates (`RLPhantom24`), captive-portal HTTP injection, interrupted writes/power loss, accidental deletion of critical system files, and leaving credentials behind when giving away a board.
-- **Out of scope / deferred:** Physical attacker with UART/SPI flash access. ESP32 Secure Boot v2 and Flash Encryption are **NOT enabled** because they burn irreversible eFuses; flash contents are readable with physical access. See [KEY_PROVISIONING.md](KEY_PROVISIONING.md). Do not expose the device to the public internet.
+- **Out of scope / deferred:** Physical attacker with UART/SPI flash access. ESP32 Secure Boot v2 and Flash Encryption are **NOT enabled** because they burn irreversible eFuses; flash contents are readable with physical access. The optional [secrets vault](#secrets-vault) encrypts saved secrets, within the limits listed there. See [KEY_PROVISIONING.md](KEY_PROVISIONING.md). Do not expose the device to the public internet.
 
 ## Transport & Remaining Limits (Honesty)
 - **HTTPS on port 443:** The embedded `esp_https_server` serves the entire Web UI and API over TLS using a per-device self-signed ECDSA P-256 certificate (`rlp_tls` NVS namespace, generated with mbedTLS entropy + `ctr_drbg` while Wi-Fi runs). TLS session tickets are off. The server never falls back to plain HTTP.
@@ -11,7 +11,7 @@
   - The certificate is **self-signed**, so browsers show a security warning.
   - Checking the certificate fingerprint (`Cert: AB:CD:...` on the LCD **Web access** screen) is **manual**.
   - Admin access relies on a **6-digit PIN** (or up to 12 digits; from the fifth wrong one in a row a lock of 60 s that doubles up to an hour; in RAM, resets on reboot).
-  - **Flash contents are readable with physical access** (Secure Boot v2 and Flash Encryption are off).
+  - **Flash contents are readable with physical access** (Secure Boot v2 and Flash Encryption are off). With the [secrets vault](#secrets-vault) on, the saved secrets in it are encrypted.
 
 ## Controls Implemented
 1. **Firmware Authenticity & Integrity:**
@@ -57,4 +57,48 @@
    - The `.sig` file (max `128 B`) is read into RAM first. SHA-256 is computed by reading written bytes back **from flash** so swapping the SD card cannot bypass verification.
    - A file with a `.sig` that fails verification is **always refused**, even when unsigned apps are allowed. Refusal or cancel after writing began erases the first sector of the inactive slot so a partial image cannot boot.
    - **`Unsigned apps`** (`rlp_sec/sd_unsign`) defaults to **OFF**, can only be changed on the physical LCD (two-tap confirmation to turn ON), and is cleared to **OFF** by **Defaults**. The Web API is read-only for slots, SD installs, and `allowUnsigned`.
-   - **Risk:** Unsigned or third-party apps execute with **full access to the board**, including saved Wi-Fi passwords, the GitHub PAT, signing keys, and the TLS private key. See [APPS_AND_SLOTS.md](APPS_AND_SLOTS.md).
+   - **Risk:** Unsigned or third-party apps execute with **full access to the board**, including saved Wi-Fi passwords, the GitHub PAT, signing keys, and the TLS private key. With the [secrets vault](#secrets-vault) on, an app finds only encrypted passwords, token and private key. See [APPS_AND_SLOTS.md](APPS_AND_SLOTS.md).
+
+## Secrets vault
+Off by default. **Not tested on a board yet**; checked on the PC with the real mbedTLS and, for the cleaning of the settings area, with the NVS code of ESP-IDF.
+
+**What it encrypts:** saved Wi-Fi names and passwords, hotspot name and password, GitHub token, custom web PIN, the private key of the web server, and the secret for private addresses. The web sign-in that normally survives a restart is not stored at all.
+
+**How:**
+- A random 256-bit data key encrypts each secret with AES-256-GCM (mbedTLS), with a new random 96-bit nonce for each write. Record name and format version are authenticated, so records cannot be exchanged. Writing the same value again changes nothing.
+- The data key is encrypted with a key from the passphrase: PBKDF2-HMAC-SHA256, 16 byte random salt. The number of rounds is measured on the board to take about one second, is never below 20,000, and is stored and authenticated with the record.
+- Random numbers come from an AES-CTR-DRBG. It is seeded at the start of every boot with the hardware source switched on (`bootloader_random_enable()`), before Wi-Fi and the ADC are used.
+- A new passphrase encrypts only the data key again. The board suggests six random words from the EFF short word list (1296 words, 62 bits). An own passphrase needs 16 characters or more, and not only digits.
+- Each try is saved before it is checked. After five wrong ones the wait is 60 s and doubles up to an hour, also after a restart.
+- Only a touch at the board can turn it on, open it, change it or turn it off. The live screen shows a black picture then.
+
+**While it is locked:** no saved network is joined, and the hotspot and the web server do not start. Reading and writing secrets fails; there is no way back to plaintext and nothing replaces the encrypted records.
+
+**Moving in:** encrypted copies are written, read back and compared, then one mark switches over. The next start deletes the plaintext and overwrites deleted entries of the settings area (NVS) and of the launcher's files with zeros. Every step can be repeated after a power cut. Old copies in unused app space are erased. Copies inside the installed app or its data stay, and the board says how many it found.
+
+**Before an app starts:** the web server and Wi-Fi are stopped, keys and secrets are overwritten with `mbedtls_platform_zeroize()`, and so is all free memory. The same cleaning runs in every `esp_restart()`.
+
+**Locking again:** the vault is locked after every start. **Lock now** restarts the board, and so does **Auto** after 10, 30 or 60 minutes without a touch, a change on the web page or a running job. A restart is used because only it removes the keys from the whole memory.
+
+**Older launchers:** while the vault is on, a launcher whose program does not contain the mark of the vault is refused, as an update and as a restored copy. At the board a restored copy can still be started after a warning.
+
+**Checking a board:** `python scripts/check_board.py --port COM3` reads the flash through the loader in the chip's ROM and compares the launcher with the official release, and the bootloader with a file.
+
+**Limits:**
+- **While the vault is open, its key is in the memory of the chip.** Someone who holds the running board may be able to restart it into the USB loader without switching it off, and read that memory. This has not been tried. Lock the vault or cut the power before you leave the board alone.
+- **A fake launcher can steal the passphrase.** Without Secure Boot, anyone with USB access, and any installed app, can replace OverSeer with a copy that records what you type. After the board was out of your hands, do not enter the passphrase before you have checked it with `scripts/check_board.py` or flashed OverSeer again.
+- **A weak passphrase can be guessed offline.** Whoever copied the flash can try passphrases on fast computers, without the waiting time. About one second on this small chip is far less than that on a PC. Only a long random passphrase helps.
+- **Not encrypted:** apps and their data, everything on the SD card, all settings that are not secret, trusted public keys, the certificate, and the log. The lengths of most records are fixed, but the names of the records are readable.
+- Apps cannot read the secrets, but they can delete or damage the vault, put back an older copy of it, or reset the count of wrong tries.
+- A flash copy made **before** the vault was turned on holds the plaintext, and one made before a change opens with the old passphrase. Change the passwords themselves if that matters. That also applies to backups that `migrate_layout.py` saved on a PC.
+- An encrypted old value, such as a forgotten network, can stay in flash until the space is reused.
+- Free memory is cleaned before an app starts, but parts of the stacks of running tasks can keep fragments.
+- The self-destruct code is outside the vault as a salted hash (4096 rounds) and can be guessed offline. Never use it as part of the passphrase.
+- Overwriting a file on an SD card does not reach every old copy, because cards move data around.
+- An older launcher does not know the vault. If you start one anyway, or flash it over USB, it runs without the secrets, and what it saves is plaintext. The next start of a version with the vault removes that plaintext and does not take it over.
+
+**Effects on other functions:**
+- **Autostart** counts down on the passphrase screen and starts the app without the passphrase. A touch stops it. With an armed dead man's switch it waits for the clock, so with a locked vault the app does not start by itself.
+- **Remote lock, unlock, check-in and erase** need the web page, so they work only after the passphrase.
+- **Updates:** a finished update is confirmed before the passphrase is asked, so it is not rolled back. Checking and downloading need Wi-Fi, so the vault must be open.
+- **Dead man's switch:** the right passphrase counts as a check-in, unless the board is locked. If the time runs out while the vault is locked and the clock is not set, the board locks and erases nothing. If the clock is set, it erases as before.

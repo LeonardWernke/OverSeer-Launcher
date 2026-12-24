@@ -22,6 +22,8 @@ SemaphoreHandle_t xSemaphoreCreateMutex(void) { static int m; return &m; }
 void xSemaphoreTake(SemaphoreHandle_t s, int w) { (void)w; if ((*s)++) { printf("DEADLOCK\n"); s_bad++; } }
 void xSemaphoreGive(SemaphoreHandle_t s) { (*s)--; }
 void rlp_log_event(int l, const char *t, const char *f, ...) { (void)l; (void)t; (void)f; }
+static bool s_vault_locked;
+bool rlp_vault_locked(void) { return s_vault_locked; }
 rlp_wipe_mark_t rlp_update_get_wipe_mark(void) { return s_mark; }
 int mbedtls_pkcs5_pbkdf2_hmac_ext(int md, const unsigned char *pw, size_t n, const unsigned char *salt, size_t sl,
                                   unsigned int r, unsigned int kl, unsigned char *out) {
@@ -106,6 +108,25 @@ int main(void) {
     CHECK(!run(2 * H) && st().warn && !st().grace);
     CHECK(!run(23 * H) && st().grace && st().grace_s <= 900U);
     CHECK(run(16 * 60));
+
+    /* A locked vault and no clock: the time switched on runs out, but the board only locks */
+    fresh(1, false);
+    restart();
+    s_vault_locked = true;
+    CHECK(!run(3 * D) && st().locked && rlp_destruct_is_locked());
+    CHECK(rlp_destruct_unlock("246802", true) == ESP_OK && !st().locked);
+    /* With the clock set it erases as before, and so it does without a vault */
+    fresh(1, false);
+    CHECK(run(2 * D));
+    s_vault_locked = false;
+    fresh(1, false);
+    restart();
+    CHECK(run(2 * D));
+    /* The right passphrase is a check-in, but it does not open a locked board */
+    fresh(3, false);
+    CHECK(!run(2 * D + 12 * H) && st().warn);
+    CHECK(rlp_destruct_check_in_known() == ESP_OK && !st().warn && !run(2 * D - H));
+    CHECK(rlp_destruct_lock() == ESP_OK && rlp_destruct_check_in_known() == ESP_ERR_NOT_ALLOWED);
 
     /* The code stops the countdown and starts the time again */
     fresh(1, false);

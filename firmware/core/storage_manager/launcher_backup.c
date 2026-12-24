@@ -17,6 +17,8 @@
 #include "nvs.h"
 #include "storage_manager/storage_manager.h"
 #include "update_manager/update_manager.h"
+#include "vault/vault_board.h"
+#include "vault/vault_extra.h"
 
 #define RLP_BKP_DIR         "/sdcard/launcher"
 #define RLP_BKP_NVS_NS      "rlp_bkp"
@@ -387,6 +389,18 @@ static void restore_task(void *arg) {
         return;
     }
 
+    if (!rlp_vault_old_allowed()) {
+        /* Before anything is changed. The SHA-256 below makes sure that the same file is written. */
+        set_restore_progress(0, "Checking the copy...");
+        size_t at = 0, got;
+        bool knows = false;
+        while (!knows && (got = fread(buf, 1, RLP_BKP_CHUNK_SIZE, f)) > 0U) knows = rlp_vault_mark_feed(&at, buf, got);
+        if (!knows || fseek(f, 0, SEEK_SET) != 0) {
+            finish_restore(ctx, buf, f, false, false, knows ? ESP_FAIL : ESP_ERR_INVALID_VERSION, 0,
+                           knows ? "Cannot read backup" : "Turn the vault off first");
+            return;
+        }
+    }
     if (rlp_inst_keep_app() != ESP_OK) {
         finish_restore(ctx, buf, f, false, false, ESP_FAIL, 0,
                        "Installed app not saved");
