@@ -172,9 +172,13 @@ New, off by default, and tried with two apps so far. Only for the `ESP32-2432S02
    - Open `tools/app_screen.html` from this project in such a browser. It needs no network.
    - `python scripts/app_screen.py --port COM5` on that computer, then open the address it prints in any browser. With `--lan`, phones and other computers in your network can watch, too. The address contains a key: share it only with people who may watch and end the app.
 
-**Back to OverSeer:** hold **BOOT** for 4 seconds, or use **End the app** on the page. Both work whatever the app does, also when RESET stays in the app. The monitor shows the picture only; use the app at the board.
+**Back to OverSeer:** hold **BOOT** for 4 seconds, or use **End the app** on the page. Both work whatever the app does, also when RESET stays in the app. Without **Apps: touch** the monitor shows the picture only; use the app at the board.
 
 If an app does not start with the monitor, press RESET, switch it off and install the app again.
+
+#### Touch in the browser
+
+New, off by default. Set **Settings > Advanced > Apps: touch** to **Browser**, or switch on **Touch in the browser** on the web page, together with the monitor. Then install the app, or install it again. The page says **Tap the picture to use the app** if the app has it. Tap, hold and drag as on the board. Over Wi-Fi a tap takes a little longer. Everybody who sees the picture can then use the app, too. If the app does not react, it reads the touch chip in a way that the monitor cannot answer: see [Known issues](KNOWN_ISSUES.md). If taps land in the wrong place, run **Calibrate touch** and install the app again.
 
 #### The same over Wi-Fi
 
@@ -186,7 +190,7 @@ New, off by default. OverSeer can also put a small module into the app that send
 
 Works with apps made with Arduino-ESP32 2.0.11 to 2.0.17 that contain a web server, for example many of the small network displays and NerdMiner. Newer Arduino versions, ESP-IDF apps and apps so large that a part of them lies on the SD card get the monitor over USB only.
 
-The app must be in a network itself. While it scans or changes the channel, the picture stops. The module needs about 9 KB of the app's memory. Every install makes a new key. Everybody who has the address can watch the app and end it. The picture and the commands are encrypted, so somebody who only listens in the network sees nothing. The page itself comes over plain HTTP: somebody who can change what the network carries could send another page and get the key. In networks that you do not trust, use the USB cable.
+The app must be in a network itself. While it scans or changes the channel, the picture stops. The module needs about 9 KB of the app's memory. Every install makes a new key. Everybody who has the address can watch the app and end it, and use it if **Apps: touch** was on. The picture and the commands are encrypted, so somebody who only listens in the network sees nothing. The page itself comes over plain HTTP: somebody who can change what the network carries could send another page and get the key. In networks that you do not trust, use the USB cable.
 
 ## Launcher updates
 

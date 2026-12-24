@@ -69,8 +69,14 @@ def test_crypt() -> None:
     # The same values as in tests/test_app_net_module.c
     session = a.session_key("ABCDEFGHIJKLMNOPQRSTUV", bytes(range(16)))
     assert a.proof(session, 1, b"w") == "01000000c05f4e0a86a2665ab84107c98ad0e05e9b"
-    assert a.letter_of(session, a.proof(session, 5, b"x"), a.KEYS) == (5, "x")
-    assert a.letter_of(session, "zz", a.KEYS) == a.letter_of(session, "", a.KEYS) == (-1, "")
+    assert a.open_proof(session, a.proof(session, 5, b"x")) == (5, b"x")
+    down = a.proof(session, 2, bytes([116, 172, 162, 150]))
+    assert down == "0200000095b8ef73f715dfcc739d6811ba2aa50c6c4fe1f1"
+    assert a.open_proof(session, down) == (2, bytes([116, 172, 162, 150]))
+    for text in ("zz", "", down[:-2], down + "00", down[:-1] + ("0" if down[-1] != "0" else "1"), a.proof(session, 5, b"xx")):
+        assert a.open_proof(session, text) == (-1, b""), text
+    assert all(a.allowed(k) for k in (b"a", b"x", b"t\x80\x80\x80"))
+    assert not any(a.allowed(k) for k in (b"", b"s", b"t", b"k", b"tx\x80\x80", b"x\x80\x80\x80"))
 
 
 def test_server() -> None:
@@ -112,6 +118,8 @@ def test_server() -> None:
     assert ask("POST", "/key", a.proof(k2, 1, b"x")).status == 403 and board.sent == b"x"
     assert ask("POST", "/key", a.proof(k1, 1, b"w")).status == 204 and board.sent == b"xw"
     assert ask("POST", "/key", a.proof(k1, 2, b"k")).status == 403 and board.sent == b"xw"
+    assert ask("POST", "/key", a.proof(k1, 3, b"t\x81\x82\x90")).status == 204 and board.sent == b"xwt\x81\x82\x90"
+    assert ask("POST", "/key", a.proof(k1, 3, b"t\x81\x82\x80")).status == 403 and board.sent == b"xwt\x81\x82\x90"
     srv.shutdown()
 
 

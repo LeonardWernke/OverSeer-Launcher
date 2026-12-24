@@ -125,6 +125,7 @@ static void put_le32(uint8_t *p, uint32_t v) {
 #define MON_SLOW_LEN 0xF00U
 #define MON_ENTRY 8U     /* In the monitor: addresses for level 1 and NMI, then the place for the app's own */
 #define MON_OWN   16U
+#define MON_TOUCH 24U    /* mon_touch in monitor/vectors.S */
 
 static bool is_call0(const uint8_t *p) { return (p[0] & 0x3FU) == 0x05U; }
 
@@ -245,7 +246,7 @@ static bool fill_room(rlp_fix_t *f) {
 /* The number of parts at the start of the app is written long before the table is seen. So one more
  * part always follows: the monitor, or four bytes that the bootloader skips (address 0). */
 static bool append_part(rlp_fix_t *f) {
-    uint8_t h[8], own[4];
+    uint8_t h[8], own[4], touch[8];
     if (f->mon == RLP_MON_ADDED && f->conflict) f->mon = RLP_MON_CONFLICT;
     if (f->mon != RLP_MON_ADDED) {
         if (f->mon == RLP_MON_NONE) f->mon = RLP_MON_ODD_TABLE;
@@ -257,8 +258,11 @@ static bool append_part(rlp_fix_t *f) {
     put_le32(h, MON_ADDR);
     put_le32(h + 4, f->monitor_len);
     put_le32(own, f->own_user);
+    put_le32(touch, f->touch[0]);
+    put_le32(touch + 4, f->touch[1]);
     return append(f, h, 8U, false) && append(f, f->monitor, MON_OWN, true) && append(f, own, 4U, true) &&
-           append(f, f->monitor + MON_OWN + 4U, f->monitor_len - MON_OWN - 4U, true);
+           append(f, f->monitor + MON_OWN + 4U, MON_TOUCH - MON_OWN - 4U, true) && append(f, touch, 8U, true) &&
+           append(f, f->monitor + MON_TOUCH + 8U, f->monitor_len - MON_TOUCH - 8U, true);
 }
 
 /* A changed byte must not be matched and changed again: the scan never goes back. */

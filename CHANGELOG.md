@@ -1,6 +1,9 @@
 # CHANGELOG
 
 ## [Unreleased]
+### Added
+- **Touch in the browser for running apps, off by default:** with **Settings > Advanced > Apps: touch** (web page: **Settings > Apps > Touch in the browser**), apps that you install from then on can be used from the picture: tap, hold and drag, over USB and over Wi-Fi. The app needs no change: the monitor answers in place of the touch chip. Only on the `ESP32-2432S024R`. A test program on the board read 600 of 600 positions right; not tried with a finished app yet. See [Known issues](KNOWN_ISSUES.md) for apps where it cannot work.
+
 ### Changed
 - **Faster picture of apps over Wi-Fi:** about a quarter more on the `ESP32-2432S024R`, measured with a test app. A small moving part comes about 13 instead of 10 times a second, a full picture of coloured areas 2.4 instead of 1.8 times. The display is read at 26.7 instead of 20 MHz if a check finds no difference, and the module in the app packs the rows. An app that works hard on core 0 gets less time there while somebody watches; core 1 is not affected. Apps need a new install for this.
 

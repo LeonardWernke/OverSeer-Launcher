@@ -13,9 +13,10 @@ const[c,t]=seal(k,n,d),e=chaXor(words(k),words(n),d);assert.equal(hex(e),hex(c))
 /* HChaCha20: draft-irtf-cfrg-xchacha, 2.2.1 */
 const s=chaSession(words(Buffer.from("000102030405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f","hex")),words(Buffer.from("000000090000004a0000000031415927","hex")));
 assert.equal(hex(new Uint8Array(new Uint32Array(s).buffer)),"82413b4227b27bfed30e42508a877d73a0f9e4d58a74a853c12ec41326d3ecdc");
-/* The proof that tests/test_app_net_module.c expects */
+/* The proofs that tests/test_app_net_module.c expects. The position is 300, 200, down */
+const FINGER=new Function(fs.readFileSync(path.join(__dirname,"../firmware/core/web_ui/page/monitor.js"),"utf8")+";return monFinger")()(300,200,1);
 const key=Buffer.alloc(32);key.write("ABCDEFGHIJKLMNOPQRSTUV");const salt=Buffer.from([...Array(16).keys()]),ses=chaSession(words(key),words(salt));
-const proofs=[["s",0],["w",1],["x",2]].map(([c,n])=>chaProof(ses,n,c));
+const proofs=[["s",0],["w",1],[FINGER,2],["x",3]].map(([c,n])=>chaProof(ses,n,c));
 const c=fs.readFileSync(path.join(__dirname,"test_app_net_module.c"),"utf8");for(const p of proofs)assert(c.includes(p),"test_app_net_module.c needs "+p);
 
 /* Pieces in any split. A changed, missing or repeated piece ends it */

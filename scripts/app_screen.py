@@ -31,7 +31,7 @@ BAUD = 921600
 MAX_DATA = 1000
 MAX_VIEWERS = 8
 PIECE = 512
-KEYS = "awufx"
+KEYS = (b"a", b"w", b"u", b"f", b"x")
 STATE_ROW = -1
 
 
@@ -81,21 +81,32 @@ except ImportError:
 
 
 def proof(key: bytes, number: int, letter: bytes) -> str:
-    """The header X-Key: a number, one encrypted letter and its tag."""
+    """The header X-Key: a number, one encrypted letter (or four bytes with a position) and their tag."""
     n = struct.pack("<I", number)
     return (n + seal(key, struct.pack("<III", 1, number, 0), letter)).hex()
 
 
-def letter_of(key: bytes, text: str, letters: str) -> tuple[int, str]:
-    """The number and the letter of a proof that was made with this key, or (-1, "")."""
+def open_proof(key: bytes, text: str) -> tuple[int, bytes]:
+    """The number and the letter (or the four bytes) of a proof that was made with this key, or (-1, b"")."""
     try:
-        number = struct.unpack("<I", bytes.fromhex(text)[:4])[0]
-    except (ValueError, struct.error):
-        return -1, ""
-    for c in letters:
-        if hmac.compare_digest(proof(key, number, c.encode()), text.lower()):
-            return number, c
-    return -1, ""
+        raw = bytes.fromhex(text)
+    except ValueError:
+        return -1, b""
+    if len(raw) not in (21, 24):
+        return -1, b""
+    number = struct.unpack("<I", raw[:4])[0]
+    nonce, size = struct.pack("<III", 1, number, 0), len(raw) - 20
+    plain = seal(key, nonce, raw[4:4 + size])[:size]  # Encrypting twice gives the text back
+    if not hmac.compare_digest(seal(key, nonce, plain), raw[4:]):
+        return -1, b""
+    return number, plain
+
+
+def allowed(keys: bytes) -> bool:
+    """A letter, or 't' with a position: monitor/monitor.c."""
+    if len(keys) == 1:
+        return keys in KEYS
+    return keys[:1] == b"t" and all(b & 0x80 for b in keys[1:])
 
 
 def fletcher(data: bytes) -> tuple[int, int]:
@@ -309,7 +320,7 @@ class Handler(BaseHTTPRequestHandler):
         elif not (key := self.server.command(self.proof())):
             self.reply(403)
         else:
-            self.reply(204 if self.server.board.send(key.encode()) else 503)
+            self.reply(204 if self.server.board.send(key) else 503)
 
 
 class Server(ThreadingHTTPServer):
@@ -327,21 +338,21 @@ class Server(ThreadingHTTPServer):
     def open_session(self, text: str) -> bytes:
         with self.lock:
             session = session_key(self.key, self.salt)
-            number, letter = letter_of(session, text, "s")
-            if not letter:
+            number, letter = open_proof(session, text)
+            if letter != b"s":
                 return b""
             self.salt = secrets.token_bytes(16)  # Never the same session key again
             self.sessions[session] = number
             return session
 
-    def command(self, text: str) -> str:
+    def command(self, text: str) -> bytes:
         with self.lock:
             for session, last in self.sessions.items():
-                number, letter = letter_of(session, text, KEYS)
-                if letter and number > last:
+                number, keys = open_proof(session, text)
+                if keys and allowed(keys) and number > last:
                     self.sessions[session] = number
-                    return letter
-            return ""
+                    return keys
+            return b""
 
     def handle_error(self, request, client_address) -> None:
         if not isinstance(sys.exc_info()[1], OSError):  # A closed page is no error
@@ -386,7 +397,7 @@ def main() -> int:
     host = lan_address() if args.lan else "127.0.0.1"
     print(f"Open this address: http://{host}:{args.http}/#key={key}")
     if args.lan:
-        print("Everybody in this network who has the address can watch and end the app.")
+        print("Everybody in this network who has the address can watch and end the app, and use it if it takes touches.")
     board.start()
     try:
         server.serve_forever()

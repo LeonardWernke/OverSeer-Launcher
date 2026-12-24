@@ -532,6 +532,12 @@ static bool cb_write_app(void *user, uint32_t off, const uint8_t *data, size_t l
             if (rlp_pref_get(RLP_PREF_APP_MON) && !c->stream.hdr.kept) {
                 c->fix->monitor = k_monitor_image;
                 c->fix->monitor_len = sizeof(k_monitor_image);
+                const rlp_config_t *cfg = rlp_cfg_get();
+                if (rlp_pref_get(RLP_PREF_APP_TOUCH) &&
+                    !rlp_cal_touch(cfg->touch_cal, cfg->touch_invert_x, cfg->touch_invert_y, cfg->touch_swap_xy,
+                                   cfg->rotation == 3U, c->fix->touch)) {
+                    rlp_log_event(RLP_LOG_WARN, "inst", "No touch in the browser: calibrate the touch first");
+                }
                 if (rlp_pref_get(RLP_PREF_APP_MON) == RLP_APP_MON_NET && !(block & RLP_RADIO_WIFI)) c->fix->room = rlp_net_size();
             }
 #endif

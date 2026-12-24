@@ -182,6 +182,11 @@ jobs:
             -o /tmp/test_app_net_module
           /tmp/test_app_net_module
           gcc -std=gnu11 -Wall -Wextra -Werror \
+            -Imonitor \
+            tests/test_touch_chip.c \
+            -o /tmp/test_touch_chip
+          /tmp/test_touch_chip
+          gcc -std=gnu11 -Wall -Wextra -Werror \
             -Itests/stubs_board -Ifirmware/core -Ifirmware/configs -Itests/stubs \
             tests/test_vault_board.c \
             firmware/core/vault/vault_scrub_logic.c \

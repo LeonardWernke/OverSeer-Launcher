@@ -6,11 +6,11 @@
  *   GET /         the page
  *   GET /hello    16 random bytes for the next session
  *   GET /stream   the picture, with the header X-Key
- *   POST /key     one letter for the monitor, with the header X-Key
+ *   POST /key     one letter for the monitor, or 't' and three bytes, with the header X-Key
  *
  * Everything but the page itself is encrypted (crypt.h). The key of the address never crosses the network:
  *   Session key   HChaCha20(key of the address, the 16 bytes). A stream uses them up.
- *   X-Key         42 hex digits: a number, one encrypted letter and its tag. Nonce: 1, the number, 0.
+ *   X-Key         42 or 48 hex digits: a number, one or four encrypted bytes and their tag. Nonce: 1, the number, 0.
  *                 For the stream the letter is 's', for the monitor one of its letters. Each number
  *                 must be higher than the one before, so a request that somebody recorded does nothing.
  *   Picture       pieces: 2 bytes length, the encrypted bytes, their tag. Nonce: 2, number of the piece, 0.
@@ -40,6 +40,7 @@
 #define NONBLOCK   0x4000    /* O_NONBLOCK */
 #define KEY_WORDS  6U        /* 22 letters and zeros */
 #define PROOF      21U       /* Number, letter, tag */
+#define PROOF_LONG 24U       /* The same with a position: 't' and three bytes, see monitor.c */
 
 /* Random numbers of the chip. They are good while the radio is on, and it is when somebody asks. */
 #ifndef RANDOM
@@ -153,32 +154,34 @@ static uint32_t digit(uint32_t c) {
     return c < 6U ? c + 10U : 16U;
 }
 
-/* The proof in the header "X-Key: " */
-static int find_proof(const uint8_t *b, uint32_t n, uint8_t proof[PROOF]) {
+/* The proof in the header "X-Key: ". Returns its length, 0: there is none */
+static uint32_t find_proof(const uint8_t *b, uint32_t n, uint8_t proof[PROOF_LONG]) {
     for (uint32_t i = 0; i + 9U + 2U * PROOF < n; ++i) {
         const uint8_t *const h = b + i + 1U;
         if (b[i] != '\n' || (four(h) | 0x20200020U) != FOUR('x', '-', 'k', 'e') || (h[4] | 0x20U) != 'y' ||
             h[5] != ':' || h[6] != ' ') continue;
-        for (uint32_t k = 0; k < PROOF; ++k) {
+        uint32_t k = 0;
+        for (; k < PROOF_LONG && i + 10U + 2U * k < n; ++k) {
             const uint32_t x = digit(h[7U + 2U * k]), y = digit(h[8U + 2U * k]);
-            if (x > 15U || y > 15U) return 0;
+            if (x > 15U || y > 15U) break;
             proof[k] = (uint8_t)(x << 4 | y);
         }
-        return h[7U + 2U * PROOF] == '\r';
+        return h[7U + 2U * k] == '\r' && (k == PROOF || k == PROOF_LONG) ? k : 0U;
     }
     return 0;
 }
 
-/* The letter in a proof, 0: it was not made with this key. In a time that says nothing about the tag */
-static uint32_t open_proof(const uint32_t key[8], uint8_t proof[PROOF]) {
-    const uint32_t nonce[3] = { 1, c_rd(proof), 0 };
+/* The letter in a proof of `len` bytes, and above it the other three. 0: it was not made with this key. In a time
+ * that says nothing about the tag */
+static uint32_t open_proof(const uint32_t key[8], uint8_t proof[PROOF_LONG], uint32_t len) {
+    const uint32_t nonce[3] = { 1, c_rd(proof), 0 }, n = len - 4U - TAG;
     uint8_t tag[TAG];
     uint32_t diff = 0;
-    c_tag(key, nonce, proof + 4, 1, tag);
-    for (uint32_t i = 0; i < TAG; ++i) diff |= (uint32_t)tag[i] ^ proof[5U + i];
+    c_tag(key, nonce, proof + 4, n, tag);
+    for (uint32_t i = 0; i < TAG; ++i) diff |= (uint32_t)tag[i] ^ proof[4U + n + i];
     if (diff != 0U) return 0;
-    c_xor(key, nonce, proof + 4, 1);
-    return proof[4];
+    c_xor(key, nonce, proof + 4, n);
+    return n == 1U ? proof[4] : c_rd(proof + 4);
 }
 
 static void next_salt(const table_t *t, work_t *w) {
@@ -200,7 +203,8 @@ static void answer(const table_t *t, work_t *w, int s) {
     uint8_t *const b = w->buf;
     uint32_t n = 0;
     int whole = 0;
-    uint8_t proof[PROOF];
+    uint8_t proof[PROOF_LONG];
+    uint32_t len;
     for (uint32_t waited = 0; waited < 1000U && !whole && n < REQUEST;) {
         const int k = t->recvfrom(s, b + n, REQUEST - n, NO_WAIT, 0, 0);
         if (k == 0) break;
@@ -228,7 +232,7 @@ static void answer(const table_t *t, work_t *w, int s) {
         words(key, t->key, KEY_WORDS * 4U);
         key[6] = key[7] = 0;
         c_session(key, key, w->salt);
-        if (!w->has_salt || !find_proof(b, n, proof) || open_proof(key, proof) != 's') {
+        if (!w->has_salt || !(len = find_proof(b, n, proof)) || open_proof(key, proof, len) != 's') {
             SEND(k_no_key);
         } else {
             w->has_salt = 0;       /* Never the same session key again */
@@ -246,14 +250,15 @@ static void answer(const table_t *t, work_t *w, int s) {
             }
         }
     } else if (begins(b, FOUR('P', 'O', 'S', 'T'), FOUR(' ', '/', 'k', 'e'))) {
-        const uint32_t c = w->viewer >= 0 && find_proof(b, n, proof) && c_rd(proof) > w->last ? open_proof(w->key, proof) : 0U;
+        const uint32_t c = w->viewer >= 0 && (len = find_proof(b, n, proof)) && c_rd(proof) > w->last ? open_proof(w->key, proof, len) : 0U;
         if (c == 0U) {
             SEND(k_no_key);
         } else {
             w->last = c_rd(proof);
             SEND(k_done);
             if (c == 'x') t->delay(100); /* The answer goes out first: this ends the app */
-            if (c == 'a' || c == 'w' || c == 'u' || c == 'f' || c == 'x') t->box->key = c;
+            if (c == 'a' || c == 'w' || c == 'u' || c == 'f' || c == 'x' ||
+                (c & 0x808080FFU) == (0x80808000U | 't')) t->box->key = c;
         }
     } else {
         SEND(k_unknown);
@@ -297,7 +302,8 @@ static uint32_t packet(uint32_t *from, uint8_t *o) {
         o[7] = (uint8_t)row;               /* MADCTL */
         o[8] = (uint8_t)wide;
         o[9] = (uint8_t)(head >> 9 & 1U);
-        n = 4;
+        o[10] = (uint8_t)(head >> 10 & 1U);
+        n = 5;
         o[3] = 0;
     } else {
         /* 3 bytes a pixel become 2, in the same place */

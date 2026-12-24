@@ -33,7 +33,7 @@
 #else
 #define RLP_HAS_LCD_BOOST 0
 #endif
-#define ADV_ROWS (17U + (RLP_HAS_LCD_BOOST ? 1U : 0U) + (RLP_HAS_APP_FIX ? 4U : 0U) + (RLP_HAS_RGB ? 1U : 0U))
+#define ADV_ROWS (17U + (RLP_HAS_LCD_BOOST ? 1U : 0U) + (RLP_HAS_APP_FIX ? 5U : 0U) + (RLP_HAS_RGB ? 1U : 0U))
 static uint16_t s_set_pg      = 0;
 static uint16_t s_adv_pg      = 0;
 static uint16_t s_wifi_pg     = 0;
@@ -1335,6 +1335,10 @@ static void on_adv_app_mon(lv_event_t *e) {
     ui_show_toast(v == RLP_APP_MON_NET ? "USB and Wi-Fi from the next install" : v ? "USB from the next install" : "Not in new installs");
     g_refresh_view = true;
 }
+static void on_adv_app_touch(lv_event_t *e) {
+    (void)e;
+    flip(RLP_PREF_APP_TOUCH, rlp_pref_get(RLP_PREF_APP_MON) ? "Counts from the next install" : "Needs Apps: monitor, too", "Not in new installs");
+}
 static void on_adv_turn(lv_event_t *e) {
     (void)e;
     const uint32_t on = rlp_pref_get(RLP_PREF_TURN_APPS) ? 0U : 1U;
@@ -1369,7 +1373,7 @@ void ui_render_advanced(void) {
     } else {
         snprintf(v_sd, sizeof(v_sd), "On");
     }
-    const struct { const char *name; const char *val; rlp_view_t v; lv_event_cb_t cb; } items[ADV_ROWS] = {
+    const struct { const char *name; const char *val; rlp_view_t v; lv_event_cb_t cb; } items[] = {
         { "Logs",                "View",  RLP_VIEW_LOGS,         NULL },
         { "System info",         "View",  RLP_VIEW_SYS_INFO,     NULL },
         { "Calibrate touch",     "Run",   RLP_VIEW_ADVANCED,     on_adv_cal },
@@ -1388,6 +1392,7 @@ void ui_render_advanced(void) {
         { "Apps: Wi-Fi", rlp_pref_get(RLP_PREF_APP_WIFI) ? "Allowed" : "Blocked", RLP_VIEW_ADVANCED, on_adv_app_wifi },
         { "Apps: Bluetooth", rlp_pref_get(RLP_PREF_APP_BT) ? "Allowed" : "Blocked", RLP_VIEW_ADVANCED, on_adv_app_bt },
         { "Apps: monitor", rlp_pref_get(RLP_PREF_APP_MON) == RLP_APP_MON_NET ? "USB+Wi-Fi" : rlp_pref_get(RLP_PREF_APP_MON) ? "USB" : "Off", RLP_VIEW_ADVANCED, on_adv_app_mon },
+        { "Apps: touch", rlp_pref_get(RLP_PREF_APP_TOUCH) ? "Browser" : "Off", RLP_VIEW_ADVANCED, on_adv_app_touch },
         { "Turn new apps", rlp_pref_get(RLP_PREF_TURN_APPS) ? "180 deg" : "Off", RLP_VIEW_ADVANCED, on_adv_turn },
 #endif
 #if RLP_HAS_RGB
@@ -1400,6 +1405,7 @@ void ui_render_advanced(void) {
         { "Reset settings",      "Clear", RLP_VIEW_ADVANCED,     on_adv_reset },
         { "Wipe device",         "Erase", RLP_VIEW_ADVANCED,     on_adv_wipe },
     };
+    _Static_assert(sizeof(items) / sizeof(items[0]) == ADV_ROWS, "ADV_ROWS must match the list");
     uint8_t per = ui_per_page();
     uint16_t n_pages = (uint16_t)((ADV_ROWS + per - 1U) / per);
     if (s_adv_pg >= n_pages) s_adv_pg = 0;

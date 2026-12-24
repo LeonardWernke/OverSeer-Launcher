@@ -2,7 +2,7 @@
 "use strict";
 const assert=require("assert"),fs=require("fs"),path=require("path");
 const src=fs.readFileSync(path.join(__dirname,"../firmware/core/web_ui/page/monitor.js"),"utf8");
-const{MonReader,monRow,monOpen}=new Function("performance",src+";return{MonReader,monRow,monOpen}")(performance);
+const{MonReader,monRow,monOpen,monTouch,monFinger}=new Function("performance",src+";return{MonReader,monRow,monOpen,monTouch,monFinger}")(performance);
 function packet(type,row,data){const b=[type.charCodeAt(0),row&255,data.length&255,data.length>>8,...data];let x=0,y=0;for(const c of b){x=(x+c)%255;y=(y+x)%255}return[0xA5,0x5A,...b,x,y]}
 function row(y,wide,c){const d=[(wide?1:0)|(y>>8)<<1];for(let left=wide?320:240;left;){const n=Math.min(left,128);d.push(n-1,c>>8,c&255);left-=n}return packet("R",y,d)}
 
@@ -12,7 +12,7 @@ const all=Uint8Array.from([0x41,0xA5,0xA5,...row(5,1,0xF800),0xA5,0x5A,0x52,...b
 for(const b of all)rd.push(Uint8Array.of(b));
 assert.deepStrictEqual(rows.map(r=>[r.y,r.w,r.h]),[[5,320,240],[300,240,320]]);
 assert.deepStrictEqual([...rows[0].px.slice(-4)],[255,0,0,255]);assert.deepStrictEqual([...rows[1].px.slice(0,4)],[0,255,0,255]);
-assert.deepStrictEqual(states,[{version:1,wide:true,busy:true}]);
+assert.deepStrictEqual(states,[{version:1,wide:true,busy:true,touch:false}]);assert.equal(rd.touch,false);rd.push(Uint8Array.from(packet("S",0,[1,0x28,1,0,1])));assert.equal(rd.touch,true);
 rows.length=0;rd.push(all);assert.equal(rows.length,2);assert.equal(rd.b.length,0);
 /* Literal pixels, and rows that do not add up */
 const lit=[1];for(let i=0;i<320;i+=128){const n=Math.min(128,320-i);lit.push(127+n);for(let j=0;j<n;j++)lit.push(0,31)}
@@ -34,4 +34,20 @@ let m=0;const l2=await monOpen(port2,new MonReader(()=>m++,()=>{}),w=>gone=w);co
 err=1;ctl2.error(new Error("FramingError"));await pause(1300);const before=m;assert(before>=3);assert.equal(gone,"");
 awake=0;await pause(4800);assert(calls>=2,"called again");assert(m>before);assert.equal(l2.quiet(),false);
 lost=1;ctl2.error(new Error("NetworkError"));await pause(100);assert(gone.includes("unplugged"));
+
+/* A finger: a short tap reaches the app, moves are joined while the way is slow, and a resting finger is repeated */
+assert.deepStrictEqual(monFinger(319,239,1),[116,191,226,155].map((v,i)=>[116,128|319&127,128|(319|239<<9)>>7&127,128|(319|239<<9|1<<18)>>14][i]));
+const evs={},cvs={width:320,height:240,clientWidth:640,clientHeight:480,clientLeft:1,clientTop:1,getBoundingClientRect:()=>({left:10,top:20}),setPointerCapture(){},addEventListener(k,f){evs[k]=f}};
+let sent=[],ways={view:{touch:true},send:async c=>{await pause(20);const v=c[1]&127|(c[2]&127)<<7|(c[3]&127)<<14;sent.push([v&511,v>>9&511,v>>18,performance.now()])}},way=ways;
+monTouch(cvs,()=>way);const ev=(x,y,id=1)=>({clientX:x,clientY:y,pointerId:id,button:0,preventDefault(){}});
+evs.pointerdown(ev(11,21));evs.pointerup(ev(11,21));await pause(250);
+assert.deepStrictEqual(sent.map(s=>s.slice(0,3)),[[0,0,1],[0,0,0]]);assert(sent[1][3]-sent[0][3]>=95);sent=[];
+evs.pointerdown(ev(111,221));evs.pointerdown(ev(300,300,2));for(let i=1;i<=50;i++)evs.pointermove(ev(111+i*20,221));evs.pointermove(ev(0,0,2));await pause(600);
+assert(sent.length>=3&&sent.length<=5,String(sent.length));assert.deepStrictEqual(sent[0].slice(0,3),[50,100,1]);assert.deepStrictEqual(sent[1].slice(0,3),[319,100,1]);
+evs.pointerup(ev(0,0,2));evs.pointercancel(ev(0,0));await pause(200);assert.equal(sent[sent.length-1][2],0);const count=sent.length;await pause(500);assert.equal(sent.length,count);
+sent=[];ways.view.touch=false;evs.pointerdown(ev(11,21));evs.pointerup(ev(11,21));way=null;evs.pointerdown(ev(11,21));await pause(150);assert.equal(sent.length,0);
+/* A way that fails does not block the next one */
+way={view:{touch:true},send(){throw Error("closed")}};evs.pointerdown(ev(11,21));evs.pointerup(ev(11,21));await pause(250);
+/* Full screen: the picture is in the middle */
+way=ways;ways.view.touch=true;cvs.clientWidth=1000;evs.pointerdown(ev(11+180+2,21));evs.pointerup(ev(0,0));await pause(200);assert.deepStrictEqual(sent[0].slice(0,3),[1,0,1]);
 console.log("ALL PAGE MONITOR TESTS PASSED!")})().catch(e=>{console.error(e);process.exit(1)});

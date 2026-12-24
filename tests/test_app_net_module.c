@@ -118,7 +118,9 @@ int main(void) {
     /* A session. The proofs are from the page: tests/test_app_net_crypt.js checks them */
 #define OPEN "GET /stream HTTP/1.1\r\nX-Key: 00000000f3d893b1e0c354178a0697b384da996ff9\r\n\r\n"
 #define WIDE "POST /key HTTP/1.1\r\nx-key: 01000000c05f4e0a86a2665ab84107c98ad0e05e9b\r\n\r\n"
-#define END  "POST /key HTTP/1.1\r\nX-Key: 0200000099e773b00ebdebcff9c8605884077a1991\r\n\r\n"
+#define DOWN "POST /key HTTP/1.1\r\nX-Key: 0200000095b8ef73f715dfcc739d6811ba2aa50c6c4fe1f1\r\n\r\n" /* 300, 200 */
+#define END  "POST /key HTTP/1.1\r\nX-Key: 030000005e285db51c2713f7523e635309b2c82edc\r\n\r\n"
+#define ODD  "POST /key HTTP/1.1\r\nX-Key: 04000000bc944a537b1f5e785eb9df94e1ae4ee5810fe258\r\n\r\n" /* A letter where a position belongs */
     guest(&t, &w, OPEN, 500, 0);                                     /* Before the random bytes exist */
     assert(!memcmp(s_answer, "HTTP/1.1 403", 12));
     for (int i = 0; i < 2; ++i) {                                    /* The same bytes until they are used */
@@ -174,13 +176,38 @@ int main(void) {
     BOX[5] = 0;
     guest(&t, &w, WIDE, 500, 0);
     assert(!memcmp(s_answer, "HTTP/1.1 403", 12) && BOX[5] == 0U);
+    guest(&t, &w, DOWN, 500, 0);
+    assert(!memcmp(s_answer, "HTTP/1.1 204", 12) && BOX[5] == 0x96A2AC74U);
+    BOX[5] = 0;
+    guest(&t, &w, DOWN, 500, 0);
+    assert(!memcmp(s_answer, "HTTP/1.1 403", 12) && BOX[5] == 0U);
+    /* Too short, too long, one digit changed, cut off */
+    static const uint32_t cut[] = { 1, 2, 5, 6 };
+    for (uint32_t i = 0; i < 6U; ++i) {
+        char ask[200];
+        strcpy(ask, DOWN);
+        char *const last = strstr(ask, "\r\n\r\n");
+        if (i < 4U) strcpy(last - cut[i], "\r\n\r\n");
+        else if (i == 4U) strcpy(last, "00\r\n\r\n");
+        else last[-1] ^= 1;
+        guest(&t, &w, ask, 500, 0);
+        assert(!memcmp(s_answer, "HTTP/1.1 403", 12) && BOX[5] == 0U && w.viewer == 9);
+    }
     guest(&t, &w, END, 500, 0);
     assert(!memcmp(s_answer, "HTTP/1.1 204", 12) && BOX[5] == 'x');
     BOX[5] = 0;
+    guest(&t, &w, ODD, 500, 0);
+    assert(BOX[5] == 0U);
     guest(&t, &w, "GET /hello HTTP/1.1\r\nHost: x\r\n\r\n", 500, 0);  /* A new session has other bytes */
     assert(s_answer[s_answer_n - 16U] == 16U);
     guest(&t, &w, OPEN, 500, 0);
     assert(!memcmp(s_answer, "HTTP/1.1 403", 12) && w.viewer == 9);
+
+    uint32_t state[1] = { 'S' | 0x100U | 0x400U | 0x28U << 16 };      /* Wide, takes touches */
+    uint8_t out[16];
+    assert(packet(state, out) == 13U && out[4] == 5U && out[7] == 0x28U && out[8] == 1U && out[9] == 0U && out[10] == 1U);
+    state[0] = 'S' | 0x200U;
+    assert(packet(state, out) == 13U && out[8] == 0U && out[9] == 1U && out[10] == 0U);
 
     w.viewer = -1; /* Nobody watches: as before */
     guest(&t, &w, "", 0, 0);

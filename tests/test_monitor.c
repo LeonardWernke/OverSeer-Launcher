@@ -65,6 +65,8 @@ static rlp_mon_t run(const uint8_t *in, uint32_t len, uint32_t step, bool want, 
         f.monitor = k_monitor_image;
         f.monitor_len = sizeof(k_monitor_image);
         f.room = s_room;
+        f.touch[0] = 0x11223344U;
+        f.touch[1] = 0x55667788U;
     }
     for (uint32_t at = 0; at < len; at += step) assert(rlp_fix_feed(&f, in + at, len - at < step ? len - at : step));
     assert(rlp_fix_complete(&f) && rlp_fix_finish(&f) && !f.damaged);
@@ -128,7 +130,9 @@ int main(int argc, char **argv) {
         const uint8_t *m = a + 24U + 8U + n1 + 8U + 5000U;
         assert(rd32(m) == 0x400C0400U && rd32(m + 4) == sizeof(k_monitor_image));
         assert(memcmp(m + 8, k_monitor_image, 16) == 0 && rd32(m + 24) == 0x4008AC60U);
-        assert(memcmp(m + 28, k_monitor_image + 20, sizeof(k_monitor_image) - 20U) == 0);
+        assert(memcmp(m + 28, k_monitor_image + 20, 4) == 0 && rd32(m + 32) == 0x11223344U && rd32(m + 36) == 0x55667788U);
+        assert(rd32(k_monitor_image + 24) == 0U && rd32(k_monitor_image + 28) == 0U); /* Off without the installer */
+        assert(memcmp(m + 40, k_monitor_image + 32, sizeof(k_monitor_image) - 32U) == 0);
     }
     uint32_t len = make(in, 100U, 0U, false, false);
     out_t o = { a, 0, sizeof(a) };
