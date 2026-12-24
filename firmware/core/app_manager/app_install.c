@@ -86,6 +86,7 @@ typedef struct {
     bool                   hash_appended;
     FILE                  *head_fp;     /* First part of a large app */
     uint32_t               tail_erased_to;
+    uint32_t               tail_limit;      /* End of the app's part of the app space */
     uint8_t                head_digest[32];
     bool                   app_sha_on;
     bool                   data_sha_on[RLP_SPACE_MAX_DATA];
@@ -261,6 +262,13 @@ static bool has_non_ff(const uint8_t *buf, size_t len) {
     return false;
 }
 
+/* The flash erases 64 KB at once much faster than 16 times 4 KB, so erase up to the next such border.
+ * end and limit count from the start of the app space, which is at such a border itself. */
+static uint32_t erase_ahead(uint32_t end, uint32_t limit) {
+    const uint32_t border = (end + 0xFFFFU) & ~0xFFFFU;
+    return border < limit ? border : limit > end ? limit : end;
+}
+
 static uint32_t align_up_4k(uint32_t v) {
     return (v + (RLP_INST_SECTOR_SZ - 1U)) & ~(RLP_INST_SECTOR_SZ - 1U);
 }
@@ -268,9 +276,10 @@ static uint32_t align_up_4k(uint32_t v) {
 /* Rest of a large app, behind the launcher. at counts from the start of the app space. */
 static esp_err_t write_tail(inst_ctx_t *c, uint32_t at, const uint8_t *data, uint32_t len) {
     const esp_partition_t *reg = rlp_space_region();
-    const uint32_t end = align_up_4k(at + len);
+    uint32_t end = align_up_4k(at + len);
     esp_err_t err = ESP_OK;
     if (end > c->tail_erased_to) {
+        end = erase_ahead(end, c->tail_limit);
         err = esp_partition_erase_range(reg, c->tail_erased_to, end - c->tail_erased_to);
         c->tail_erased_to = end;
     }
@@ -288,6 +297,14 @@ static bool go_wide(inst_ctx_t *c) {
     plan.wide = true;
     rlp_space_plan_t probe = plan;
     if (rlp_space_plan(c->app_written + 1U, &probe) != RLP_SPACE_OK) return false;
+
+    uint32_t end = RLP_WIDE_NVS_OFFSET;
+    for (uint8_t i = plan.count; i > 0 && plan.data[i - 1U].has_content; --i) {
+        plan.data[i - 1U].size = align_up_4k(plan.data[i - 1U].size);
+        end -= plan.data[i - 1U].size;
+        plan.data[i - 1U].offset = end;
+    }
+    c->tail_limit = end;
 
     uint8_t *buf = malloc(RLP_INST_CHUNK_SZ);
     c->head_fp = buf ? rlp_wide_create() : NULL;
@@ -310,12 +327,6 @@ static bool go_wide(inst_ctx_t *c) {
         return false;
     }
 
-    uint32_t end = RLP_WIDE_NVS_OFFSET;
-    for (uint8_t i = plan.count; i > 0 && plan.data[i - 1U].has_content; --i) {
-        plan.data[i - 1U].size = align_up_4k(plan.data[i - 1U].size);
-        end -= plan.data[i - 1U].size;
-        plan.data[i - 1U].offset = end;
-    }
     plan.own_nvs = true;
     c->plan = plan;
     c->app_max = end + RLP_WIDE_HEAD;
@@ -591,6 +602,7 @@ static bool cb_write_data(void *user, uint8_t index, uint32_t off, const uint8_t
     uint32_t need_end = align_up_4k(off + (uint32_t)len);
     if (need_end > d->size) need_end = d->size;
     if (need_end > c->data_erased_to[index]) {
+        need_end = erase_ahead(d->offset + need_end, d->offset + d->size) - d->offset;
         uint32_t er_off = c->data_erased_to[index];
         uint32_t er_len = need_end - er_off;
         if (esp_partition_erase_range(reg, d->offset + er_off, er_len) != ESP_OK) {

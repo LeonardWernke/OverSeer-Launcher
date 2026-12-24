@@ -64,6 +64,12 @@ jobs:
             -o /tmp/test_manifest_logic
           /tmp/test_manifest_logic
           gcc -std=gnu11 -Wall -Wextra -Werror \
+            -Ifirmware/core \
+            tests/test_small_numbers.c \
+            firmware/core/system_manager/small_numbers.c \
+            -lm -o /tmp/test_small_numbers
+          /tmp/test_small_numbers
+          gcc -std=gnu11 -Wall -Wextra -Werror \
             -Ifirmware/ui \
             tests/test_ui_text.c \
             firmware/ui/ui_text.c \
