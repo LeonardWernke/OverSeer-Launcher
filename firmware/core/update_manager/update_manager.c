@@ -9,6 +9,7 @@
 #include "bootloader_common.h"
 #include "configuration_manager/configuration_manager.h"
 #include "display/ili9341_driver.h"
+#include "app_manager/app_prefs.h"
 #include "esp_app_desc.h"
 #include "esp_bootloader_desc.h"
 #include "esp_flash.h"
@@ -18,6 +19,7 @@
 #include "esp_system.h"
 #include "freertos/FreeRTOS.h"
 #include "freertos/task.h"
+#include "hardware_manager/hardware_manager.h"
 #include "logging_manager/logging_manager.h"
 #include "mbedtls/sha256.h"
 #include "nvs.h"
@@ -595,6 +597,7 @@ static esp_err_t start_wide_app(void) {
     end_app_trial();
     rlp_log_event(RLP_LOG_WARN, "upd", "Restarting into the loader for %s", s_status.alt_name);
     rlp_lcd_keep_light();
+    if (!rlp_pref_get(RLP_PREF_APP_LED)) rlp_hw_hold_rgb_off();
     REG_WRITE(RLP_APP_NOTE_REG, LDR_NOTE_GO_APP);
     esp_restart();
     return ESP_OK;
@@ -623,6 +626,7 @@ static esp_err_t switch_to_other_slot_and_reboot(const char *reason) {
         if (!rlp_update_is_launcher_name(s_status.alt_name)) {
             if (s_status.crash_guard) end_app_trial();
             rlp_lcd_keep_light();
+            if (!rlp_pref_get(RLP_PREF_APP_LED)) rlp_hw_hold_rgb_off();
         }
         esp_restart();
     }

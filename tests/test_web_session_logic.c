@@ -16,6 +16,10 @@ int main(void) {
         assert(rlp_session_over(end, end));
         assert(rlp_session_over(end + s, end));
     }
+    /* Each request makes it longer, but never past 8 hours */
+    assert(rlp_session_extend(100 * s, 5 * s) == 1900 * s);
+    assert(rlp_session_extend(5 * s + 28800 * s - 60 * s, 5 * s) == 28805 * s);
+    assert(rlp_session_over(28805 * s, rlp_session_extend(28804 * s, 5 * s)));
     printf("ALL WEB SESSION TESTS PASSED!\n");
     return 0;
 }

@@ -1,6 +1,14 @@
 # CHANGELOG
 
 ## [Unreleased]
+### Added
+- **Lock screen:** **Settings > Lock screen > Lock when dark** locks the screen when the display goes dark. The web page keeps working and can unlock the screen with the code. The lock stays after RESET. A short press of **BOOT** switches the display off, so it is also the quick way to lock. The lock screen shows the time if the clock is set.
+- **Light switch for apps:** **Settings > Advanced > Apps: LED light**, also on the web page. **Blocked** keeps the coloured light on the back off, whatever the app does. It needs no new install of the app. See [Known issues](KNOWN_ISSUES.md) for the limits.
+- **Back to OverSeer on the web page:** while an app runs, the panel offers a way back **Over Wi-Fi** for apps built with OverSeer Link, and **Over the USB cable** for every app, if the board is plugged into the computer and the browser has Web Serial (Chrome, Edge).
+
+### Changed
+- **The owner's code is asked once:** at the screen it then counts for five minutes from the last use, and ends when the display goes dark or the board locks. On the web page, checking in asks once per sign-in. **Erase now**, **Remove code** and unlocking always ask.
+- **The web page asks for the PIN less often:** an open page stays signed in for up to 8 hours instead of 30 minutes, and it stays signed in when you start an app or restart the board from it.
 
 ## [2.4.0] — 2026-12-23 OverSeer
 ### Added

@@ -1224,6 +1224,24 @@ rlp_live_state_t ui_live_state(void) {
     return RLP_LIVE_ON;
 }
 
+static bool s_cover_grace = false; /* Which of the two screens is shown: lock or countdown */
+
+static void screen_sleep(void) {
+    s_dimmed = false;
+    /* The lock screen comes first, so that waking up never shows the old picture. */
+    rlp_destruct_screen_off();
+    rlp_destruct_status_t dst;
+    rlp_destruct_get(&dst);
+    if (dst.locked && !(g_view == RLP_VIEW_DESTRUCT && ui_destruct_in_cover())) {
+        s_cover_grace = false;
+        ui_destruct_enter_cover();
+        ui_open_view(RLP_VIEW_DESTRUCT);
+        lv_refr_now(NULL);
+    }
+    s_idle_eye = rlp_pref_get(RLP_PREF_IDLE_EYE) != 0U && !rlp_dl_busy() && rlp_ui_idle_eye_begin();
+    if (!s_idle_eye) rlp_lcd_set_sleep(true);
+}
+
 /* The self-destruct and lock screens only listen to the board itself. */
 bool ui_live_input_ok(void) { return g_view != RLP_VIEW_DESTRUCT; }
 
@@ -1325,6 +1343,13 @@ void rlp_app_ui_tick(void) {
         s_boot_held = true;
         s_boot_hold_blocked = true;
     } else if (!btn_down) {
+        /* A short press is the off switch of the display, and so the quick way to lock it. */
+        rlp_destruct_status_t dst_s;
+        rlp_destruct_get(&dst_s);
+        if (s_boot_held && !s_boot_hold_blocked && (uint32_t)(now - s_boot_hold_start) < 1000U && !dst_s.grace &&
+            !g_autostart_active && !any_job_busy() && rlp_sys_get_state() == RLP_SYS_RUNNING && !screen_asleep()) {
+            screen_sleep();
+        }
         s_boot_held = false;
         s_boot_hold_blocked = false;
     } else if (!screen_asleep() && rlp_sys_get_state() == RLP_SYS_RUNNING) {
@@ -1407,7 +1432,14 @@ void rlp_app_ui_tick(void) {
     }
     rlp_destruct_status_t dst;
     rlp_destruct_get(&dst);
-    static bool s_cover_grace = false; /* Which of the two screens is shown */
+    /* The web page can switch the display off, too. */
+    static bool s_was_asleep = false;
+    const bool asleep = screen_asleep();
+    if (asleep && !s_was_asleep) {
+        rlp_destruct_screen_off();
+        rlp_destruct_get(&dst);
+    }
+    s_was_asleep = asleep;
     if (dst.grace || dst.locked) {
         if (dst.grace) {
             if (screen_asleep()) {
@@ -1452,9 +1484,7 @@ void rlp_app_ui_tick(void) {
         uint32_t idle_ms = (uint32_t)(now - s_last_act_ms);
         uint32_t dim_ms = (uint32_t)timeout_s * 1000U;
         if (idle_ms >= dim_ms + 5000U) {
-            s_dimmed = false;
-            s_idle_eye = rlp_pref_get(RLP_PREF_IDLE_EYE) != 0U && !rlp_dl_busy() && rlp_ui_idle_eye_begin();
-            if (!s_idle_eye) rlp_lcd_set_sleep(true);
+            screen_sleep();
         } else if (idle_ms >= dim_ms && !s_dimmed) {
             s_dimmed = true;
             uint8_t dim_b = (uint8_t)(rlp_cfg_get()->brightness / 5U);

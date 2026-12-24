@@ -12,7 +12,7 @@
 - **My apps:** files in `/firmware`. Tap the play button to switch to an app at once, or tap the row for details and **Install**. Tap **Rescan** after changing the card. If the installed app has no file on the card, switching asks for a second tap.
 - **Get apps:** on the `ESP32-2432S024R`, it opens on **Picks** (apps with a build for this board, not checked). The order button cycles **Picks**, **Popular**, **Name**, **New** for the LauncherHub list. **Install** writes to flash, **Save** keeps the file on the card, The arrows beside the version choose another one. **More** shows the full description, size, file name and project page.
 - **Files:** browse the card. **Edit** beside a folder, or a tap on a file, offers copy, move, rename and delete. To paste, open the target folder and tap **Paste**.
-- **Settings:** Wi-Fi, Web access, Display, Clock, Start-up, App space, Unsigned apps, Launcher update, Advanced.
+- **Settings:** Wi-Fi, Web access, Display, Clock, Lock screen, Start-up, App space, Unsigned apps, Launcher update, Advanced.
 - **Upright:** **Settings > Display > Upright** turns the picture by 90 degrees. **Flip** turns it upside down. You do not need to calibrate again.
 
 Red buttons need a second tap.
@@ -44,11 +44,16 @@ This needs bootloader version 5, flashed once over USB. An app that keeps crashi
 - **Settings > Advanced > Start animation:** off starts OverSeer without the eye. On plays it after power-on, RESET and at the first start.
 - **Settings > Advanced > Idle screen:** a dim eye or a dark screen when the display sleeps.
 - **Settings > Advanced > Apps: Wi-Fi** and **Apps: Bluetooth:** block a radio for apps you install from then on. Install an app again to change it.
+- **Settings > Advanced > Apps: LED light:** **Blocked** keeps the coloured light off in every app, from its next start. If RESET stays in the app, a RESET gives the light back to the app until you start it from OverSeer again.
 - **Settings > Advanced > Turn new apps:** turns the picture of every app you install from then on by 180 degrees. Touch does not turn with it; calibrate it in the app if the app can do that.
 
 ## Lock
 
-**Settings > Advanced > Lock, self-destruct** asks for a code of 6 to 12 digits first. The same code locks, opens and erases the board. Nobody can read it again, so keep it safe.
+**Settings > Lock screen** (also **Settings > Advanced > Lock, self-destruct**) asks for a code of 6 to 12 digits first. The same code locks, opens and erases the board. Nobody can read it again, so keep it safe.
+
+The screen asks for the code once. It then counts for five minutes from the last use, until the display goes dark or the board locks. **Erase now**, **Remove code** and unlocking always ask.
+
+- **Lock when dark:** locks the screen when the display goes dark: after the sleep time in **Settings > Display**, or at once after a short press of **BOOT**. The web page goes on behind its PIN and shows **Unlock the screen** under **System**. RESET does not open it.
 
 - **Lock now** at the screen, or **System > Lock this board** on the web page. The board then shows only a lock screen, and the web page only **Unlock** and, if allowed, **Erase this board**. No app starts.
 - **It stays locked** after RESET and after a power cut, in safe mode and in Recovery too, until the code is entered at the board or on the web page. On the web page you need the PIN as well.
@@ -90,7 +95,7 @@ What it cannot do:
 
 1. **Settings > Web access**: choose **Wi-Fi** or **Hotspot**. The screen shows the address, the PIN and the certificate fingerprint. For the hotspot it also shows the network name and password. **Edit** changes them, makes a new random password, or hides the name. If the hotspot is on, it starts again and your devices have to join again. The web page has the same settings on its **Wi-Fi** tab.
 2. Open the address. The browser warns because the board made its own certificate. Compare the fingerprint with the screen, then continue.
-3. Enter the PIN. A session lasts 30 minutes. Five wrong PINs lock the login for a minute.
+3. Enter the PIN. The page stays signed in while it is open, for up to 8 hours, and for 30 minutes after you close or leave it. Starting an app or restarting the board from the page does not sign you out. Five wrong PINs lock the login for a minute.
 
 The page can install apps, manage SD files, edit small text files, join Wi-Fi, change settings, and edit NVS values of apps. It cannot turn on unsigned apps, approve an update key, or use **Wipe device**. It can lock the board once a code is set, see [Lock](#lock), and erase it only if you allowed that at the screen, see [Self-destruct](#self-destruct). While the board downloads, the page is offline; follow the progress on the screen.
 

@@ -26,8 +26,8 @@
 #include "web_ui/web_server.h"
 #include "web_ui/web_tls.h"
 
-#define SET_ROWS 10U
-#define ADV_ROWS (16U + (RLP_HAS_APP_FIX ? 3U : 0U))
+#define SET_ROWS 11U
+#define ADV_ROWS (16U + (RLP_HAS_APP_FIX ? 3U : 0U) + (RLP_HAS_RGB ? 1U : 0U))
 static uint16_t s_set_pg      = 0;
 static uint16_t s_adv_pg      = 0;
 static uint16_t s_wifi_pg     = 0;
@@ -50,18 +50,19 @@ typedef enum {
     SD_ACT_NONE = 0,
     SD_ACT_REMOTE,
     SD_ACT_DECOY, SD_ACT_CARD, SD_ACT_DISABLE,
-    SD_ACT_DEAD_LOCK, SD_ACT_LOCK_START, SD_ACT_UNLOCK,
+    SD_ACT_DEAD_LOCK, SD_ACT_LOCK_START, SD_ACT_LOCK_SLEEP, SD_ACT_UNLOCK,
     SD_ACT_DAYS,
     SD_ACT_CHECKIN,
     SD_ACT_FIRE,
     SD_ACT_CLEAR,
 } sd_act_t;
 
-#define SD_PAGES 6U
+#define SD_PAGES 7U
 static sd_mode_t s_sd_mode = SD_MODE_MENU;
 static sd_act_t  s_sd_act = SD_ACT_NONE;
 static uint16_t  s_sd_pg = 0;
 static uint8_t   s_sd_next_days = 0;
+static rlp_view_t s_sd_back = RLP_VIEW_ADVANCED;
 static bool      s_sd_from_grace = false;
 static char      s_sd_first[RLP_DEAD_CODE_MAX + 2U];
 
@@ -122,6 +123,7 @@ void ui_cfg_on_enter(rlp_view_t v, rlp_view_t prev) {
             s_sd_act = SD_ACT_NONE;
             s_sd_pg = 0;
             s_sd_from_grace = false;
+            s_sd_back = prev == RLP_VIEW_SETTINGS ? RLP_VIEW_SETTINGS : RLP_VIEW_ADVANCED;
         }
     }
 }
@@ -171,6 +173,8 @@ void ui_render_settings(void) {
     rlp_gh_status_t gs;
     rlp_gh_get_status(&gs);
 
+    rlp_destruct_status_t dst;
+    rlp_destruct_get(&dst);
     char v_wifi[36], v_web[20], v_disp[40], v_start[24], v_space[24], v_upd[32];
     snprintf(v_wifi, sizeof(v_wifi), "%s", ns.connected ? ns.ssid : "Offline");
     snprintf(v_web, sizeof(v_web), "%s",
@@ -195,6 +199,8 @@ void ui_render_settings(void) {
         { "Privacy",         "Open",  RLP_VIEW_PRIVACY,    false },
         { "Display",         v_disp,  RLP_VIEW_DISPLAY,    false },
         { "Clock",           v_clock, RLP_VIEW_CLOCK,      false },
+        { "Lock screen",     !dst.code_set ? "Off" : dst.lock_sleep ? "When dark" : dst.lock_start ? "At start" : "By hand",
+                             RLP_VIEW_DESTRUCT, false },
         { "Start-up",        v_start, RLP_VIEW_STARTUP,    false },
         { "App space",       v_space, RLP_VIEW_APP_SPACE,  false },
         { "Unsigned apps",   rlp_sec_get_allow_unsigned_apps() ? "On" : "Off", RLP_VIEW_SETTINGS, true },
@@ -1292,6 +1298,12 @@ static void on_adv_idle(lv_event_t *e) {
     flip(RLP_PREF_IDLE_EYE, rlp_cfg_get()->sleep_timeout_s ? "The eye watches when idle" : "Set a sleep time too",
          "Dark when idle");
 }
+#if RLP_HAS_RGB
+static void on_adv_app_led(lv_event_t *e) {
+    (void)e;
+    flip(RLP_PREF_APP_LED, "Apps may use the light", "The light stays off in apps");
+}
+#endif
 #if RLP_HAS_APP_FIX
 static void on_adv_app_wifi(lv_event_t *e) {
     (void)e;
@@ -1351,6 +1363,9 @@ void ui_render_advanced(void) {
         { "Apps: Wi-Fi", rlp_pref_get(RLP_PREF_APP_WIFI) ? "Allowed" : "Blocked", RLP_VIEW_ADVANCED, on_adv_app_wifi },
         { "Apps: Bluetooth", rlp_pref_get(RLP_PREF_APP_BT) ? "Allowed" : "Blocked", RLP_VIEW_ADVANCED, on_adv_app_bt },
         { "Turn new apps", rlp_pref_get(RLP_PREF_TURN_APPS) ? "180 deg" : "Off", RLP_VIEW_ADVANCED, on_adv_turn },
+#endif
+#if RLP_HAS_RGB
+        { "Apps: LED light", rlp_pref_get(RLP_PREF_APP_LED) ? "Allowed" : "Blocked", RLP_VIEW_ADVANCED, on_adv_app_led },
 #endif
         { "Web: live screen", kLive[rlp_pref_get(RLP_PREF_LIVE) % 3U], RLP_VIEW_ADVANCED, on_adv_live },
         { "Recovery",            "Open",  RLP_VIEW_RECOVERY,     NULL },
@@ -1496,9 +1511,18 @@ static void on_sd_set_confirm(lv_event_t *e) {
     ui_open_view(RLP_VIEW_DESTRUCT);
 }
 
+static void sd_apply(const char *code);
+
+/* Asks for the code, but not again shortly after the right one. */
 static void open_sd_prompt(sd_act_t act) {
     s_sd_act = act;
     s_sd_from_grace = false;
+    rlp_destruct_status_t dst;
+    rlp_destruct_get(&dst);
+    if (dst.owner && act != SD_ACT_FIRE && act != SD_ACT_CLEAR && act != SD_ACT_UNLOCK) {
+        sd_apply(NULL);
+        return;
+    }
     s_sd_mode = SD_MODE_CODE_PROMPT;
     ui_open_view(RLP_VIEW_DESTRUCT);
 }
@@ -1509,6 +1533,7 @@ static void on_sd_card_tap(lv_event_t *e)    { (void)e; open_sd_prompt(SD_ACT_CA
 static void on_sd_disable_tap(lv_event_t *e) { (void)e; open_sd_prompt(SD_ACT_DISABLE); }
 static void on_sd_dead_lock_tap(lv_event_t *e) { (void)e; open_sd_prompt(SD_ACT_DEAD_LOCK); }
 static void on_sd_lock_start_tap(lv_event_t *e) { (void)e; open_sd_prompt(SD_ACT_LOCK_START); }
+static void on_sd_lock_sleep_tap(lv_event_t *e) { (void)e; open_sd_prompt(SD_ACT_LOCK_SLEEP); }
 static void on_sd_lock_tap(lv_event_t *e) {
     if (!ui_confirm_tap(e, ui_pal().surface, ui_pal().text, "Tap again", "Only your code opens it")) return;
     if (rlp_destruct_lock() != ESP_OK) ui_show_toast("Locked, but not saved");
@@ -1545,7 +1570,9 @@ static void on_sd_fire_tap(lv_event_t *e) {
 static void on_sd_grace_enter(lv_event_t *e) {
     (void)e;
     s_sd_from_grace = true;
-    s_sd_act = rlp_destruct_is_locked() ? SD_ACT_UNLOCK : SD_ACT_CHECKIN; /* Unlocking also checks in */
+    rlp_destruct_status_t dst;
+    rlp_destruct_get(&dst);
+    s_sd_act = dst.locked ? SD_ACT_UNLOCK : SD_ACT_CHECKIN; /* Unlocking also checks in */
     s_sd_mode = SD_MODE_CODE_PROMPT;
     ui_open_view(RLP_VIEW_DESTRUCT);
 }
@@ -1553,18 +1580,17 @@ static void on_sd_grace_enter(lv_event_t *e) {
 static void on_sd_pg_prev(lv_event_t *e) { (void)e; if (s_sd_pg > 0U) s_sd_pg--; ui_open_view(RLP_VIEW_DESTRUCT); }
 static void on_sd_pg_next(lv_event_t *e) { (void)e; if (s_sd_pg + 1U < SD_PAGES) s_sd_pg++; ui_open_view(RLP_VIEW_DESTRUCT); }
 
-static void on_sd_code_submit(lv_event_t *e) {
-    (void)e;
-    if (!g_ta_a) return;
-    const char *code = lv_textarea_get_text(g_ta_a);
+static void sd_apply(const char *code) {
     rlp_destruct_status_t dst;
     rlp_destruct_get(&dst);
     rlp_destruct_cfg_t cfg = {
         .remote = dst.remote, .decoy = dst.decoy, .card = dst.card, .disable = dst.disable,
-        .dead_lock = dst.dead_lock, .lock_start = dst.lock_start, .days = dst.days,
+        .dead_lock = dst.dead_lock, .lock_start = dst.lock_start,
+        .lock_sleep = dst.lock_sleep, .days = dst.days,
     };
     esp_err_t err = ESP_FAIL;
     const char *ok_msg = "Saved";
+    char days_msg[32];
     switch (s_sd_act) {
         case SD_ACT_REMOTE:
             cfg.remote = !dst.remote;
@@ -1584,7 +1610,9 @@ static void on_sd_code_submit(lv_event_t *e) {
         case SD_ACT_DAYS:
             cfg.days = s_sd_next_days;
             err = rlp_destruct_config(code, &cfg);
-            ok_msg = s_sd_next_days ? "Switch saved" : "Switch off";
+            snprintf(days_msg, sizeof(days_msg), "Check in every %u %s", (unsigned)s_sd_next_days,
+                     s_sd_next_days == 1U ? "day" : "days");
+            ok_msg = s_sd_next_days ? days_msg : "Switch off";
             break;
         case SD_ACT_DISABLE:
             cfg.disable = !dst.disable;
@@ -1604,8 +1632,14 @@ static void on_sd_code_submit(lv_event_t *e) {
             if (err == ESP_OK && cfg.lock_start && rlp_update_get_reset_mode() == RLP_RESET_STAY &&
                 rlp_update_set_reset_mode(RLP_RESET_HOME) != ESP_OK) ok_msg = "Saved, but RESET stays in app";
             break;
+        case SD_ACT_LOCK_SLEEP:
+            cfg.lock_sleep = !dst.lock_sleep;
+            err = rlp_destruct_config(code, &cfg);
+            ok_msg = !cfg.lock_sleep ? "Screen lock off"
+                   : rlp_cfg_get()->sleep_timeout_s ? "Locks when the display goes dark" : "On. Set a sleep time too";
+            break;
         case SD_ACT_UNLOCK:
-            err = rlp_destruct_unlock(code);
+            err = rlp_destruct_unlock(code, true);
             ok_msg = "Unlocked";
             break;
         case SD_ACT_CHECKIN:
@@ -1623,7 +1657,12 @@ static void on_sd_code_submit(lv_event_t *e) {
         default:
             break;
     }
-    lv_textarea_set_text(g_ta_a, "");
+    if (g_ta_a) lv_textarea_set_text(g_ta_a, "");
+    if (!code && err == ESP_ERR_NOT_ALLOWED) { /* The time ran out just now: ask */
+        s_sd_mode = SD_MODE_CODE_PROMPT;
+        ui_open_view(RLP_VIEW_DESTRUCT);
+        return;
+    }
     if (err == ESP_OK) {
         bool was_grace = s_sd_from_grace;
         s_sd_act = SD_ACT_NONE;
@@ -1634,6 +1673,11 @@ static void on_sd_code_submit(lv_event_t *e) {
     } else {
         destruct_err_toast(err);
     }
+}
+
+static void on_sd_code_submit(lv_event_t *e) {
+    (void)e;
+    if (g_ta_a) sd_apply(lv_textarea_get_text(g_ta_a));
 }
 
 void ui_render_destruct(void) {
@@ -1657,7 +1701,18 @@ void ui_render_destruct(void) {
         lv_obj_set_style_text_align(t, LV_TEXT_ALIGN_CENTER, 0);
         lv_obj_align(t, LV_ALIGN_CENTER, 0, -64);
 
-        lv_obj_t *big_l = ui_label(scr, 0, 0, sw - 16, &lv_font_montserrat_20, p.accent, dst.grace ? "" : "(-)");
+        const bool clock = !dst.grace && dst.clock_set;
+        if (clock) {
+            lv_obj_align(t, LV_ALIGN_CENTER, 0, -100);
+            g_dyn_lbl = ui_label(scr, 0, 0, RLP_CLOCK_ART_COLS * 8, &lv_font_unscii_8, p.accent, "");
+            lv_obj_set_style_text_line_space(g_dyn_lbl, 0, 0);
+            lv_obj_align(g_dyn_lbl, LV_ALIGN_TOP_MID, 0, sh / 2 - 80);
+            g_dyn_sub = ui_label(scr, 0, 0, sw - 16, &lv_font_montserrat_14, p.text, "");
+            lv_obj_set_style_text_align(g_dyn_sub, LV_TEXT_ALIGN_CENTER, 0);
+            lv_obj_align(g_dyn_sub, LV_ALIGN_TOP_MID, 0, sh / 2 - 16);
+            clock_update();
+        }
+        lv_obj_t *big_l = ui_label(scr, 0, 0, sw - 16, &lv_font_montserrat_20, p.accent, dst.grace || clock ? "" : "(-)");
         lv_obj_set_style_text_align(big_l, LV_TEXT_ALIGN_CENTER, 0);
         lv_obj_align(big_l, LV_ALIGN_CENTER, 0, -28);
         if (dst.grace) {
@@ -1672,7 +1727,7 @@ void ui_render_destruct(void) {
                                         : "Erases settings, Wi-Fi, keys, the app, its data and OverSeer's folders on the SD card.");
         lv_label_set_long_mode(s, LV_LABEL_LONG_WRAP);
         lv_obj_set_style_text_align(s, LV_TEXT_ALIGN_CENTER, 0);
-        lv_obj_align(s, LV_ALIGN_CENTER, 0, 8);
+        lv_obj_align(s, LV_ALIGN_CENTER, 0, clock ? 24 : 8);
 
         if (dst.grace) ui_btn_danger(scr, (sw - 180) / 2, sh - 68, 180, 48, "Enter code", on_sd_grace_enter, NULL);
         else ui_btn_accent(scr, (sw - 180) / 2, sh - 68, 180, 48, "Enter code", on_sd_grace_enter, NULL);
@@ -1698,7 +1753,7 @@ void ui_render_destruct(void) {
             return;
         }
         s_sd_mode = SD_MODE_MENU;
-        lv_obj_t *body = ui_frame(ui_is_tall() ? "Lock / erase" : "Lock, self-destruct", RLP_VIEW_ADVANCED, true, &cw, &ch);
+        lv_obj_t *body = ui_frame(ui_is_tall() ? "Lock / erase" : "Lock, self-destruct", s_sd_back, true, &cw, &ch);
         lv_obj_t *info = ui_label(body, 0, big ? 1 : 2, cw, &lv_font_montserrat_12, p.muted,
                                   "One code locks the board, opens it and erases it. It is never shown. Keep it: without it only USB helps.");
         lv_label_set_long_mode(info, LV_LABEL_LONG_WRAP);
@@ -1756,6 +1811,10 @@ void ui_render_destruct(void) {
                 title = !dst.lock_start ? "Lock at start: On" : "Lock at start: Off";
                 sub = !dst.lock_start ? "Every start of OverSeer asks for the code." : "OverSeer starts without the code.";
                 break;
+            case SD_ACT_LOCK_SLEEP:
+                title = !dst.lock_sleep ? "Screen lock: On" : "Screen lock: Off";
+                sub = !dst.lock_sleep ? "A dark display asks for the code." : "A touch wakes the display, without the code.";
+                break;
             case SD_ACT_UNLOCK:
                 title = "Unlock";
                 sub = "Enter the code of the owner.";
@@ -1800,7 +1859,7 @@ void ui_render_destruct(void) {
     }
 
     s_sd_mode = SD_MODE_MENU;
-    lv_obj_t *body = ui_frame(ui_is_tall() ? "Lock / erase" : "Lock, self-destruct", RLP_VIEW_ADVANCED, true, &cw, &ch);
+    lv_obj_t *body = ui_frame(ui_is_tall() ? "Lock / erase" : "Lock, self-destruct", s_sd_back, true, &cw, &ch);
 
     char st_line[48];
     if (dst.locked_s > 0U) {
@@ -1825,30 +1884,36 @@ void ui_render_destruct(void) {
     lv_coord_t y = (big ? 34 : 36) + (ui_is_tall() ? 14 : 0);
     if (s_sd_pg == 0U) {
         ui_value_row(body, 0, y, cw, rh, "Lock now", "Lock", on_sd_lock_tap, NULL);
-        ui_value_row(body, 0, y + rh + gap, cw, rh, "Lock at every start",
-                     dst.lock_start ? "On" : "Off", on_sd_lock_start_tap, NULL);
+        ui_value_row(body, 0, y + rh + gap, cw, rh, "Lock when dark",
+                     dst.lock_sleep ? "On" : "Off", on_sd_lock_sleep_tap, NULL);
         ui_note(ui_label(body, 0, y + 2 * rh + gap + 5, cw, &lv_font_montserrat_12, p.muted,
-                         "The web page can lock and unlock it too."));
+                         "Press BOOT briefly: display off."));
     } else if (s_sd_pg == 1U) {
+        ui_value_row(body, 0, y, cw, rh, "Lock at every start",
+                     dst.lock_start ? "On" : "Off", on_sd_lock_start_tap, NULL);
+        lv_obj_t *n = ui_label(body, 0, y + rh + gap, cw, &lv_font_montserrat_12, p.muted,
+                               "This and Lock now also close the web page. Lock when dark closes only the screen.");
+        lv_label_set_long_mode(n, LV_LABEL_LONG_WRAP);
+    } else if (s_sd_pg == 2U) {
         ui_value_row(body, 0, y, cw, rh, "Web page may erase",
                      dst.remote ? "On" : "Off", on_sd_remote_tap, NULL);
         ui_value_row(body, 0, y + rh + gap, cw, rh, "Red herring",
                      dst.decoy ? "On" : "Off", on_sd_decoy_tap, NULL);
         ui_note(ui_label(body, 0, y + 2 * rh + gap + 5, cw, &lv_font_montserrat_12, p.muted,
                          "While erasing, the screen shows an update."));
-    } else if (s_sd_pg == 2U) {
+    } else if (s_sd_pg == 3U) {
         ui_value_row(body, 0, y, cw, rh, "Erase whole SD card", dst.card ? "On" : "Off", on_sd_card_tap, NULL);
         lv_obj_t *n = ui_label(body, 0, y + rh + gap, cw, &lv_font_montserrat_12, p.muted,
                                dst.card ? "Everything on the card goes, also photos and files of other apps."
                                         : "Only the folders overseer, firmware and launcher go. Files of other apps stay.");
         lv_label_set_long_mode(n, LV_LABEL_LONG_WRAP);
-    } else if (s_sd_pg == 3U) {
+    } else if (s_sd_pg == 4U) {
         char dbuf[20];
         if (dst.days == 0U) snprintf(dbuf, sizeof(dbuf), "Off");
         else snprintf(dbuf, sizeof(dbuf), "%u %s", (unsigned)dst.days, dst.days == 1U ? "day" : "days");
         ui_value_row(body, 0, y, cw, rh, "Dead man's switch", dbuf, on_sd_days_tap, NULL);
         ui_value_row(body, 0, y + rh + gap, cw, rh, "Check in", "Now", on_sd_checkin_tap, NULL);
-    } else if (s_sd_pg == 4U) {
+    } else if (s_sd_pg == 5U) {
         ui_value_row(body, 0, y, cw, rh, "When time is up", dst.dead_lock ? "Lock" : "Erase", on_sd_dead_lock_tap, NULL);
         ui_value_row(body, 0, y + rh + gap, cw, rh, "Disable after erase", dst.disable ? "On" : "Off", on_sd_disable_tap, NULL);
         ui_note(ui_label(body, 0, y + 2 * rh + gap + 5, cw, &lv_font_montserrat_12, p.muted,
@@ -2046,6 +2111,12 @@ void ui_render_cfg_backup(void) {
  * ========================================================================= */
 void ui_cfg_update_live(void) {
     if (g_view == RLP_VIEW_CLOCK && g_dyn_lbl && g_dyn_sub) clock_update();
+    if (g_view == RLP_VIEW_DESTRUCT && s_sd_mode == SD_MODE_GRACE) {
+        rlp_destruct_status_t dst;
+        rlp_destruct_get(&dst);
+        if (g_dyn_lbl && g_dyn_sub) clock_update();
+        else if (!dst.grace && dst.clock_set) ui_open_view(RLP_VIEW_DESTRUCT); /* The time has just arrived */
+    }
     if (g_view == RLP_VIEW_SYS_INFO && g_dyn_lbl) {
         rlp_diag_refresh_metrics();
         const rlp_hw_info_t *hw = rlp_hw_get_info();

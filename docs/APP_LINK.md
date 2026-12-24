@@ -39,7 +39,7 @@ lib_deps =
 1. Start the app. It has to join your Wi-Fi itself.
 2. Open `http://<address of the board>:8088/`. After **Start** on OverSeer's web page, **Open the live screen** leads there.
 3. Select **Show the PIN on the screen**, read the PIN on the board and type it.
-4. Click or drag on the picture. **Back to OverSeer** stops the app and starts OverSeer.
+4. Click or drag on the picture. **Back to OverSeer** stops the app and starts OverSeer. The button **Over Wi-Fi** on OverSeer's page leads here and asks for that right after the PIN.
 
 ## What works
 

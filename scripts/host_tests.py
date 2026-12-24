@@ -346,6 +346,13 @@ def test_hardening_invariants() -> None:
     own = (ROOT / "firmware" / "core" / "web_ui" / "live_logic.c").read_text()
     assert (link / "live_logic.c").read_text() == own.replace('"web_ui/live_logic.h"', '"live_logic.h"')
     assert "rlp_destruct_fire(code, true)" in dead_h
+    # Without a code the web page can only check in, and only after this sign-in had the right one
+    assert "code[0] == '\\0' && me && me->owner ? rlp_destruct_check_in_known() : rlp_destruct_check_in_web(code)" in dead_h
+    assert web_c.count("rlp_destruct_check_in_known") == 1 and "rlp_destruct_check_in(" not in web_c
+    assert "rlp_destruct_unlock(code, false)" in dead_h, "The web page must not open the screen's settings"
+    for name in ("rlp_destruct_fire(", "rlp_destruct_clear(", "rlp_destruct_unlock("):
+        own = dead_c.split("esp_err_t " + name, 1)[1].split("\n}\n", 1)[0]
+        assert "check(code)" in own and "check_owner(" not in own, f"{name} always needs the code"
     assert "rlp_sys_self_destruct" not in web_c, "Only the UI task may start the wipe"
     for name in ("rlp_destruct_config", "rlp_destruct_set_code", "rlp_destruct_clear"):
         assert name not in web_c, f"{name} is for the screen only"

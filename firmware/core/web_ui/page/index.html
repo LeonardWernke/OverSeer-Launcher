@@ -94,7 +94,8 @@ dialog::backdrop{background:#000a}dialog .bs{justify-content:flex-end;margin-top
 <div id="off" role="status" hidden>No answer from the board. Trying again...</div></div>
 
 <main class="in">
-<div id="run" class="c" role="status" hidden><h2 id="rname"></h2><p id="rtext"></p><div class="bs"><a class="b a" id="rlink" target="_blank" rel="noopener noreferrer">Open the app's web page</a><a class="b" id="rlive" target="_blank" rel="noopener noreferrer">Open the live screen</a><button class="b" id="rhide">Hide</button></div><p class="mu">Works only if the app joins the same Wi-Fi and has a web page. The live screen needs an app built with OverSeer Link. This page connects again by itself when OverSeer is back.</p></div>
+<div id="run" class="c" role="status" hidden><h2 id="rname"></h2><p id="rtext"></p><div class="bs"><a class="b a" id="rlink" target="_blank" rel="noopener noreferrer">Open the app's web page</a><a class="b" id="rlive" target="_blank" rel="noopener noreferrer">Open the live screen</a></div>
+<h3>Back to OverSeer</h3><div class="bs"><a class="b" id="rback" target="_blank" rel="noopener noreferrer">Over Wi-Fi</a><button class="b" id="rusb" hidden>Over the USB cable</button><button class="b" id="rhide">Hide</button></div><p class="mu">The app must be in the same Wi-Fi. Its live screen and the way back over Wi-Fi exist only in apps built with OverSeer Link. With any other app, press RESET<span id="rusbt" hidden>, or use the cable if the board is plugged into this computer</span>. This page connects again by itself when OverSeer is back.</p></div>
 <div id="eye" class="eye" aria-hidden="true"><pre></pre><pre></pre><pre></pre></div>
 <form id="login" class="c" hidden>
 <label class="f"><span>PIN from the board: Settings &gt; Web access</span>
@@ -197,6 +198,7 @@ dialog::backdrop{background:#000a}dialog .bs{justify-content:flex-end;margin-top
 <p class="mu">Another hardware address in each network. The router may give the board a new IP address.</p>
 <label class="k" id="awfl"><input id="awf" type="checkbox">New apps may use Wi-Fi</label>
 <label class="k" id="abtl"><input id="abt" type="checkbox">New apps may use Bluetooth</label>
+<label class="k" id="aledl"><input id="aled" type="checkbox">Apps may use the coloured light</label>
 <label class="k"><input id="seye" type="checkbox">Start animation after power-on and RESET</label>
 <label class="k"><input id="aclk" type="checkbox">Clock from the internet</label>
 <div class="bs"><button class="b a" id="prsave">Save</button><button class="b" id="clogs">Clear logs</button></div></div>
@@ -208,7 +210,7 @@ dialog::backdrop{background:#000a}dialog .bs{justify-content:flex-end;margin-top
 <div class="c" id="dcard"><h2>Lock and self-destruct</h2>
 <p id="dstat">-</p>
 <p class="mu" id="dnote" hidden>Erasing from here is off. Turn it on at the screen: Settings &gt; Advanced &gt; Lock, self-destruct.</p>
-<div class="bs"><button class="b a" id="dlock" hidden>Lock this board</button><button class="b" id="dchk" hidden>Check in</button><button class="b r" id="dfire" hidden>Erase this board</button></div></div>
+<div class="bs"><button class="b a" id="dlock" hidden>Lock this board</button><button class="b" id="dopen" hidden>Unlock the screen</button><button class="b" id="dchk" hidden>Check in</button><button class="b r" id="dfire" hidden>Erase this board</button></div></div>
 <div class="c"><h2>Launcher update</h2><p id="gmsg"></p><div class="pg" id="gbar" hidden></div>
 <div class="bs"><button class="b a" id="gupd" hidden>Update now</button><button class="b" id="gcheck">Check now</button><button class="b" id="grel">Show releases</button></div>
 <div id="glist"></div>
@@ -285,7 +287,7 @@ document.querySelectorAll("#tabs button").forEach(b=>b.onclick=()=>{go(b.dataset
 
 /* ---- status ---- */
 function theme(t){const s=document.documentElement.style;for(const[k,v]of[["--bg",t.bg],["--sf",t.surface],["--ac",t.accent],["--tx",t.text]])s.setProperty(k,v);const lit=c=>{const n=parseInt(c.slice(1),16);return(n>>16)*.3+(n>>8&255)*.59+(n&255)*.11>120};s.setProperty("--on",lit(t.accent)?"#081018":"#fff");s.colorScheme=lit(t.surface)?"light":"dark"}
-function fill(d){$("br").value=d.brightness;bright();$("bigm").checked=!!d.bigMode;$("auto").checked=!!d.repo.autoCheck;$("pmac").checked=!!d.privateMac;$("aclk").checked=!!d.autoClock;$("awf").checked=!!d.appWifi;$("abt").checked=!!d.appBt;$("seye").checked=!!d.startEye;show("awfl",d.swap);show("abtl",d.swap);$("kapp").checked=!!d.keepApps;$("cbg").value=d.theme.bg;$("csf").value=d.theme.surface;$("cac").value=d.theme.accent;$("ctx").value=d.theme.text;$("go").value=d.repo.owner;$("gr").value=d.repo.repo;$("gb").value=d.repo.branch;$("gc").value=d.repo.channel;filled=true}
+function fill(d){$("br").value=d.brightness;bright();$("bigm").checked=!!d.bigMode;$("auto").checked=!!d.repo.autoCheck;$("pmac").checked=!!d.privateMac;$("aclk").checked=!!d.autoClock;$("awf").checked=!!d.appWifi;$("abt").checked=!!d.appBt;$("seye").checked=!!d.startEye;$("aled").checked=!!d.appLed;show("aledl",d.rgb);show("awfl",d.swap);show("abtl",d.swap);$("kapp").checked=!!d.keepApps;$("cbg").value=d.theme.bg;$("csf").value=d.theme.surface;$("cac").value=d.theme.accent;$("ctx").value=d.theme.text;$("go").value=d.repo.owner;$("gr").value=d.repo.repo;$("gb").value=d.repo.branch;$("gc").value=d.repo.channel;filled=true}
 function stats(d){const g=$("stat"),rows=[["Health",d.health],["Launcher","v"+d.version+" (build "+d.build+")"],["Launcher slot",d.otaUsedPct+"% of "+size(d.otaSizeBytes)],["Free memory",size(d.heap)+", lowest "+size(d.minHeap)],["Running for",span(d.uptime)],["Starts",d.bootCount+(d.fails?", "+d.fails+" failed":"")],["SD card",d.sdOk?"Ready":"Not found"],["Unsigned apps",d.allowUnsigned?"On":"Off"]];g.replaceChildren(...rows.map(r=>{const e=el("div");e.append(el("small","",r[0]),r[1]);return e}))}
 let blocked=false;async function poll(){const d=await api("/api/status");if(d.down)return;if(d.theme)theme(d.theme);if(d.locked){signOut("Your session ended. Enter the PIN again.");view();return}blocked=!!d.boardLocked;show("blk",blocked);show("secs",!blocked);show("tabs",!blocked);if(blocked){text("net","Locked");destruct(d.destruct);show("bfire",!!d.destruct.remote);show("edit",false);$("etext").value="";filled=false;last=null;return}last=d;if(!filled)fill(d);
 text("net",d.wifiConnected?d.ip+" "+signal(d.rssi):"Hotspot");if(d.safeMode)text("net","Safe mode");syncPicks();
@@ -294,9 +296,9 @@ text("pinfo",d.customPin?"You chose the PIN.":"The board makes a new random PIN 
 text("kinfo",d.hasPubkey?"A trusted key is set. A new key replaces it after you approve it at the board.":"No trusted key. Updates install only at the board, after a warning, and nobody checks who made them. To have them checked, send your key here, then approve it at the board.");
 text("gmsg",d.gh.downloading?"Downloading "+d.gh.availTag:d.gh.updAvail?"Version "+d.gh.availTag+" is ready to install.":d.gh.status||"Not checked yet.");bar("gbar",d.gh.downloading?d.gh.dlPct:null);show("gupd",d.gh.updAvail&&!d.gh.downloading);
 destruct(d.destruct);if(tab=="system")stats(d);if(tab=="apps")await app()}
-let dcard=false,doff=false;function destruct(x){dcard=!!(x&&x.card);doff=!!(x&&x.disable);const w=!!(x&&(x.warn||x.grace));show("dwarn",w);if(w)text("dwarn",x.grace?(x.deadLock?"The board locks in ":"Self-destruct countdown: ")+mmss(x.graceS)+". Check in now.":"Check in due: "+dleft(x.leftMin)+".");
+let dcard=false,doff=false,owner=false;function destruct(x){owner=!!(x&&x.owner);show("dopen",!!(x&&x.code&&x.screenLocked));dcard=!!(x&&x.card);doff=!!(x&&x.disable);const w=!!(x&&(x.warn||x.grace));show("dwarn",w);if(w)text("dwarn",x.grace?(x.deadLock?"The board locks in ":"Self-destruct countdown: ")+mmss(x.graceS)+". Check in now.":"Check in due: "+dleft(x.leftMin)+".");
 if(!x||!x.code){text("dstat","Off. Set a code at the screen: Settings > Advanced > Lock, self-destruct.");show("dnote",false);show("dlock",false);show("dchk",false);show("dfire",false);return}
-text("dstat",(x.grace?(x.deadLock?"Locking in ":"Erasing in ")+mmss(x.graceS)+". Check in now.":x.days>0?"On. Dead man's switch: "+x.days+(x.days==1?" day":" days")+" ("+dleft(x.leftMin)+").":"On. Dead man's switch: off.")+(x.decoy?" Red herring is on.":"")+(x.days>0&&x.deadLock?" When the time is up, the board locks.":"")+(x.lockStart?" It locks at every start.":"")+(x.disable?" After erasing, it needs a USB flash to start again.":"")+(x.card?" The whole SD card is erased, too.":""));
+text("dstat",(x.screenLocked?"The screen is locked. ":"")+(x.grace?(x.deadLock?"Locking in ":"Erasing in ")+mmss(x.graceS)+". Check in now.":x.days>0?"On. Dead man's switch: "+x.days+(x.days==1?" day":" days")+" ("+dleft(x.leftMin)+").":"On. Dead man's switch: off.")+(x.decoy?" Red herring is on.":"")+(x.days>0&&x.deadLock?" When the time is up, the board locks.":"")+(x.lockStart?" It locks at every start.":"")+(x.lockSleep?" The screen locks when it goes dark.":"")+(x.disable?" After erasing, it needs a USB flash to start again.":"")+(x.card?" The whole SD card is erased, too.":""));
 show("dnote",!x.remote);show("dlock",true);show("dchk",true);show("dfire",!!x.remote)}
 /* state: 0 waiting, 1 running, 2 done, 3 failed */
 const DLT="Added to the downloads. They start 10 seconds after the last one you add. Then this page is offline until they are done. The board shows the progress.";let dlk="";function downloads(l){l=l||[];show("dls",l.length>0);const k=JSON.stringify(l);if(k==dlk)return;dlk=k;const act2=(a,id)=>async()=>{await act("/api/app/action",{action:a,id});await app()};
@@ -313,7 +315,9 @@ let unsigned=true,jobOn=false;function gate(job){jobOn=job;fit();$("igo").disabl
 
 /* ---- apps ---- */
 /* run: 0 no, 1 start was sent, 2 the board is gone, so the app has it */
-on("astart",async()=>{const n=inst.appName,stay=inst.resetStay,j=await act("/api/app/action",{action:"start"},"Starting "+n);if(!j.ok)return;run=1;text("rname",n+" is running");text("rtext","OverSeer is paused. To come back, press RESET on the board"+(stay?", then hold BOOT while the light is green.":"."));$("rlink").href="http://"+location.hostname+"/";$("rlive").href="http://"+location.hostname+":8088/";show("run",true)});
+on("astart",async()=>{const n=inst.appName,stay=inst.resetStay,j=await act("/api/app/action",{action:"start"},"Starting "+n);if(!j.ok)return;run=1;text("rname",n+" is running");text("rtext","OverSeer is paused. To come back, press RESET on the board"+(stay?", then hold BOOT while the light is green.":"."));$("rlink").href="http://"+location.hostname+"/";$("rlive").href="http://"+location.hostname+":8088/";$("rback").href="http://"+location.hostname+":8088/#home";const usb=!!navigator.serial&&!stay;show("rusb",usb);show("rusbt",usb);show("run",true)});
+/* The serial chip of the board turns RTS into a press of RESET. The page reads and sends nothing. */
+on("rusb",async()=>{let p;try{p=await navigator.serial.requestPort()}catch(e){return}try{await p.open({baudRate:115200});await p.setSignals({dataTerminalReady:false,requestToSend:true});await new Promise(r=>setTimeout(r,150));await p.setSignals({dataTerminalReady:false,requestToSend:false});toast("RESET sent. OverSeer is back in about 10 seconds.")}catch(e){toast("The port is in use or did not answer. Press RESET on the board.",true)}finally{try{await p.close()}catch(e){}}});
 on("rhide",()=>show("run",false));
 on("aremove",async()=>{if(await ask("Remove the app?","The app, its data and its settings are deleted from the board.",{ok:"Remove",danger:1})){await act("/api/app/action",{action:"remove"});await app()}});
 on("acancel",()=>act("/api/app/action",{action:"cancel"}));
@@ -411,7 +415,7 @@ on("csave",()=>set({themeBg:$("cbg").value,themeSurface:$("csf").value,themeAcce
 on("psave",async()=>{const v=$("npin").value.trim();if(!/^\d{6,12}$/.test(v)){toast("The PIN needs 6 to 12 digits",true);return}const j=await act("/api/settings",{webPin:v});if(j.ok){$("npin").value="";signOut("PIN changed. Enter the new PIN.")}});
 on("prand",async()=>{const j=await act("/api/settings",{clearWebPin:1});if(j.ok)signOut("The board shows the new PIN.")});
 on("weboff",async()=>{if(await ask("Turn off web access?","You can turn it on again only at the board.",{ok:"Turn off",danger:1}))await act("/api/settings",{webUi:0},"Web access is off")});
-on("prsave",()=>set({privateMac:+$("pmac").checked,autoClock:+$("aclk").checked,appWifi:+$("awf").checked,appBt:+$("abt").checked,startEye:+$("seye").checked}));
+on("prsave",()=>set({privateMac:+$("pmac").checked,autoClock:+$("aclk").checked,appWifi:+$("awf").checked,appBt:+$("abt").checked,startEye:+$("seye").checked,appLed:+$("aled").checked}));
 on("asave",()=>set({keepApps:+$("kapp").checked}));
 on("clogs",async()=>{if(await ask("Clear logs?","Deletes the logs, update history and last report.",{ok:"Clear",danger:1}))await sys("clear_logs","Logs cleared")});
 
@@ -419,7 +423,8 @@ on("clogs",async()=>{if(await ask("Clear logs?","Deletes the logs, update histor
 async function sys(a,m){return act("/api/system",{action:a},m)}
 on("reboot",async()=>{if(await ask("Restart the board?","",{ok:"Restart"}))await sys("reboot","Restarting...")});
 async function code(op,title,body,ok){const c=await ask(title,body,{value:"",label:"Code",type:"password",mode:"numeric",max:12,ok});if(!c)return;const j=await act("/api/destruct",{op,code:c});if(j.msg&&j.msg.startsWith("Auth required"))signOut("Please enter the PIN again.");else if(j.ok)await poll();return j}
-on("dchk",()=>code("checkin","Check in","Enter your code to reset the timer.","Check in"));
+on("dchk",async()=>{if(owner){const j=await act("/api/destruct",{op:"checkin"});if(j.ok){await poll();return}owner=false}await code("checkin","Check in","Enter your code to reset the timer. This page asks only once until you sign out.","Check in")});
+on("dopen",()=>code("unlock","Unlock the screen","Enter the code of the owner.","Unlock"));
 on("bopen",async()=>{const j=await code("unlock","Unlock the board","Enter the code of the owner.","Unlock");if(j&&j.ok)go(tab)});
 on("dlock",async()=>{if(!await ask("Lock this board?","The screen and this page stop working until the code is entered, also after a restart.",{ok:"Lock",danger:1}))return;const j=await act("/api/destruct",{op:"lock"});if(j.msg&&j.msg.startsWith("Auth required"))signOut("Please enter the PIN again.");else await poll()});
 $("bfire").onclick=()=>$("dfire").onclick(new Event("x"));

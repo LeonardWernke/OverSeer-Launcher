@@ -64,8 +64,18 @@ typedef struct {
     bool    active;
     char    token[33];
     char    csrf[33];
+    int64_t start_us;
     int64_t expires_us;
+    bool    owner;      /* The owner's code was right in this sign-in: checking in needs it only once */
 } rlp_web_session_t;
+
+/* A sign-in that goes on after the restart that it asked for. Used once. */
+#define KEEP_NS  "seer_web"
+#define KEEP_KEY "keep"
+typedef struct {
+    char token[33];
+    char csrf[33];
+} keep_t;
 
 static httpd_handle_t    s_srv = NULL;
 static httpd_handle_t    s_redir_srv = NULL;
@@ -101,11 +111,45 @@ static void load_or_gen_pin(void) {
     s_pin_ready = true;
 }
 
+static void session_keep(int slot) {
+    if (slot < 0) return;
+    keep_t k;
+    memcpy(k.token, s_sessions[slot].token, sizeof(k.token));
+    memcpy(k.csrf, s_sessions[slot].csrf, sizeof(k.csrf));
+    nvs_handle_t h;
+    if (nvs_open(KEEP_NS, NVS_READWRITE, &h) == ESP_OK) {
+        if (nvs_set_blob(h, KEEP_KEY, &k, sizeof(k)) == ESP_OK) nvs_commit(h);
+        nvs_close(h);
+    }
+    memset(&k, 0, sizeof(k));
+}
+
+static void session_take_back(void) {
+    nvs_handle_t h;
+    if (nvs_open(KEEP_NS, NVS_READWRITE, &h) != ESP_OK) return;
+    keep_t k;
+    size_t len = sizeof(k);
+    const esp_err_t err = nvs_get_blob(h, KEEP_KEY, &k, &len);
+    /* Only when it is gone for good: it must not open the page a second time. */
+    if (err != ESP_ERR_NVS_NOT_FOUND && nvs_erase_key(h, KEEP_KEY) == ESP_OK && nvs_commit(h) == ESP_OK &&
+        err == ESP_OK && len == sizeof(k) && k.token[32] == '\0' && k.csrf[32] == '\0' &&
+        strlen(k.token) == 32U && strlen(k.csrf) == 32U) {
+        memcpy(s_sessions[0].token, k.token, sizeof(k.token));
+        memcpy(s_sessions[0].csrf, k.csrf, sizeof(k.csrf));
+        s_sessions[0].start_us = esp_timer_get_time();
+        s_sessions[0].expires_us = rlp_session_end(s_sessions[0].start_us);
+        s_sessions[0].active = true;
+    }
+    memset(&k, 0, sizeof(k));
+    nvs_close(h);
+}
+
 /* Called once at boot, before other tasks use the web server. */
 void rlp_web_init_pin(void) {
     if (!s_srv_lock) s_srv_lock = xSemaphoreCreateRecursiveMutex();
     if (s_pin_ready) return;
     load_or_gen_pin();
+    session_take_back();
     /* A restart does not shorten the wait: it starts again. */
     s_auth_fails = rlp_sec_get_pin_fails();
     s_auth_lock_until_us = esp_timer_get_time() + (int64_t)rlp_netl_lock_s(s_auth_fails) * 1000000LL;
@@ -218,6 +262,7 @@ static int find_valid_session(httpd_req_t *req, bool check_csrf) {
         }
         if (ct_eq(tok, s_sessions[i].token)) {
             if (check_csrf && !ct_eq(csrf, s_sessions[i].csrf)) return -1;
+            s_sessions[i].expires_us = rlp_session_extend(now, s_sessions[i].start_us);
             return i;
         }
     }
@@ -333,6 +378,8 @@ static esp_err_t h_auth(httpd_req_t *req) {
         if (s_sessions[i].expires_us < s_sessions[slot].expires_us) slot = i;
     }
     s_sessions[slot].active = true;
+    s_sessions[slot].owner = false;
+    s_sessions[slot].start_us = now;
     gen_hex_token(s_sessions[slot].token);
     gen_hex_token(s_sessions[slot].csrf);
     s_sessions[slot].expires_us = rlp_session_end(now);
@@ -353,7 +400,7 @@ static esp_err_t h_logout(httpd_req_t *req) {
     return ESP_OK;
 }
 
-static void add_destruct(cJSON *root, const rlp_destruct_status_t *d) {
+static void add_destruct(cJSON *root, const rlp_destruct_status_t *d, bool owner) {
     cJSON *ds = cJSON_AddObjectToObject(root, "destruct");
     cJSON_AddBoolToObject(ds, "code", d->code_set);
     cJSON_AddBoolToObject(ds, "remote", d->remote);
@@ -362,6 +409,9 @@ static void add_destruct(cJSON *root, const rlp_destruct_status_t *d) {
     cJSON_AddBoolToObject(ds, "disable", d->disable);
     cJSON_AddBoolToObject(ds, "deadLock", d->dead_lock);
     cJSON_AddBoolToObject(ds, "lockStart", d->lock_start);
+    cJSON_AddBoolToObject(ds, "lockSleep", d->lock_sleep);
+    cJSON_AddBoolToObject(ds, "screenLocked", d->locked);
+    cJSON_AddBoolToObject(ds, "owner", owner);
     cJSON_AddNumberToObject(ds, "days", d->days);
     cJSON_AddNumberToObject(ds, "leftMin", d->left_min);
     cJSON_AddBoolToObject(ds, "warn", d->warn);
@@ -372,7 +422,8 @@ static void add_destruct(cJSON *root, const rlp_destruct_status_t *d) {
 static esp_err_t h_status(httpd_req_t *req) {
     const rlp_fw_meta_t *fw = rlp_update_get_meta();
     const rlp_config_t *cfg = rlp_cfg_get();
-    bool unlocked = (find_valid_session(req, false) >= 0);
+    const int slot = find_valid_session(req, false);
+    const bool unlocked = slot >= 0;
 
     cJSON *root = cJSON_CreateObject();
     cJSON_AddBoolToObject(root, "authRequired", true);
@@ -396,9 +447,9 @@ static esp_err_t h_status(httpd_req_t *req) {
 
     rlp_destruct_status_t dst;
     rlp_destruct_get(&dst);
-    if (dst.locked) {
+    if (rlp_destruct_is_locked()) {
         cJSON_AddBoolToObject(root, "boardLocked", true);
-        add_destruct(root, &dst);
+        add_destruct(root, &dst, false);
         char *lk = cJSON_PrintUnformatted(root);
         cJSON_Delete(root);
         send_json(req, lk ? lk : "{}", lk ? 200 : 500);
@@ -460,6 +511,8 @@ static esp_err_t h_status(httpd_req_t *req) {
     cJSON_AddBoolToObject(root, "startEye", rlp_pref_get(RLP_PREF_START_EYE) != 0U);
     cJSON_AddBoolToObject(root, "appWifi", rlp_pref_get(RLP_PREF_APP_WIFI) != 0U);
     cJSON_AddBoolToObject(root, "appBt", rlp_pref_get(RLP_PREF_APP_BT) != 0U);
+    cJSON_AddBoolToObject(root, "rgb", RLP_HAS_RGB);
+    cJSON_AddBoolToObject(root, "appLed", rlp_pref_get(RLP_PREF_APP_LED) != 0U);
     cJSON_AddBoolToObject(root, "keepApps", rlp_pref_get(RLP_PREF_KEEP_APPS) != 0U);
     cJSON_AddBoolToObject(root, "sdOk", st->sd_ok);
 
@@ -483,7 +536,7 @@ static esp_err_t h_status(httpd_req_t *req) {
     cJSON_AddNumberToObject(sdi, "pct", ins.pct);
     cJSON_AddStringToObject(sdi, "msg", ins.msg);
 
-    add_destruct(root, &dst);
+    add_destruct(root, &dst, s_sessions[slot].owner);
 
     char *out = cJSON_PrintUnformatted(root);
     cJSON_Delete(root);
@@ -808,6 +861,7 @@ static esp_err_t h_settings(httpd_req_t *req) {
     static const struct { const char *key; rlp_pref_t pref; } kFlags[] = {
         { "keepApps", RLP_PREF_KEEP_APPS }, { "startEye", RLP_PREF_START_EYE },
         { "appWifi", RLP_PREF_APP_WIFI }, { "appBt", RLP_PREF_APP_BT },
+        { "appLed", RLP_PREF_APP_LED },
     };
     for (size_t i = 0; i < sizeof(kFlags) / sizeof(kFlags[0]); ++i) {
         it = cJSON_GetObjectItem(root, kFlags[i].key);
@@ -900,20 +954,25 @@ static esp_err_t h_destruct(httpd_req_t *req) {
     const char *op = cJSON_IsString(jop) ? jop->valuestring : "";
     const char *code = cJSON_IsString(jc) ? jc->valuestring : "";
 
+    const int slot = find_valid_session(req, true);
+    rlp_web_session_t *me = slot >= 0 ? &s_sessions[slot] : NULL;
     esp_err_t err = ESP_ERR_INVALID_ARG;
     const char *ok_msg = "Done";
     bool bad_op = false;
     if (strcmp(op, "checkin") == 0) {
-        err = rlp_destruct_check_in(code);
+        err = code[0] == '\0' && me && me->owner ? rlp_destruct_check_in_known() : rlp_destruct_check_in_web(code);
+        if (err == ESP_OK && me) me->owner = true;
         ok_msg = "Checked in";
     } else if (strcmp(op, "fire") == 0) {
         err = rlp_destruct_fire(code, true);
         ok_msg = "Erasing in 1 s";
     } else if (strcmp(op, "lock") == 0) {
         err = rlp_destruct_lock();
+        for (int i = 0; i < RLP_MAX_SESSIONS; ++i) s_sessions[i].owner = false;
         ok_msg = "The board is locked";
     } else if (strcmp(op, "unlock") == 0) {
-        err = rlp_destruct_unlock(code);
+        err = rlp_destruct_unlock(code, false);
+        if (err == ESP_OK && me) me->owner = true;
         ok_msg = "The board is open";
     } else {
         bad_op = true;
@@ -996,6 +1055,7 @@ static esp_err_t h_system(httpd_req_t *req) {
         rlp_sys_request_safe_mode("web_ui");
     } else if (strcmp(a, "reboot") == 0) {
         send_json(req, "{\"ok\":true,\"msg\":\"Rebooting\"}", 200);
+        session_keep(find_valid_session(req, true));
         vTaskDelay(pdMS_TO_TICKS(200));
         rlp_sys_safe_restart("web_ui");
     } else {
@@ -1476,6 +1536,7 @@ static esp_err_t h_app_action(httpd_req_t *req) {
         if (ota->alt_img_valid && ota->return_supported && !rlp_inst_is_busy()) {
             cJSON_Delete(root);
             send_json(req, "{\"ok\":true,\"msg\":\"Starting...\"}", 200);
+            session_keep(find_valid_session(req, true)); /* The way back needs no new PIN */
             vTaskDelay(pdMS_TO_TICKS(500));
             rlp_update_start_other_slot();
             return ESP_OK;

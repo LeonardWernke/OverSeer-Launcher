@@ -53,7 +53,7 @@ void nvs_close(nvs_handle_t h) { (void)h; }
 /* Restart: RAM is lost, flash stays. The clock starts unset. */
 static void restart(void) {
     memset(&s_st, 0, sizeof(s_st));
-    s_now = s_locked_until = s_grace_end = s_fire_at = s_min_mark = s_next_poll = 0;
+    s_now = s_owner_until = s_locked_until = s_grace_end = s_fire_at = s_min_mark = s_next_poll = 0;
     s_clock = 0;
     rlp_destruct_init();
 }
@@ -187,11 +187,11 @@ int main(void) {
     CHECK(!st().locked && rlp_destruct_lock() == ESP_OK && st().locked);
     restart();
     CHECK(rlp_destruct_is_locked() && rlp_destruct_check_in("246802") == ESP_OK && st().locked);
-    CHECK(rlp_destruct_unlock("246801") == ESP_ERR_INVALID_CRC && st().locked);
+    CHECK(rlp_destruct_unlock("246801", false) == ESP_ERR_INVALID_CRC && st().locked);
     s_flash_bad = true;
-    CHECK(rlp_destruct_unlock("246802") == ESP_FAIL && st().locked);
+    CHECK(rlp_destruct_unlock("246802", false) == ESP_FAIL && st().locked);
     s_flash_bad = false;
-    CHECK(rlp_destruct_unlock("246802") == ESP_OK && !st().locked);
+    CHECK(rlp_destruct_unlock("246802", false) == ESP_OK && !st().locked);
     restart();
     CHECK(!st().locked);
 
@@ -200,7 +200,7 @@ int main(void) {
     fresh(0, false);
     CHECK(!st().locked);
     restart();
-    CHECK(st().locked && rlp_destruct_unlock("246802") == ESP_OK);
+    CHECK(st().locked && rlp_destruct_unlock("246802", false) == ESP_OK);
     restart();
     CHECK(st().locked);
     s_extra.lock_start = false;
@@ -218,12 +218,78 @@ int main(void) {
     restart();
     s_clock = 1800000000 + 30 * D;
     CHECK(!run(40 * D) && st().locked && !st().grace);
-    CHECK(rlp_destruct_unlock("246802") == ESP_OK && !run(D - H) && !st().grace);
+    CHECK(rlp_destruct_unlock("246802", false) == ESP_OK && !run(D - H) && !st().grace);
     s_extra.dead_lock = false;
 
     /* Settings of an older version: the new choices are off */
     fresh(3, true);
     CHECK(sizeof(state_t) == 72U && !st().disable && !st().dead_lock && !st().lock_start && !st().locked);
+
+    /* The code counts for five minutes at the screen, longer with each use */
+    s_extra = (rlp_destruct_cfg_t){0};
+    fresh(0, false);
+    CHECK(st().owner && cfg(NULL, true, false, 0) == ESP_OK && st().remote);
+    CHECK(!run(290) && st().owner && cfg(NULL, false, false, 0) == ESP_OK && !run(290) && st().owner);
+    CHECK(rlp_destruct_check_in(NULL) == ESP_OK);
+    CHECK(!run(310) && !st().owner);
+    CHECK(cfg(NULL, true, false, 0) == ESP_ERR_NOT_ALLOWED && rlp_destruct_check_in(NULL) == ESP_ERR_NOT_ALLOWED);
+    CHECK(!st().remote && s_st.bad == 0);
+    /* It never erases, removes the code or unlocks */
+    CHECK(rlp_destruct_check_in("246802") == ESP_OK && st().owner);
+    CHECK(rlp_destruct_fire(NULL, false) != ESP_OK && rlp_destruct_clear(NULL) != ESP_OK && !run(20) && st().code_set);
+    CHECK(rlp_destruct_lock() == ESP_OK && !st().owner && rlp_destruct_unlock(NULL, true) != ESP_OK && st().locked);
+    CHECK(cfg(NULL, true, false, 0) == ESP_ERR_NOT_ALLOWED && rlp_destruct_check_in_known() == ESP_ERR_NOT_ALLOWED);
+    CHECK(rlp_destruct_unlock("246802", false) == ESP_OK && !st().owner);
+    CHECK(rlp_destruct_check_in_web("246802") == ESP_OK && !st().owner && rlp_destruct_check_in_known() == ESP_OK);
+    CHECK(rlp_destruct_lock() == ESP_OK && rlp_destruct_unlock("246802", true) == ESP_OK && st().owner);
+    CHECK(rlp_destruct_check_in("246801") == ESP_ERR_INVALID_CRC);
+    restart();
+    CHECK(!st().owner);
+    CHECK(rlp_destruct_check_in("246802") == ESP_OK && rlp_destruct_clear("246802") == ESP_OK && !st().owner);
+    CHECK(rlp_destruct_check_in(NULL) == ESP_ERR_NOT_FOUND && rlp_destruct_check_in_known() == ESP_ERR_NOT_FOUND);
+
+    /* A dark display: ends the five minutes, and locks only the screen, if wanted */
+    fresh(0, false);
+    rlp_destruct_screen_off();
+    CHECK(!st().owner && !st().locked);
+    s_extra.lock_sleep = true;
+    fresh(0, false);
+    CHECK(st().lock_sleep && !st().lock_start && !st().locked);
+    rlp_destruct_screen_off();
+    CHECK(st().locked && !rlp_destruct_is_locked());
+    restart();
+    CHECK(st().locked && !rlp_destruct_is_locked()); /* RESET does not go around it */
+    CHECK(rlp_destruct_check_in_known() == ESP_OK && st().locked);
+    CHECK(rlp_destruct_unlock("246801", true) == ESP_ERR_INVALID_CRC && st().locked);
+    s_flash_bad = true;
+    CHECK(rlp_destruct_unlock("246802", true) != ESP_OK && st().locked && !rlp_destruct_is_locked());
+    s_flash_bad = false;
+    CHECK(rlp_destruct_lock() == ESP_OK && rlp_destruct_is_locked()); /* From screen to the whole board */
+    rlp_destruct_screen_off();
+    CHECK(rlp_destruct_is_locked());
+    CHECK(rlp_destruct_unlock("246802", true) == ESP_OK && !st().locked && st().lock_sleep);
+    /* With the start lock, too, a restart closes everything */
+    s_extra.lock_start = true;
+    fresh(0, false);
+    CHECK(st().lock_sleep && st().lock_start);
+    rlp_destruct_screen_off();
+    restart();
+    CHECK(rlp_destruct_is_locked());
+    /* The dead man's switch goes on behind a locked screen */
+    s_extra = (rlp_destruct_cfg_t){ .lock_sleep = true, .dead_lock = true };
+    fresh(1, false);
+    rlp_destruct_screen_off();
+    CHECK(!run(86400 + 1000) && rlp_destruct_is_locked());
+    s_extra.dead_lock = false;
+    fresh(1, false);
+    rlp_destruct_screen_off();
+    CHECK(run(86400 + 1000));
+    /* Without a code there is no lock */
+    s_flash_len = 0;
+    restart();
+    rlp_destruct_screen_off();
+    CHECK(!st().locked);
+    s_extra = (rlp_destruct_cfg_t){0};
 
     printf(s_bad ? "%d problems\n" : "PASS self-destruct life cycle\n", s_bad);
     return s_bad != 0;

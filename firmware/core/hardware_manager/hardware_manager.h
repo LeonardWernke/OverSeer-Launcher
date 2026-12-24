@@ -20,6 +20,9 @@ esp_err_t rlp_hw_init(void);
 const rlp_hw_info_t *rlp_hw_get_info(void);
 bool rlp_hw_is_compatible(const char *expected_hw_id, char *out_reason, unsigned reason_len);
 void rlp_hw_set_rgb(bool r, bool g, bool b);
+/* Just before an app starts: keeps the light off, whatever the app does with its pins. Lasts over
+ * software restarts until rlp_hw_init(). The RESET button and a power cut end it as well. */
+void rlp_hw_hold_rgb_off(void);
 int  rlp_hw_read_ldr_raw(void);
 bool rlp_hw_boot_btn_pressed(void);
 const char *rlp_hw_reset_reason_str(int reason);

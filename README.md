@@ -37,11 +37,11 @@ OverSeer lives in its own flash slot and keeps one app next to it. **RESET bring
 | **Remote access** | Reach the web page from outside through your own private network, without an open router port. [How](docs/REMOTE_ACCESS.md) |
 | **Safe updates** | With your key approved, only signed launcher updates install. Without one, the board warns first. A bad one rolls back by itself |
 | **Recovery** | The bootloader repairs a damaged partition table and stops an app that crashes again and again. A launcher backup is kept on the SD card |
-| **Radio switches** | Keep newly installed apps from starting Wi-Fi or Bluetooth. [Limits](KNOWN_ISSUES.md) |
+| **Radio switches** | Keep newly installed apps from starting Wi-Fi or Bluetooth, and all apps from using the coloured light. [Limits](KNOWN_ISSUES.md) |
 | **Display fixes** | Corrects a known sideways picture during the install, and can turn apps by 180 degrees |
 | **RESET button** | Brings OverSeer back, or stays in the app: your choice |
 | **Live screen** | See OverSeer's screen in the browser and use it with mouse and keyboard. For running apps: [build them with OverSeer Link](docs/APP_LINK.md), one command on your PC |
-| **Lock** | Lock the board from the web page or the screen. It stays locked after a restart until your code is entered |
+| **Lock** | Lock the board from the web page or the screen. It stays locked after a restart until your code is entered. **Lock when dark** locks only the screen when the display goes dark |
 | **Self-destruct** | Erase the board from the web page, or by itself when you do not check in. Off until you set a code at the screen |
 | **Clock** | Time in the title bar and a large ASCII clock, with time zones and summer time |
 | **Comfort** | Autostart, screen sleep or an idle eye, upright picture, four themes, large buttons. Ready about 1.5 s after a return from an app; the start animation can be switched off |

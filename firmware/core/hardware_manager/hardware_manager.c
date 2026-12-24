@@ -96,6 +96,9 @@ esp_err_t rlp_hw_init(void) {
     };
     gpio_config(&led_cfg);
     rlp_hw_set_rgb(false, false, false);
+    gpio_hold_dis(RLP_LED_R_GPIO); /* See rlp_hw_hold_rgb_off() */
+    gpio_hold_dis(RLP_LED_G_GPIO);
+    gpio_hold_dis(RLP_LED_B_GPIO);
 #endif
 
 #if RLP_LDR_GPIO >= 0
@@ -146,6 +149,15 @@ void rlp_hw_set_rgb(bool r, bool g, bool b) {
     gpio_set_level(RLP_LED_B_GPIO, b ? 0 : 1);
 #else
     (void)r; (void)g; (void)b;
+#endif
+}
+
+void rlp_hw_hold_rgb_off(void) {
+#if RLP_LED_R_GPIO >= 0
+    rlp_hw_set_rgb(false, false, false);
+    gpio_hold_en(RLP_LED_R_GPIO);
+    gpio_hold_en(RLP_LED_G_GPIO);
+    gpio_hold_en(RLP_LED_B_GPIO);
 #endif
 }
 

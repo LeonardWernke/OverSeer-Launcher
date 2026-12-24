@@ -40,9 +40,16 @@ typedef struct {
     uint8_t  disable;
 } state_t;
 
+/* Values of lock_start and locked. Older versions know only 0 and 1 and take the rest as 1. */
+#define ON_START   1U
+#define ON_SLEEP   2U
+#define ALL_LOCKED 1U
+#define SCREEN_LOCKED 2U
+
 static state_t           s_st;
 static SemaphoreHandle_t s_lock;
-static int64_t           s_locked_until; /* All three: microseconds since start, 0: not set */
+static int64_t           s_owner_until;
+static int64_t           s_locked_until; /* These four: microseconds since start, 0: not set */
 static int64_t           s_grace_end;
 static int64_t           s_fire_at;
 static int64_t           s_min_mark;
@@ -95,6 +102,16 @@ static esp_err_t check(const char *code) {
     return ESP_OK;
 }
 
+static void owner_here(void) { s_owner_until = esp_timer_get_time() + (int64_t)RLP_DESTRUCT_OWNER_S * 1000000; }
+
+/* Called with the lock taken. For the screen: NULL is enough shortly after the right code. */
+static esp_err_t check_owner(const char *code) {
+    if (!code && !s_st.code_set) return ESP_ERR_NOT_FOUND;
+    const esp_err_t err = code ? check(code) : s_owner_until > esp_timer_get_time() ? ESP_OK : ESP_ERR_NOT_ALLOWED;
+    if (err == ESP_OK) owner_here();
+    return err;
+}
+
 static void restart_time(void) { /* Also ends the countdown */
     const int64_t now = (int64_t)time(NULL);
     s_st.last_in = now >= RLP_DEAD_CLOCK_MIN ? now : 0;
@@ -120,7 +137,7 @@ void rlp_destruct_init(void) {
         nvs_close(h);
     }
     if (s_st.bad >= MAX_BAD) lock_after(s_st.bad);
-    if (s_st.code_set && s_st.lock_start) s_st.locked = 1;
+    if (s_st.code_set && (s_st.lock_start & ON_START)) s_st.locked = ALL_LOCKED;
     s_min_mark = esp_timer_get_time();
     /* A wipe that lost power goes on, whatever is left of the settings. */
     if (rlp_update_get_wipe_mark() != RLP_WIPE_MARK_NONE) {
@@ -144,7 +161,9 @@ void rlp_destruct_get(rlp_destruct_status_t *out) {
     out->card = s_st.card != 0;
     out->disable = s_st.disable != 0;
     out->dead_lock = s_st.dead_lock != 0;
-    out->lock_start = s_st.lock_start != 0;
+    out->lock_start = (s_st.lock_start & ON_START) != 0;
+    out->lock_sleep = (s_st.lock_start & ON_SLEEP) != 0;
+    out->owner = s_owner_until > t;
     out->locked = s_st.locked != 0;
     out->days = s_st.days;
     out->clock_set = now >= RLP_DEAD_CLOCK_MIN;
@@ -174,6 +193,7 @@ esp_err_t rlp_destruct_set_code(const char *code) {
         restart_time();
         if (err == ESP_OK) err = save();
         if (err != ESP_OK) memset(&s_st, 0, sizeof(s_st));
+        else owner_here();
     }
     give();
     if (err == ESP_OK) rlp_log_event(RLP_LOG_INFO, "dead", "Self-destruct code set");
@@ -185,6 +205,7 @@ esp_err_t rlp_destruct_clear(const char *code) {
     esp_err_t err = check(code);
     if (err == ESP_OK) {
         memset(&s_st, 0, sizeof(s_st));
+        s_owner_until = 0;
         restart_time();
         err = save();
     }
@@ -196,14 +217,14 @@ esp_err_t rlp_destruct_clear(const char *code) {
 esp_err_t rlp_destruct_config(const char *code, const rlp_destruct_cfg_t *cfg) {
     if (cfg->days > RLP_DEAD_DAYS_MAX) return ESP_ERR_INVALID_ARG;
     take();
-    esp_err_t err = check(code);
+    esp_err_t err = check_owner(code);
     if (err == ESP_OK) {
         s_st.remote = cfg->remote;
         s_st.decoy = cfg->decoy;
         s_st.card = cfg->card;
         s_st.disable = cfg->disable;
         s_st.dead_lock = cfg->dead_lock;
-        s_st.lock_start = cfg->lock_start;
+        s_st.lock_start = (uint8_t)((cfg->lock_start ? ON_START : 0U) | (cfg->lock_sleep ? ON_SLEEP : 0U));
         s_st.days = cfg->days;
         restart_time();
         err = save();
@@ -216,9 +237,7 @@ esp_err_t rlp_destruct_config(const char *code, const rlp_destruct_cfg_t *cfg) {
     return err;
 }
 
-esp_err_t rlp_destruct_check_in(const char *code) {
-    take();
-    esp_err_t err = check(code);
+static esp_err_t check_in(esp_err_t err) { /* Called with the lock taken, which it gives back */
     if (err == ESP_OK) {
         restart_time();
         err = save();
@@ -226,6 +245,21 @@ esp_err_t rlp_destruct_check_in(const char *code) {
     give();
     if (err == ESP_OK) rlp_log_event(RLP_LOG_INFO, "dead", "Checked in");
     return err;
+}
+
+esp_err_t rlp_destruct_check_in(const char *code) {
+    take();
+    return check_in(check_owner(code));
+}
+
+esp_err_t rlp_destruct_check_in_web(const char *code) {
+    take();
+    return check_in(check(code));
+}
+
+esp_err_t rlp_destruct_check_in_known(void) {
+    take();
+    return check_in(!s_st.code_set ? ESP_ERR_NOT_FOUND : s_st.locked == ALL_LOCKED ? ESP_ERR_NOT_ALLOWED : ESP_OK);
 }
 
 esp_err_t rlp_destruct_fire(const char *code, bool from_web) {
@@ -241,7 +275,8 @@ esp_err_t rlp_destruct_lock(void) {
     take();
     esp_err_t err = s_st.code_set ? ESP_OK : ESP_ERR_NOT_FOUND;
     if (err == ESP_OK) {
-        s_st.locked = 1; /* Also when it cannot be saved: then only until the next start */
+        s_owner_until = 0;
+        s_st.locked = ALL_LOCKED; /* Also when it cannot be saved: then only until the next start */
         err = save();
     }
     give();
@@ -249,21 +284,36 @@ esp_err_t rlp_destruct_lock(void) {
     return err;
 }
 
-esp_err_t rlp_destruct_unlock(const char *code) {
+esp_err_t rlp_destruct_unlock(const char *code, bool at_screen) {
     take();
     esp_err_t err = check(code);
     if (err == ESP_OK) {
+        if (at_screen) owner_here();
+        const uint8_t was = s_st.locked;
         s_st.locked = 0;
         restart_time();
         err = save();
-        if (err != ESP_OK) s_st.locked = 1;
+        if (err != ESP_OK) s_st.locked = was;
     }
     give();
     if (err == ESP_OK) rlp_log_event(RLP_LOG_INFO, "dead", "Board unlocked");
     return err;
 }
 
-bool rlp_destruct_is_locked(void) { return s_st.locked != 0; }
+bool rlp_destruct_is_locked(void) { return s_st.locked == ALL_LOCKED; }
+
+void rlp_destruct_screen_off(void) {
+    if (!s_lock) return;
+    take();
+    s_owner_until = 0;
+    const bool lock = s_st.code_set && (s_st.lock_start & ON_SLEEP) && !s_st.locked && s_grace_end == 0;
+    if (lock) {
+        s_st.locked = SCREEN_LOCKED;
+        save();
+    }
+    give();
+    if (lock) rlp_log_event(RLP_LOG_INFO, "dead", "Screen locked");
+}
 
 bool rlp_destruct_poll(void) {
     const int64_t t = esp_timer_get_time();
@@ -272,7 +322,7 @@ bool rlp_destruct_poll(void) {
     take();
     const int64_t now = (int64_t)time(NULL);
     /* A switch that only locks has nothing left to do on a locked board. */
-    if (s_st.code_set && s_st.days > 0 && !(s_st.dead_lock && s_st.locked)) {
+    if (s_st.code_set && s_st.days > 0 && !(s_st.dead_lock && s_st.locked == ALL_LOCKED)) {
         rlp_dead_t d = dead();
         bool changed = rlp_dead_set_clock(&d, now);
         s_st.last_in = d.last_in;
@@ -299,7 +349,8 @@ bool rlp_destruct_poll(void) {
         if (changed) save();
         if (s_grace_end > 0 && t >= s_grace_end && s_fire_at == 0) {
             if (s_st.dead_lock) {
-                s_st.locked = 1;
+                s_owner_until = 0;
+                s_st.locked = ALL_LOCKED;
                 restart_time();
                 save();
                 rlp_log_event(RLP_LOG_WARN, "dead", "No check-in: board locked");

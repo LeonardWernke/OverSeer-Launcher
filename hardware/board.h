@@ -52,6 +52,7 @@
 #ifndef RLP_LCD_MADCTL /* Value of register 0x36 for rotation 0 to 3 */
 #define RLP_LCD_MADCTL { 0x48, 0x28, 0x88, 0xE8 }
 #endif
+#define RLP_HAS_RGB (RLP_LED_R_GPIO >= 0) /* Coloured light on three pins, on at low level */
 #define RLP_TOUCH_CST8XX 1
 #define RLP_TOUCH_FT6X36 2
 #define RLP_TOUCH_GT911  3
