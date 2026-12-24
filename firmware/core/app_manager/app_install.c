@@ -1732,6 +1732,7 @@ bool rlp_inst_app_name(char *out, size_t cap) {
 }
 
 bool rlp_inst_app_has_monitor(void) {
+#if RLP_HAS_APP_FIX
     const esp_partition_t *part = esp_ota_get_next_update_partition(NULL);
     esp_image_header_t img;
     if (!part || esp_partition_read(part, 0, &img, sizeof(img)) != ESP_OK || img.magic != ESP_IMAGE_HEADER_MAGIC ||
@@ -1744,6 +1745,7 @@ bool rlp_inst_app_has_monitor(void) {
         if (seg.head.data_len > part->size) return false;
         at += sizeof(seg.head) + seg.head.data_len;
     }
+#endif
     return false;
 }
 
