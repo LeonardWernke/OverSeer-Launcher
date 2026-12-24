@@ -32,6 +32,7 @@ mon_head:
     .global mon_app_level1
 mon_app_level1:                     /* The installer writes the address of the app's handler here */
     .word   0
+    .word   mon_net                 /* For the module inside the app */
 
     .text
     .literal_position

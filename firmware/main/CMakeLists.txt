@@ -11,6 +11,8 @@ idf_component_register(
         "../core/storage_manager/launcher_backup_logic.c"
         "../core/storage_manager/launcher_backup.c"
         "../core/app_manager/app_fix_logic.c"
+        "../core/app_manager/app_net_logic.c"
+        "../core/app_manager/app_net.c"
         "../core/app_manager/app_cal_logic.c"
         "../core/app_manager/app_space_logic.c"
         "../core/app_manager/app_space.c"

@@ -135,7 +135,7 @@ An app has the whole chip to itself, so OverSeer cannot run at the same time and
 
 New, off by default, and tried with two apps so far. Only for the `ESP32-2432S024R`.
 
-1. Switch on **Settings > Advanced > Apps: monitor**, or **Monitor in new apps** on the web page.
+1. Set **Settings > Advanced > Apps: monitor** to **USB**, or switch on **Monitor in new apps** on the web page.
 2. Install the app, or install it again. The monitor is added during the install; apps that are already there stay as they are.
 3. Connect the board to the computer with a USB cable and press **Start** on the web page. The browser asks for the USB port once: choose **USB Serial**. The **Screen** tab then shows the app, also after the app restarts. If you close that question, the app starts without a picture.
 4. Other ways, for an app that runs already:
@@ -146,6 +146,18 @@ New, off by default, and tried with two apps so far. Only for the `ESP32-2432S02
 **Back to OverSeer:** hold **BOOT** for 4 seconds, or use **End the app** on the page. Both work whatever the app does, also when RESET stays in the app. The monitor shows the picture only; use the app at the board.
 
 If an app does not start with the monitor, press RESET, switch it off and install the app again.
+
+#### The same over Wi-Fi
+
+New, off by default. OverSeer can also put a small module into the app that sends the picture over the app's own Wi-Fi. No cable, any browser, also on a phone.
+
+1. Set **Apps: monitor** to **USB+Wi-Fi**, or switch on **Also over the Wi-Fi of the app** on the web page.
+2. Install the app, or install it again. If the message ends with "screen only over USB", the module does not fit this app.
+3. Press **Start** on the web page, let the app join your Wi-Fi, then open **Show the screen over Wi-Fi**. In the app's own setup network, the address is that of the app, with port 8089 and the same key.
+
+Works with apps made with Arduino-ESP32 2.0.11 to 2.0.17 that contain a web server, for example many of the small network displays and NerdMiner. Newer Arduino versions, ESP-IDF apps and apps so large that a part of them lies on the SD card get the monitor over USB only.
+
+The app must be in a network itself. While it scans or changes the channel, the picture stops. The module needs about 8 KB of the app's memory. Every install makes a new key. Everybody who has the address can watch the app and end it, and the picture is not encrypted: use it only in networks that you trust.
 
 ## Launcher updates
 

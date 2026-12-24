@@ -1327,7 +1327,10 @@ static void on_adv_app_bt(lv_event_t *e) {
 }
 static void on_adv_app_mon(lv_event_t *e) {
     (void)e;
-    flip(RLP_PREF_APP_MON, "Added from the next install", "Not in new installs");
+    const uint32_t v = (rlp_pref_get(RLP_PREF_APP_MON) + 1U) % (RLP_APP_MON_NET + 1U);
+    rlp_pref_set(RLP_PREF_APP_MON, v);
+    ui_show_toast(v == RLP_APP_MON_NET ? "USB and Wi-Fi from the next install" : v ? "USB from the next install" : "Not in new installs");
+    g_refresh_view = true;
 }
 static void on_adv_turn(lv_event_t *e) {
     (void)e;
@@ -1381,7 +1384,7 @@ void ui_render_advanced(void) {
 #if RLP_HAS_APP_FIX
         { "Apps: Wi-Fi", rlp_pref_get(RLP_PREF_APP_WIFI) ? "Allowed" : "Blocked", RLP_VIEW_ADVANCED, on_adv_app_wifi },
         { "Apps: Bluetooth", rlp_pref_get(RLP_PREF_APP_BT) ? "Allowed" : "Blocked", RLP_VIEW_ADVANCED, on_adv_app_bt },
-        { "Apps: monitor", rlp_pref_get(RLP_PREF_APP_MON) ? "On" : "Off", RLP_VIEW_ADVANCED, on_adv_app_mon },
+        { "Apps: monitor", rlp_pref_get(RLP_PREF_APP_MON) == RLP_APP_MON_NET ? "USB+Wi-Fi" : rlp_pref_get(RLP_PREF_APP_MON) ? "USB" : "Off", RLP_VIEW_ADVANCED, on_adv_app_mon },
         { "Turn new apps", rlp_pref_get(RLP_PREF_TURN_APPS) ? "180 deg" : "Off", RLP_VIEW_ADVANCED, on_adv_turn },
 #endif
 #if RLP_HAS_RGB
