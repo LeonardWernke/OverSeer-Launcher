@@ -400,6 +400,7 @@ static esp_err_t wipe(bool with_sd, unsigned choices) {
     rlp_log_event(RLP_LOG_WARN, "wipe", "Starting device wipe (settings, files, app and its data; SD %s)",
                   whole_card ? "all" : with_sd ? "files too" : "kept");
     rlp_web_stop();
+    rlp_web_sign_out();
     rlp_dl_cancel_all();
     rlp_net_stop();
     rlp_log_enable_file(false);

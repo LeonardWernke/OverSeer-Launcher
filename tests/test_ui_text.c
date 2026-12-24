@@ -58,9 +58,11 @@ static void test_kept_ascii_and_symbols(void) {
     /* Degree (U+00B0) and bullet (U+2022) kept. */
     expect_eq("25\xC2\xB0" "C \xE2\x80\xA2 ok", "25\xC2\xB0" "C \xE2\x80\xA2 ok");
 
-    /* Representative LVGL 8.3 FontAwesome symbols kept verbatim. */
-    expect_eq("\xEF\x80\x81\xEF\x80\x8C\xEF\x87\xAB\xEF\x8B\xAD\xEF\x9F\x82\xEF\xA2\xA2",
-              "\xEF\x80\x81\xEF\x80\x8C\xEF\x87\xAB\xEF\x8B\xAD\xEF\x9F\x82\xEF\xA2\xA2");
+    /* Symbols of the launcher's fonts kept verbatim: OK, WIFI, BACKSPACE, NEW_LINE. */
+    expect_eq("\xEF\x80\x8C\xEF\x87\xAB\xEF\x95\x9A\xEF\xA2\xA2",
+              "\xEF\x80\x8C\xEF\x87\xAB\xEF\x95\x9A\xEF\xA2\xA2");
+    /* LVGL knows AUDIO and TRASH, but these fonts do not have them. */
+    expect_eq("\xEF\x80\x81" "a" "\xEF\x8B\xAD", "?a?");
 
     /* Unknown private-use glyph (incl. U+F8FF LV_SYMBOL_DUMMY) becomes '?'. */
     expect_eq("\xEF\xA3\xBF", "?");

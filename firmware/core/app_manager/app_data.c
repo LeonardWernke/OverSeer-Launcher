@@ -13,6 +13,7 @@
 #include "freertos/task.h"
 #include "logging_manager/logging_manager.h"
 #include "mbedtls/sha256.h"
+#include "storage_manager/fast_read.h"
 #include "storage_manager/launcher_backup.h"
 #include "storage_manager/storage_manager.h"
 #include "update_manager/update_manager.h"
@@ -110,7 +111,7 @@ static esp_err_t erase_region_range(const esp_partition_t *reg, uint32_t offset,
 }
 
 static esp_err_t hash_file(const char *path, uint8_t *buf, uint8_t out_sha[32]) {
-    FILE *f = fopen(path, "rb");
+    FILE *f = rlp_open_fast(path);
     if (!f) return ESP_ERR_NOT_FOUND;
     mbedtls_sha256_context sha;
     mbedtls_sha256_init(&sha);
@@ -276,7 +277,7 @@ static esp_err_t restore_parts(const char *app_name, const rlp_space_plan_t *pla
         if (err == ESP_OK) err = erase_region_range(reg, d->offset, d->size, false);
         if (err != ESP_OK) break;
 
-        FILE *f = fopen(path, "rb");
+        FILE *f = rlp_open_fast(path);
         if (!f) { err = ESP_FAIL; break; }
         mbedtls_sha256_context sha;
         mbedtls_sha256_init(&sha);

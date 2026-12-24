@@ -223,9 +223,7 @@ esp_err_t rlp_crypto_stage_pending_pubkey(const char *pem, size_t len, char *out
     FILE *f = fopen(RLP_PENDING_TMP_PATH, "wb");
     if (!f) return ESP_FAIL;
     size_t w = fwrite(buf, 1, len, f);
-    fflush(f);
-    fclose(f);
-    if (w != len) {
+    if (fclose(f) != 0 || w != len) {
         unlink(RLP_PENDING_TMP_PATH);
         return ESP_FAIL;
     }

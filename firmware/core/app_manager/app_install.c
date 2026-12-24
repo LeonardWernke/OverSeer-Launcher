@@ -32,6 +32,7 @@
 #include "network_manager/network_manager.h"
 #include "nvs.h"
 #include "rlp_brand.h"
+#include "storage_manager/fast_read.h"
 #include "storage_manager/launcher_backup.h"
 #include "storage_manager/sd_firmware.h"
 #include "storage_manager/sd_firmware_logic.h"
@@ -195,6 +196,7 @@ static void save_copy_write(inst_ctx_t *c, const uint8_t *data, size_t len) {
             drop_save(c, true);
             return;
         }
+        setvbuf(c->save_fp, NULL, _IOFBF, RLP_FAST_FILE_BUF); /* The network brings pieces of any size */
     }
     if (fwrite(data, 1, len, c->save_fp) != len) {
         drop_save(c, true);
@@ -762,7 +764,7 @@ static esp_err_t write_kept(char out[RLP_FW_PATH_MAX]) {
     snprintf(tmp, sizeof(tmp), "%s.part", out);
 
     uint8_t *buf = malloc(2U * RLP_KEPT_BLOCK);
-    FILE *head = head_len > 0U ? fopen(RLP_WIDE_APP_PATH, "rb") : NULL;
+    FILE *head = head_len > 0U ? rlp_open_fast(RLP_WIDE_APP_PATH) : NULL;
     FILE *f = buf && (head || head_len == 0U) ? fopen(tmp, "wb") : NULL;
     bool ok = f != NULL;
     /* Written, then read again and compared: the original is erased next */
@@ -778,7 +780,7 @@ static esp_err_t write_kept(char out[RLP_FW_PATH_MAX]) {
             vTaskDelay(1);
         }
         if (f && fclose(f) != 0) ok = false;
-        f = ok && pass == 0 ? fopen(tmp, "rb") : NULL;
+        f = ok && pass == 0 ? rlp_open_fast(tmp) : NULL;
         if (pass == 0 && !f) ok = false;
     }
     if (head) fclose(head);
@@ -962,7 +964,7 @@ static bool cb_done(void *user, uint32_t app_len, const uint32_t data_len[RLP_SP
 
     if (c->wide) {
         bool closed = fclose(c->head_fp) == 0;
-        c->head_fp = fopen(RLP_WIDE_APP_PATH, "rb");
+        c->head_fp = rlp_open_fast(RLP_WIDE_APP_PATH);
         if (!closed || !c->head_fp) {
             free(buf);
             set_err(c, ESP_FAIL, "SD write failed");
@@ -1308,7 +1310,7 @@ static void sd_task(void *arg) {
 
     read_src_sidecar(c);
 
-    FILE *f = fopen(c->path, "rb");
+    FILE *f = rlp_open_fast(c->path);
     if (!f) {
         set_err(c, ESP_FAIL, "Cannot open firmware file");
         finish_job(c, false);

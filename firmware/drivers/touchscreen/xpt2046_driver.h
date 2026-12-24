@@ -14,7 +14,7 @@ typedef struct {
 
 esp_err_t rlp_touch_init(void);
 bool      rlp_touch_read(int16_t *out_x, int16_t *out_y);
-bool      rlp_touch_read_diag(rlp_touch_diag_t *out);
+bool      rlp_touch_is_down(void); /* What rlp_touch_read() saw last. Does not use the bus */
 void      rlp_touch_set_transform(const uint16_t cal[4], bool inv_x, bool inv_y, bool swap_xy);
 /* Real 4-corner calibration using actual user taps (waits for BOOT release, new press skips). */
 bool      rlp_touch_run_calibration(uint16_t out_cal[4], bool *out_swap_xy,

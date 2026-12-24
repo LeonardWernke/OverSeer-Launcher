@@ -18,6 +18,7 @@
 #include "freertos/task.h"
 #include "logging_manager/logging_manager.h"
 #include "mbedtls/sha256.h"
+#include "storage_manager/fast_read.h"
 #include "storage_manager/storage_manager.h"
 #include "update_manager/update_manager.h"
 
@@ -116,7 +117,7 @@ static esp_err_t loader_write(uint8_t *buf) {
 static esp_err_t file_sha(const char *path, uint32_t len, uint8_t *buf, uint8_t out[32]) {
     struct stat st;
     if (stat(path, &st) != 0 || (uint32_t)st.st_size != len) return ESP_ERR_NOT_FOUND;
-    FILE *f = fopen(path, "rb");
+    FILE *f = rlp_open_fast(path);
     if (!f) return ESP_ERR_NOT_FOUND;
     mbedtls_sha256_context sha;
     mbedtls_sha256_init(&sha);

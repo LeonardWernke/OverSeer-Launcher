@@ -797,6 +797,17 @@ lv_obj_t *ui_attach_kb(bool numeric, lv_event_cb_t on_ready, lv_event_cb_t on_ca
     return kb;
 }
 
+/* Without LV_DRAW_COMPLEX, LVGL fills the whole slider, whatever its value. So the filled part is drawn here. */
+static void on_slider_part(lv_event_t *e) {
+    lv_obj_draw_part_dsc_t *d = lv_event_get_draw_part_dsc(e);
+    if (d->part != LV_PART_INDICATOR || !d->rect_dsc || !d->draw_area) return;
+    lv_draw_rect_dsc_t fill;
+    lv_draw_rect_dsc_init(&fill);
+    fill.bg_color = d->rect_dsc->bg_color;
+    lv_draw_rect(d->draw_ctx, &fill, d->draw_area);
+    d->rect_dsc->bg_opa = LV_OPA_TRANSP;
+}
+
 void ui_style_slider(lv_obj_t *sl, const ui_palette_t *p) {
     lv_obj_set_style_bg_color(sl, lv_color_hex(p->surface), LV_PART_MAIN);
     lv_obj_set_style_border_width(sl, 1, LV_PART_MAIN);
@@ -809,6 +820,7 @@ void ui_style_slider(lv_obj_t *sl, const ui_palette_t *p) {
     lv_obj_set_style_radius(sl, 0, LV_PART_MAIN);
     lv_obj_set_style_radius(sl, 0, LV_PART_INDICATOR);
     lv_obj_set_style_radius(sl, 0, LV_PART_KNOB);
+    lv_obj_add_event_cb(sl, on_slider_part, LV_EVENT_DRAW_PART_BEGIN, NULL);
 }
 
 static void on_back(lv_event_t *e) {
@@ -1284,7 +1296,7 @@ static void create_wake_guard(void) {
     if (in) lv_indev_wait_release(in);
     if (s_wake_guard && lv_obj_is_valid(s_wake_guard)) return;
     s_wake_guard = lv_obj_create(lv_layer_top());
-    lv_obj_set_size(s_wake_guard, ui_disp_w(), ui_disp_h());
+    lv_obj_set_size(s_wake_guard, lv_pct(100), lv_pct(100));
     lv_obj_set_pos(s_wake_guard, 0, 0);
     lv_obj_set_style_bg_opa(s_wake_guard, LV_OPA_TRANSP, 0);
     lv_obj_set_style_border_width(s_wake_guard, 0, 0);
@@ -1304,8 +1316,12 @@ void rlp_app_ui_tick(void) {
     uint32_t now = lv_tick_get();
 
     /* Touch tracking for sleep, wake-swallow and autostart cancel. */
-    rlp_touch_diag_t td;
-    bool touched = rlp_touch_read_diag(&td) || rlp_live_is_down();
+    bool touched = rlp_touch_is_down() || rlp_live_is_down();
+    /* LVGL sees a touch before this function does. So the guard is there as long as the display is off. */
+    if (!s_wake_eat_touch) {
+        if (!screen_asleep()) remove_wake_guard();
+        else if (!s_wake_guard) create_wake_guard();
+    }
     if (s_wake_eat_touch) {
         if (!touched) {
             if (s_wake_release_ms == 0U) s_wake_release_ms = now;
@@ -1344,11 +1360,11 @@ void rlp_app_ui_tick(void) {
         s_boot_hold_blocked = true;
     } else if (!btn_down) {
         /* A short press is the off switch of the display, and so the quick way to lock it. */
-        rlp_destruct_status_t dst_s;
-        rlp_destruct_get(&dst_s);
-        if (s_boot_held && !s_boot_hold_blocked && (uint32_t)(now - s_boot_hold_start) < 1000U && !dst_s.grace &&
+        if (s_boot_held && !s_boot_hold_blocked && (uint32_t)(now - s_boot_hold_start) < 1000U &&
             !g_autostart_active && !any_job_busy() && rlp_sys_get_state() == RLP_SYS_RUNNING && !screen_asleep()) {
-            screen_sleep();
+            rlp_destruct_status_t dst_s;
+            rlp_destruct_get(&dst_s);
+            if (!dst_s.grace) screen_sleep();
         }
         s_boot_held = false;
         s_boot_hold_blocked = false;

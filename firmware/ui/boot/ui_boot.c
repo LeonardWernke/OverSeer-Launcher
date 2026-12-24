@@ -259,8 +259,7 @@ void rlp_ui_boot_finish(void) {
     while (!done) {
         /* Allow skipping immediately with BOOT button or screen touch. */
         if (rlp_hw_boot_btn_pressed()) break;
-        rlp_touch_diag_t td;
-        if (rlp_touch_read_diag(&td)) break;
+        if (rlp_touch_read(NULL, NULL)) break;
 
         uint32_t t_ms = (uint32_t)((esp_timer_get_time() - t0_us) / 1000LL);
         rlp_eye_pose_t pose;

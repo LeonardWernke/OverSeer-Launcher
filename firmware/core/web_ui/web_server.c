@@ -43,6 +43,7 @@
 #include "nvs_flash.h"
 #include "rlp_brand.h"
 #include "storage_manager/launcher_backup.h"
+#include "storage_manager/fast_read.h"
 #include "storage_manager/storage_manager.h"
 #include "system_manager/destruct.h"
 #include "system_manager/system_manager.h"
@@ -233,6 +234,7 @@ static void send_json(httpd_req_t *req, const char *json, int code) {
                    : (code == 401) ? "401 Unauthorized"
                    : (code == 403) ? "403 Forbidden"
                    : (code == 404) ? "404 Not Found"
+                   : (code == 409) ? "409 Conflict"
                    : (code == 429) ? "429 Too Many Requests"
                    : (code == 500) ? "500 Internal Server Error"
                    : "200 OK";
@@ -1218,7 +1220,7 @@ static esp_err_t h_fs_get(httpd_req_t *req) {
         send_json(req, "{\"ok\":false,\"msg\":\"Not found\"}", 404);
         return ESP_OK;
     }
-    FILE *f = fopen(path, "rb");
+    FILE *f = rlp_open_fast(path);
     char *buf = (char *)malloc(RLP_WEB_FS_CHUNK);
     if (!f || !buf) {
         if (f) fclose(f);
@@ -1299,6 +1301,7 @@ static esp_err_t h_fs_put(httpd_req_t *req) {
         send_json(req, "{\"ok\":false,\"msg\":\"Create failed\"}", 500);
         return ESP_FAIL;
     }
+    setvbuf(f, NULL, _IOFBF, RLP_FAST_FILE_BUF); /* The network brings pieces of any size */
     size_t left = req->content_len;
     int idle = 0;
     bool ok = true;
@@ -1989,7 +1992,6 @@ static esp_err_t web_start_locked(void) {
     if (err != ESP_OK) {
         s_srv = NULL;
         s_srv_fail_us = now;
-        memset(s_sessions, 0, sizeof(s_sessions));
         rlp_log_event(RLP_LOG_ERR, "web", "httpd_ssl_start fail: %s", esp_err_to_name(err));
         return err;
     }
@@ -2071,13 +2073,23 @@ void rlp_web_stop(void) {
     /* A failed stop leaves the server alive, so keep the handle and try again later. */
     if (s_redir_srv && httpd_stop(s_redir_srv) == ESP_OK) s_redir_srv = NULL;
     if (s_srv && httpd_ssl_stop(s_srv) == ESP_OK) s_srv = NULL;
-    memset(s_sessions, 0, sizeof(s_sessions));
+    /* Often this is only a pause, because a download needs the memory: an open page stays signed in.
+     * Switched off, or for a wipe (rlp_web_sign_out), it does not. */
+    if (rlp_cfg_get()->web_ui_enabled == 0U) memset(s_sessions, 0, sizeof(s_sessions));
+    else for (int i = 0; i < RLP_MAX_SESSIONS; ++i) s_sessions[i].owner = false;
     s_srv_fail_us = 0;
     if (was_running) {
         bool stopped = (s_srv == NULL && s_redir_srv == NULL);
         rlp_log_event(stopped ? RLP_LOG_INFO : RLP_LOG_WARN, "web",
                       stopped ? "Web UI stopped" : "Web UI stop failed");
     }
+    xSemaphoreGiveRecursive(s_srv_lock);
+}
+
+void rlp_web_sign_out(void) {
+    if (!s_srv_lock) return;
+    xSemaphoreTakeRecursive(s_srv_lock, portMAX_DELAY);
+    memset(s_sessions, 0, sizeof(s_sessions));
     xSemaphoreGiveRecursive(s_srv_lock);
 }
 

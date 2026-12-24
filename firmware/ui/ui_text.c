@@ -4,70 +4,21 @@
 #include <stdint.h>
 #include <string.h>
 
-/* FontAwesome codepoints compiled into LVGL 8.3 stock Montserrat fonts
- * (from managed_components/lvgl__lvgl/src/font/lv_symbol_def.h).
- * Sorted ascending for binary search. U+2022 (LV_SYMBOL_BULLET) is handled
- * explicitly; U+F8FF (LV_SYMBOL_DUMMY) is not in the font and is excluded. */
+/* The symbols in the fonts of the launcher (scripts/build_fonts.py). Any other one is shown as "?".
+ * Sorted ascending for binary search. U+2022 (LV_SYMBOL_BULLET) is handled explicitly. */
 static const uint16_t k_lv_symbol_cps[] = {
-    0xF001U, /* LV_SYMBOL_AUDIO */
-    0xF008U, /* LV_SYMBOL_VIDEO */
-    0xF00BU, /* LV_SYMBOL_LIST */
     0xF00CU, /* LV_SYMBOL_OK */
     0xF00DU, /* LV_SYMBOL_CLOSE */
-    0xF011U, /* LV_SYMBOL_POWER */
     0xF013U, /* LV_SYMBOL_SETTINGS */
-    0xF015U, /* LV_SYMBOL_HOME */
     0xF019U, /* LV_SYMBOL_DOWNLOAD */
-    0xF01CU, /* LV_SYMBOL_DRIVE */
-    0xF021U, /* LV_SYMBOL_REFRESH */
-    0xF026U, /* LV_SYMBOL_MUTE */
-    0xF027U, /* LV_SYMBOL_VOLUME_MID */
-    0xF028U, /* LV_SYMBOL_VOLUME_MAX */
-    0xF03EU, /* LV_SYMBOL_IMAGE */
-    0xF043U, /* LV_SYMBOL_TINT */
-    0xF048U, /* LV_SYMBOL_PREV */
     0xF04BU, /* LV_SYMBOL_PLAY */
-    0xF04CU, /* LV_SYMBOL_PAUSE */
-    0xF04DU, /* LV_SYMBOL_STOP */
-    0xF051U, /* LV_SYMBOL_NEXT */
-    0xF052U, /* LV_SYMBOL_EJECT */
     0xF053U, /* LV_SYMBOL_LEFT */
     0xF054U, /* LV_SYMBOL_RIGHT */
-    0xF067U, /* LV_SYMBOL_PLUS */
-    0xF068U, /* LV_SYMBOL_MINUS */
-    0xF06EU, /* LV_SYMBOL_EYE_OPEN */
-    0xF070U, /* LV_SYMBOL_EYE_CLOSE */
     0xF071U, /* LV_SYMBOL_WARNING */
-    0xF074U, /* LV_SYMBOL_SHUFFLE */
-    0xF077U, /* LV_SYMBOL_UP */
-    0xF078U, /* LV_SYMBOL_DOWN */
-    0xF079U, /* LV_SYMBOL_LOOP */
     0xF07BU, /* LV_SYMBOL_DIRECTORY */
-    0xF093U, /* LV_SYMBOL_UPLOAD */
-    0xF095U, /* LV_SYMBOL_CALL */
-    0xF0C4U, /* LV_SYMBOL_CUT */
-    0xF0C5U, /* LV_SYMBOL_COPY */
-    0xF0C7U, /* LV_SYMBOL_SAVE */
-    0xF0C9U, /* LV_SYMBOL_BARS */
-    0xF0E0U, /* LV_SYMBOL_ENVELOPE */
-    0xF0E7U, /* LV_SYMBOL_CHARGE */
-    0xF0EAU, /* LV_SYMBOL_PASTE */
-    0xF0F3U, /* LV_SYMBOL_BELL */
     0xF11CU, /* LV_SYMBOL_KEYBOARD */
-    0xF124U, /* LV_SYMBOL_GPS */
-    0xF158U, /* LV_SYMBOL_FILE */
     0xF1EBU, /* LV_SYMBOL_WIFI */
-    0xF240U, /* LV_SYMBOL_BATTERY_FULL */
-    0xF241U, /* LV_SYMBOL_BATTERY_3 */
-    0xF242U, /* LV_SYMBOL_BATTERY_2 */
-    0xF243U, /* LV_SYMBOL_BATTERY_1 */
-    0xF244U, /* LV_SYMBOL_BATTERY_EMPTY */
-    0xF287U, /* LV_SYMBOL_USB */
-    0xF293U, /* LV_SYMBOL_BLUETOOTH */
-    0xF2EDU, /* LV_SYMBOL_TRASH */
-    0xF304U, /* LV_SYMBOL_EDIT */
     0xF55AU, /* LV_SYMBOL_BACKSPACE */
-    0xF7C2U, /* LV_SYMBOL_SD_CARD */
     0xF8A2U, /* LV_SYMBOL_NEW_LINE */
 };
 

@@ -146,9 +146,7 @@ static esp_err_t write_backup(const rlp_config_t *c) {
     FILE *f = fopen(RLP_CFG_TMP_PATH, "wb");
     if (!f) return ESP_FAIL;
     size_t n = fwrite(c, 1, sizeof(*c), f);
-    fflush(f);
-    fclose(f);
-    if (n != sizeof(*c)) {
+    if (fclose(f) != 0 || n != sizeof(*c)) {
         remove(RLP_CFG_TMP_PATH);
         return ESP_FAIL;
     }
