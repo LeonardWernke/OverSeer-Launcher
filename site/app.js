@@ -1,6 +1,5 @@
 import { THEMES, BOARDS, BUILDS, GROUPS, FEATURES, SCENES, FAQ } from "./data.js";
 import { addEye, blink, lookAt, mood, redraw, startEyes, still, wake } from "./eye.js";
-import { startSim } from "./sim.js";
 
 const $ = id => document.getElementById(id);
 const esc = s => String(s).replace(/[&<>"']/g, c => `&#${c.charCodeAt(0)};`);
@@ -53,10 +52,10 @@ function route() {
   if (next != tab) {
     const old = tab; tab = next; if ($("fd").open) $("fd").close();
     TABS.forEach(t => { $("t-" + t).hidden = t != next; });
-    document.querySelectorAll("nav a").forEach(l => { if (l.hash == "#" + next) { l.setAttribute("aria-current", "page"); l.scrollIntoView({ block: "nearest", inline: "nearest" }); } else l.removeAttribute("aria-current"); });
+    document.querySelectorAll("nav a").forEach(l => { if (l.hash == "#" + next) { l.setAttribute("aria-current", "page"); } else l.removeAttribute("aria-current"); });
     if (old) { scrollTo(0, 0); blink(); if (next != "install") scramble($("t-" + next).querySelector("h1")); }
     if (old == "try") sim?.leave();
-    if (next == "try") { sim ||= startSim($("sim"), setTheme, () => theme); sim.enter(); }
+    if (next == "try") import("./sim.js").then(m => { sim ||= m.startSim($("sim"), setTheme, () => theme); if (tab == "try") sim.enter(); }); // Only loaded when somebody opens it
     if (next == "inside") playScene();
     redraw();
   }
@@ -64,7 +63,6 @@ function route() {
   if (next == "features") { const f = FEATURES.find(x => slug(x.t) == a); if (f) openFeature(f); else if ($("fd").open) $("fd").close(); }
 }
 const slug = s => s.toLowerCase().replace(/[^\w\- ]/g, "").replace(/ /g, "-");
-document.addEventListener("click", e => { const l = e.target.closest("a[href='#install']"); if (l?.id == "jump") { e.preventDefault(); $("step1").scrollIntoView({ behavior: still.matches ? "auto" : "smooth" }); } });
 
 /* ---- install ---- */
 let busy = false, logPort = null;
@@ -95,7 +93,7 @@ function explain(e) {
   if (e?.name == "NotFoundError") return "No port was chosen. If the list was empty, see It does not work below.";
   if (/Failed to open|already open|InvalidState/i.test(m) || e?.name == "NetworkError" && !/lost/i.test(m)) return "The port is in use. Close other programs that use it, such as a serial monitor, and try again.";
   if (/lost|disconnected/i.test(m)) return "The connection broke. Check the cable and try again.";
-  if (/connect|sync|timeout/i.test(m)) return `The board does not answer. Hold BOOT while you click Connect, or choose a slower speed under Options. (${m})`;
+  if (/connect|sync|timeout/i.test(m)) return `The board does not answer. Hold BOOT while you click Install, or choose a slower speed under Options. (${m})`;
   return m;
 }
 async function saveCopy(b) {
@@ -271,7 +269,7 @@ $("rq").oninput = () => { clearTimeout(rt); rt = setTimeout(async () => {
 }, 150); };
 
 /* ---- start ---- */
-addEye($("mini"), false); addEye($("eye"), true); startEyes(); $("eye").parentNode.onclick = () => blink(true);
+addEye($("mini"), false); addEye($("eye"), true); startEyes(); $("eye").onclick = () => blink(true);
 renderFeatures(); ready();
 addEventListener("hashchange", route);
 addEventListener("keydown", e => { if (e.key == "/" && !/INPUT|SELECT/.test(document.activeElement.tagName) && !document.querySelector("dialog[open]")) { const s = $("t-" + tab).querySelector("input[type=search]"); if (s) { e.preventDefault(); s.focus(); } } });

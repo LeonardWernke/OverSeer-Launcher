@@ -8,48 +8,42 @@
 <title>OverSeer installer</title>
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16' shape-rendering='crispEdges'%3E%3Crect width='16' height='16' fill='%230b1016'/%3E%3Cpath fill='%23f1f5f9' d='M5 3h6v1H5zM3 4h2v1H3zm8 0h2v1h-2zM2 5h1v1H2zm11 0h1v1h-1zM1 6h1v1H1zm13 0h1v1h-1zM0 7h1v2H0zm15 0h1v2h-1zM1 9h1v1H1zm13 0h1v1h-1zM2 10h1v1H2zm11 0h1v1h-1zM3 11h2v1H3zm8 0h2v1h-2zM5 12h6v1H5z'/%3E%3Cpath fill='%2338bdf8' d='M6 5h4v1H6zM5 6h6v4H5zm1 4h4v1H6z'/%3E%3Crect x='7' y='7' width='2' height='2' fill='%230b1016'/%3E%3Crect x='6' y='6' width='1' height='1' fill='%23f1f5f9'/%3E%3C/svg%3E">
 <link rel="stylesheet" href="style.css">
+<link rel="modulepreload" href="data.js"><link rel="modulepreload" href="eye.js">
 </head>
 <body>
 <header class="top">
 <div class="in bar"><a class="brand" href="#install"><span id="mini" class="eye" aria-hidden="true"></span>OverSeer</a>
-<nav aria-label="Sections"><a href="#install">Install</a><a href="#features">Features</a><a href="#try">Try it</a><a href="#apps">Apps</a><a href="#inside">Inside</a><a href="#read">Read</a></nav></div>
+<nav aria-label="Sections"><a href="#install">Install</a><a href="#apps">Apps</a><a href="#read">Manual</a></nav></div>
 </header>
 
 <main class="in">
 <noscript><p class="note">This page needs JavaScript.</p></noscript>
 
 <section id="t-install">
-<div class="hero">
-<div class="c stage"><div id="eye" class="eye" aria-hidden="true"></div></div>
-<div><h1>Put an app launcher on your ESP32 touch board</h1>
-<p class="lead">Pick an app, install it over Wi-Fi, start it with one tap. RESET brings you back.</p>
-<div class="bs"><a class="b a" id="jump" href="#install">Install now</a><a class="b" href="#try">Try it here first</a></div></div>
-</div>
+<div id="eye" class="eye" aria-hidden="true"></div>
+<h1>Install OverSeer</h1>
+<p class="lead">An app launcher for ESP32 touch boards. Plug in the board and click Install.</p>
 <p class="note" id="nos" hidden></p>
-
 <p class="note" id="bnote" hidden></p>
 
-<div class="c" id="step1"><h2>1. What should happen?</h2>
+<div class="c" id="step3">
 <div class="two" role="radiogroup" aria-label="Kind of install">
-<label class="opt"><input type="radio" name="mode" value="clean" checked><span><b>Clean install</b><small>For a new board. Erases everything on it, not the SD card.</small></span></label>
-<label class="opt"><input type="radio" name="mode" value="update"><span><b>Update OverSeer</b><small>Keeps settings, Wi-Fi and the installed app.</small></span></label></div>
-<label class="k"><input type="checkbox" id="bak" checked><span>Save a copy of the board first <small>About 2 minutes. Keep this on: only the ESP32-2432S024R was tried with this firmware, and the copy is the only way back.</small></span></label>
-<details class="sub"><summary>Options</summary><label class="f"><span>Speed. Choose a slower one if writing fails.</span><select id="baud"><option value="921600">Fast (921600)<option value="460800" selected>Normal (460800)<option value="115200">Slow (115200)</select></label></details></div>
-
-<div class="c" id="step3"><h2>2. Connect and install</h2>
-<p>Plug in the board. The browser then asks for its port: CH340, CP210x, USB Serial or USB JTAG.</p>
-<div class="bs"><button class="b a" id="go" aria-describedby="nos" disabled>Connect and install</button><button class="b" id="logb" hidden>Show the board's log</button></div>
+<label class="opt"><input type="radio" name="mode" value="clean" checked><span><b>Clean install</b><small>Erases the board, not the SD card.</small></span></label>
+<label class="opt"><input type="radio" name="mode" value="update"><span><b>Update</b><small>Keeps settings and the installed app.</small></span></label></div>
+<label class="k"><input type="checkbox" id="bak" checked><span>Save a copy of the board first <small>About 2 minutes. The copy is the only way back.</small></span></label>
+<button class="b a" id="go" aria-describedby="nos" disabled>Install</button>
 <div id="prog" hidden><ol id="stages"></ol><div class="pg" id="bar" role="progressbar" aria-label="Progress of this step" aria-valuemin="0" aria-valuemax="100"></div></div>
 <p id="msg" role="status"></p>
+<button class="b" id="logb" hidden>Show the board's log</button>
 <div id="done" hidden><h3>On the board</h3><ol><li>If you see several pictures in turn, press <b>BOOT</b> at the one that looks right.</li><li>Tap the four corners if it asks for them. A board without touch is used with <b>BOOT</b>: short for the next button, hold to press.</li><li><b>Settings &gt; Wi-Fi &gt; Scan</b>, choose your network, <b>Join</b>.</li><li><b>Settings &gt; Unsigned apps</b>, if you want apps from the list. Read the warning there.</li><li><b>Get apps</b>, choose one, <b>Install</b>.</li></ol><a class="b" href="#read/USER_MANUAL.md">Open the manual</a></div>
-<details class="sub"><summary>Technical log</summary><pre id="log" tabindex="0"></pre></details></div>
-
-<details class="c"><summary>Supported boards</summary><p class="mu">The name is printed on the back. You do not have to choose: OverSeer finds out which one it is.</p><ul id="boards"></ul></details>
-<div class="cols">
-<details class="c"><summary>Backup and restore</summary><p>Save the whole flash of the board to a file, or write such a file back. A copy can hold Wi-Fi passwords: keep it private.</p>
-<div class="bs"><button class="b" id="bsave">Save a copy</button><label class="b"><input class="vh" type="file" id="bfile" accept=".bin">Write a copy back</label></div></details>
-<details class="c"><summary>It does not work</summary><div id="faq"></div></details>
 </div>
+
+<details class="q"><summary>Supported boards</summary><p class="mu">Only the ESP32-2432S024R was tried with this firmware. The name is printed on the back. OverSeer finds out which board it is.</p><ul id="boards"></ul></details>
+<details class="q"><summary>It does not work</summary><div id="faq"></div></details>
+<details class="q"><summary>Options</summary><label class="f"><span>Speed. Choose a slower one if writing fails.</span><select id="baud"><option value="921600">Fast (921600)<option value="460800" selected>Normal (460800)<option value="115200">Slow (115200)</select></label>
+<p>Save the whole flash of the board to a file, or write such a file back. A copy can hold Wi-Fi passwords: keep it private.</p>
+<div class="bs"><button class="b" id="bsave">Save a copy</button><label class="b"><input class="vh" type="file" id="bfile" accept=".bin">Write a copy back</label></div></details>
+<details class="q"><summary>Technical log</summary><pre id="log" tabindex="0"></pre></details>
 </section>
 
 <section id="t-features" hidden>
@@ -95,7 +89,7 @@
 <div class="reader"><aside><input id="rq" type="search" placeholder="Search all pages" aria-label="Search all pages" autocomplete="off"><div id="rl"></div></aside><article id="doc" tabindex="-1"></article></div>
 </section>
 </main>
-<footer class="in mu"><div class="look"><span id="ver"></span><button id="motion" class="b"></button><div id="themes" role="group" aria-label="Theme"></div></div><span>This page sends nothing about you or your board anywhere.</span> <a href="https://github.com/LeonardWernke/OverSeer-Launcher" rel="noopener">Source on GitHub</a> <a href="vendor/esptool-LICENSE.txt">esptool-js, Apache 2.0</a> <a href="vendor/marked-LICENSE.txt">marked, MIT</a></footer>
+<footer class="in mu"><nav aria-label="More"><a href="#features">Features</a><a href="#try">Try it here</a><a href="#inside">Inside the board</a></nav><div class="look"><span id="ver"></span><button id="motion" class="b"></button><div id="themes" role="group" aria-label="Theme"></div></div><span>This page sends nothing about you or your board anywhere.</span> <a href="https://github.com/LeonardWernke/OverSeer-Launcher" rel="noopener">Source on GitHub</a> <a href="vendor/esptool-LICENSE.txt">esptool-js, Apache 2.0</a> <a href="vendor/marked-LICENSE.txt">marked, MIT</a></footer>
 
 <dialog id="fd" aria-labelledby="fdt"><div id="fdb"></div><div class="bs"><button class="b" id="fp">Previous</button><button class="b" id="fx">Next</button><button class="b a" id="fc">Close</button></div></dialog>
 <dialog id="ask" role="alertdialog" aria-labelledby="askt" aria-describedby="askb"><h2 id="askt"></h2><div id="askb"></div><div class="bs"><button class="b" id="askn">Cancel</button><button class="b a" id="asky"></button></div></dialog>

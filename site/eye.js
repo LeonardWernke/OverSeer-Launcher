@@ -5,23 +5,30 @@ const system = matchMedia("(prefers-reduced-motion:reduce)");
 export const still = { own: null, get matches() { return this.own ?? system.matches; } };
 const RAMP = " .:-=+*#%@", IRIS = "?*#%&$8MW", rnd = Math.random;
 const eyes = [];
-let x = 0, y = 0, vx = 0, vy = 0, tx = 0, ty = 0, jx = 0, jy = 0, p = 3, open = 0, seen = -9e3, look = 0, blinkAt = 2500, shut = 0, hit = -1e3, was = 0;
+let mouse = null, tx = 0, ty = 0, jx = 0, jy = 0, p = 3, open = 0, seen = -9e3, look = 0, blinkAt = 2500, shut = 0, hit = -1e3, was = 0;
 export const mood = { progress: -1 }; // 0..1 while the installer writes: the iris fills
 
 export function addEye(el, big) {
   el.replaceChildren(...[0, 1, 2].map(() => document.createElement("pre")));
-  const e = { el, big, ly: [...el.children], on: false };
+  const e = { el, big, ly: [...el.children], on: false, x: 0, y: 0, vx: 0, vy: 0 };
   eyes.push(e);
   // Also says no while the tab with this eye is hidden
   new IntersectionObserver(l => { e.on = l[l.length - 1].isIntersecting; if (e.on) { wake(); redraw(); } }).observe(el);
 }
 export function blink(startle) { shut = performance.now(); if (startle) hit = shut; }
 export function lookAt(px, py) {
-  const eye = eyes.find(e => e.on) || eyes[eyes.length - 1];
-  if (!eye) return;
-  const r = eye.el.getBoundingClientRect(), a = px - r.left - r.width / 2, b = py - r.top - r.height / 2, d = Math.hypot(a, b) || 1, k = Math.min(1, d / 320) / d;
-  tx = a * k; ty = b * k; seen = performance.now();
-  if (still.matches) { x = tx; y = ty; open = 1; draw(0); }
+  mouse = [px, py]; seen = performance.now();
+  if (still.matches) redraw();
+}
+// Size of the drawing: columns, rows, units per column and row, and the row and offset of the middle
+const shape = b => b ? { w: 76, h: 22, sx: .6, sy: 1, cy: 10.2, oy: 0 } : { w: 17, h: 7, sx: 42 / 16, sy: 16 / 6, cy: 3, oy: -1.1 };
+const FAR_X = 9, FAR_Y = 3.6; // How far the iris can move
+// Each eye looks from its own place on the screen. The iris is under the mouse, or as far as it can go on the straight line to it.
+function aim(e) {
+  const r = e.ly[0].getBoundingClientRect(), s = shape(e.big); if (!r.width) return [e.x, e.y];
+  const X = ((mouse[0] - r.left) / r.width * s.w - s.w / 2) * s.sx, Y = ((mouse[1] - r.top) / r.height * s.h - .5 - s.cy) * s.sy + s.oy;
+  const k = 1 / Math.max(1, Math.hypot(X / FAR_X, Y / FAR_Y));
+  return [X * k / FAR_X, Y * k / FAR_Y];
 }
 let running = false;
 // The loop ends when nobody can see an eye, and starts again from here.
@@ -32,23 +39,26 @@ function step(t) {
   requestAnimationFrame(step);
   if (t - was < 33) return;
   const dt = Math.min(.05, (t - was) / 1e3); was = t;
-  if (t - seen > 5e3 && t > look) { tx = rnd() < .35 ? 0 : rnd() * 1.7 - .85; ty = rnd() < .35 ? 0 : rnd() * 1.2 - .6; look = t + 900 + rnd() * 2600; }
+  if (!mouse && t > look) { tx = rnd() < .35 ? 0 : rnd() * 1.7 - .85; ty = rnd() < .35 ? 0 : rnd() * 1.2 - .6; look = t + 900 + rnd() * 2600; }
   if (rnd() < .03) { jx = rnd() * .06 - .03; jy = rnd() * .06 - .03; }
-  vx += ((tx + jx - x) * 95 - vx * 13) * dt; vy += ((ty + jy - y) * 95 - vy * 13) * dt; x += vx * dt; y += vy * dt;
+  for (const e of eyes) if (e.on) {
+    const [ax, ay] = mouse ? aim(e) : [tx + jx, ty + jy];
+    e.vx += ((ax - e.x) * 220 - e.vx * 26) * dt; e.vy += ((ay - e.y) * 220 - e.vy * 26) * dt; e.x += e.vx * dt; e.y += e.vy * dt;
+  }
   if (t > blinkAt) { shut = t; blinkAt = t + 2500 + rnd() * 4500; }
   const s = (t - shut) / 110; open = s < 1 ? 1 - s : s < 2.4 ? (s - 1) / 1.4 : 1;
-  p += ((t - hit < 500 ? 1.7 : t - seen < 1500 ? 2.5 + Math.hypot(tx, ty) : 3.2 + Math.sin(t / 900) * .25) - p) * .14;
+  p += ((t - hit < 500 ? 1.7 : t - seen < 1500 ? 2.7 : 3.2 + Math.sin(t / 900) * .25) - p) * .14;
   draw(t);
 }
-function draw(t) { for (const e of eyes) if (e.on) e.big ? paint(t, 76, 22, e.ly, 1) : paint(t, 17, 7, e.ly, 0); }
-function paint(t, w, h, ly, b) {
-  const sx = b ? .6 : 42 / (w - 1), sy = b ? 1 : 16 / (h - 1), cx = (w - 1) / 2, cy = b ? 10.2 : (h - 1) / 2, oy = b ? 0 : -1.1, lt = b ? 1 : sy * .65, o = ["", "", ""], ink = Math.max(0, 1 - (t - hit) / 450) * (t ? 1 : 0);
+function draw(t) { for (const e of eyes) if (e.on) paint(t, e); }
+function paint(t, { x, y, ly, big: b }) {
+  const { w, h, sx, sy, cy, oy } = shape(b), cx = (w - 1) / 2, lt = b ? 1 : sy * .65, o = ["", "", ""], ink = Math.max(0, 1 - (t - hit) / 450) * (t ? 1 : 0);
   for (let r = 0; r < h; r++) {
     for (let c = 0; c < w; c++) {
       const X = (c - cx) * sx, Y = (r - cy) * sy + oy, a = X / 20, q = 1 - a * a; let n = 0, ch = " ";
       const up = q > 0 ? (-8.8 * Math.pow(q, .72) * open + (1 - open) * 3 + y * 1.1) : 1, lo = q > 0 ? 6.6 * Math.pow(q, .85) * (.45 + .55 * open) + y * .6 : 0;
       if (q > 0 && Y > up && Y < lo) {
-        const dx = (X - x * 9) / (1 - .22 * Math.abs(x)), dy = (Y - y * 3.6) / (1 - .18 * Math.abs(y)), d = Math.hypot(dx, dy), e = Math.min(Y - up, lo - Y);
+        const dx = (X - x * FAR_X) / (1 - .22 * Math.abs(x)), dy = (Y - y * FAR_Y) / (1 - .18 * Math.abs(y)), d = Math.hypot(dx, dy), e = Math.min(Y - up, lo - Y);
         if (Math.hypot(dx + 2.3, dy + 2.5) < 1.25) { n = 1; ch = "@"; }
         else if (d < p) ch = d > p - .5 ? "." : " ";
         else if (d < 7.4) {
@@ -69,10 +79,12 @@ function paint(t, w, h, ly, b) {
 }
 export function startEyes() {
   addEventListener("pointermove", e => lookAt(e.clientX, e.clientY), { passive: true });
+  // The mouse left the page, or the finger left the screen: look around again
+  document.documentElement.addEventListener("pointerleave", () => { if (!mouse) return; const e = eyes.find(e => e.on && e.big) || eyes[0]; [tx, ty] = aim(e); mouse = null; look = performance.now() + 1500; });
   document.addEventListener("visibilitychange", wake);
   wake(); redraw();
 }
-export const redraw = () => { if (still.matches) { open = 1; draw(0); } };
+export const redraw = () => { if (!still.matches) return; if (mouse) for (const e of eyes) if (e.on) [e.x, e.y] = aim(e); open = 1; draw(0); };
 
 /* ---- the start animation of the board ---- */
 export function bootChar(x, y, pose) { // -> [character, tone]; tone: 0 lid, 1 white, 2 dark iris, 3 iris, 4 glint
