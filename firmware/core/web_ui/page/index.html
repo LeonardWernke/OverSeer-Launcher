@@ -84,7 +84,7 @@ pre{margin:0 0 10px;font:13px/1.5 var(--mono);white-space:pre-wrap;word-break:br
 #off{background:#92400e;color:#fff;text-align:center;padding:6px 12px;font-size:14px}
 #toast{position:fixed;z-index:9;left:50%;bottom:18px;transform:translateX(-50%);max-width:92vw;background:var(--sf);border:1px solid var(--ac);padding:10px 16px}
 #toast.er{border-color:var(--er)}
-#cv,#ucv{display:block;width:100%;max-width:640px;height:auto;margin:0 auto 10px;image-rendering:pixelated;touch-action:none;border:1px solid var(--bd);background:#000}#cv.up,#ucv.up{max-width:360px}#cv.on,#ucv.on{cursor:pointer}
+#cv,#ucv{display:block;width:100%;max-width:640px;height:auto;margin:0 auto 10px;image-rendering:pixelated;-webkit-user-select:none;user-select:none;-webkit-touch-callout:none;-webkit-tap-highlight-color:transparent;border:1px solid var(--bd);background:#000}#cv.up,#ucv.up{max-width:360px}#cv.on,#ucv.on{cursor:pointer;touch-action:none}
 dialog{width:min(92vw,420px);background:var(--sf);color:var(--tx);border:1px solid var(--ac);padding:18px}
 dialog::backdrop{background:#000a}dialog .bs{justify-content:flex-end;margin-top:14px}
 </style>
@@ -166,7 +166,7 @@ dialog::backdrop{background:#000a}dialog .bs{justify-content:flex-end;margin-top
 <div class="c" id="scard"><h2 id="sct">Screen of OverSeer</h2><p id="lvm" role="status">Waiting for the picture...</p>
 <canvas id="cv" width="320" height="240" tabindex="0" role="img" aria-label="Screen of OverSeer"></canvas><canvas id="ucv" width="320" height="240" role="img" aria-label="Screen of the running app" hidden></canvas>
 <div class="bs"><button class="b" id="sfull">Full screen</button><button class="b" id="sshot">Save picture</button><button class="b" id="uhome" hidden>End the app</button><select id="uway" hidden aria-label="Direction of the picture" style="width:auto"><option value="a">Direction: automatic<option value="w">Wide<option value="u">Upright</select><button class="b" id="ugo">Connect the USB cable</button><button class="b" id="ustop" hidden>Disconnect the cable</button></div>
-<p class="mu" id="lvh">Click or drag to tap. Click a text field, then type: Enter confirms, Escape goes back. Passwords and the self-destruct screens are not shown here.</p>
+<p class="mu" id="lvh">Tap, hold or drag on the picture. With a keyboard: click a text field, then type: Enter confirms, Escape goes back. Passwords and the self-destruct screens are not shown here.</p>
 <p class="mu">OverSeer comes over the network. An app has the board to itself, so its screen comes over the USB cable, if "Monitor in new apps" in Settings was on when you installed it. The page changes between the two by itself.</p><p class="mu" id="usn" hidden>This browser cannot use the cable: it needs a Chromium browser and the https address of this page. With scripts/app_screen.py on a computer, any browser works.</p></div>
 </section>
 
@@ -611,22 +611,21 @@ for(let i=0;i<3;i++)o[i]+=i==n?ch:" "}for(let i=0;i<3;i++)o[i]+="\n"}o.forEach((
 drawEye=draw;draw(0);requestAnimationFrame(step)})();
 
 /* ---- live screen ---- */
-const LVO="Click the picture to use the board.",LVV="View only. The board can allow more: Settings > Advanced > Web: Live screen.";
+const LVO="Tap the picture to use the board.",LVV="View only. The board can allow more: Settings > Advanced > Web: Live screen.";
 /* One card, two sources. The app is shown while its picture comes over the cable. */
 let lvT="",usT="",lvOk=false,usApp=false;function scr(){const app=!!usb&&usb.view.good>0&&(!lvOk||!usb.quiet());if(app!=usApp){usApp=app;if(document.fullscreenElement)document.exitFullscreen();text("sct",app?"Screen of the running app":"Screen of OverSeer");for(const i of["ucv","uhome","uway"])show(i,app);for(const i of["cv","lvh"])show(i,!app);if(app){lvQ=[];lvDown=null}}text("lvm",app||usbOn&&!lvOk?usT:lvT)}
 const lvS=t=>{lvT=t;scr()},usS=t=>{usT=t;scr()},cvOn=()=>$(usApp?"ucv":"cv");
 on("sfull",()=>cvOn().requestFullscreen&&cvOn().requestFullscreen());on("sshot",()=>{const a=el("a");a.href=cvOn().toDataURL();a.download=usApp?"app.png":"overseer.png";a.click()});
 let lvAll=true,lvQ=[],lvDown=null,lvMode=0,lvWake=()=>{};
 function lvPush(...v){if(lvMode!=2)return;const n=lvQ.length;if(v[0]==1&&n>1&&lvQ[n-1][0]==1&&lvQ[n-2][0]==1)lvQ[n-1]=v;else if(n<200||v[0]==0)lvQ.push(v);lvWake()}
-const lvAt=e=>monAt($("cv"),e);
-$("cv").onpointerdown=e=>{if(e.button||lvMode!=2)return;$("cv").setPointerCapture(e.pointerId);lvDown=lvAt(e);lvPush(1,...lvDown)};
-$("cv").onpointermove=e=>{if(!lvDown)return;const p=lvAt(e);if(p[0]!=lvDown[0]||p[1]!=lvDown[1]){lvDown=p;lvPush(1,...p)}};
-$("cv").onpointerup=$("cv").onpointercancel=()=>{if(!lvDown)return;lvPush(0,...lvDown);lvDown=null};
+monPress($("cv"),p=>{if(lvMode!=2)return false;lvDown=p;lvPush(1,...p);return true},p=>{if(lvDown&&(p[0]!=lvDown[0]||p[1]!=lvDown[1])){lvDown=p;lvPush(1,...p)}},()=>{if(!lvDown)return;lvPush(0,...lvDown);lvDown=null});
+/* Not on the iPhone */
+show("sfull",!!$("cv").requestFullscreen);
 setInterval(()=>{if(lvDown)lvPush(1,...lvDown)},1000);
 $("cv").onkeydown=e=>{if(e.ctrlKey||e.metaKey||e.altKey||lvMode!=2)return;const k={Enter:13,Backspace:8,Escape:27}[e.key]||(e.key.length==1?e.key.charCodeAt(0):0);if(k!=8&&k!=13&&k!=27&&(k<32||k>126))return;e.preventDefault();lvPush(2,k)};
 function lvDraw(b){const v=new DataView(b),c=$("cv"),st=v.getUint8(0),w=v.getUint16(2,true),h=v.getUint16(4,true),g=c.getContext("2d");lvMode=v.getUint8(1);c.classList.toggle("on",lvMode==2);
 if(!w||!h||w>1024||h>1024)throw 0;if(c.width!=w||c.height!=h){c.width=w;c.height=h;c.classList.toggle("up",h>w);if(!lvAll){lvAll=true;return 1}}
-if(st){lvAll=true;g.fillStyle="#000";g.fillRect(0,0,w,h);lvS(st==1?"The screen is dark."+(lvMode==2?" Click the picture to wake it up.":""):st==2?"Hidden: a password or the self-destruct screen is open.":"The board is busy. Trying again...");return 0}
+if(st){lvAll=true;g.fillStyle="#000";g.fillRect(0,0,w,h);lvS(st==1?"The screen is dark."+(lvMode==2?" Tap the picture to wake it up.":""):st==2?"Hidden: a password or the self-destruct screen is open.":"The board is busy. Trying again...");return 0}
 lvS(lvMode==2?LVO:LVV);lvAll=false;let i=8,n=0;while(i<b.byteLength){const y=v.getUint8(i)*8,l=v.getUint8(i+1),end=i+4+v.getUint16(i+2,true);if(end>b.byteLength||!l||l>8)throw 0;i+=4;const m=g.createImageData(w,l),d=m.data;let o=0;
 while(i<end){const k=v.getUint8(i++),same=k<128,cnt=same?k+1:k-127;for(let j=0;j<cnt;j++){const p=v.getUint16(same?i:i+j*2);d[o++]=(p>>11)*255/31;d[o++]=(p>>5&63)*255/63;d[o++]=(p&31)*255/31;d[o++]=255}i+=same?2:cnt*2}
 if(i!=end||o!=d.length)throw 0;g.putImageData(m,0,y);n++}return n}

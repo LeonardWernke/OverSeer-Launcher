@@ -16,14 +16,22 @@ function monView(cv,say){const g=cv.getContext("2d");let w=0;return new MonReade
 const monFinger=(x,y,down)=>{const v=x|y<<9|down<<18;return[116,128|v&127,128|v>>7&127,128|v>>14]};
 /* Where on the picture? In full screen it is in the middle, with black beside it. */
 function monAt(cv,e){const r=cv.getBoundingClientRect(),W=cv.clientWidth,H=cv.clientHeight,s=Math.min(W/cv.width,H/cv.height),f=(v,o,len,m)=>Math.max(0,Math.min(m-1,Math.floor((v-o-(len-m*s)/2)/s)));return[f(e.clientX,r.left+cv.clientLeft,W,cv.width),f(e.clientY,r.top+cv.clientTop,H,cv.height)]}
-function monTouch(cv,link){let at=null,id=null,timer,busy=false,q=[],free=0;const pos=e=>monAt(cv,e);
+/* One finger or the mouse on a picture: down(pos) says whether it wants the touch, then move(pos) and up().
+   Fingers come as touch events: Safari on the iPhone takes a pointer away for its zoom, magnifier and text selection,
+   unless the touch itself is stopped. */
+function monPress(cv,down,move,up){let id=null,touch=false;const at=e=>monAt(cv,e),mine=e=>[...e.changedTouches].find(t=>t.identifier===id),end=()=>{if(id===null)return;id=null;up()};
+cv.addEventListener("touchstart",e=>{if(id!==null){if(e.cancelable)e.preventDefault();return}const t=e.changedTouches[0];if(!down(at(t)))return;if(e.cancelable)e.preventDefault();touch=true;id=t.identifier},{passive:false});
+cv.addEventListener("touchmove",e=>{if(id===null||!touch)return;if(e.cancelable)e.preventDefault();const t=mine(e);if(t)move(at(t))},{passive:false});
+for(const n of["touchend","touchcancel"])cv.addEventListener(n,e=>{if(!touch||!mine(e))return;if(e.cancelable)e.preventDefault();end()},{passive:false});
+cv.addEventListener("pointerdown",e=>{if(e.pointerType=="touch"||e.button||id!==null||!down(at(e)))return;touch=false;id=e.pointerId;try{cv.setPointerCapture(id)}catch(x){}});
+cv.addEventListener("pointermove",e=>{if(!touch&&id!==null&&e.pointerId===id)move(at(e))});
+for(const n of["pointerup","pointercancel"])cv.addEventListener(n,e=>{if(!touch&&e.pointerId===id)end()});
+cv.addEventListener("contextmenu",e=>{if(id!==null)e.preventDefault()})}
+function monTouch(cv,link){let at=null,timer,busy=false,q=[],free=0;
 const run=async()=>{if(busy)return;busy=true;while(q.length){const n=q[0];if(n[0]!=1){const w=free-performance.now();if(w>0)await monWait(w)}q.shift();const l=link();if(!l){q=[];break}try{await l.send(monFinger(n[1],n[2],n[0]?1:0))}catch(e){}if(n[0]!=1)free=performance.now()+(n[0]?100:60)}busy=false};
 /* 2: down, 1: still down, 0: up */
 const push=k=>{const l=q[q.length-1];if(k==1&&l&&l[0]==1)q.pop();q.push([k,...at]);run()};
-const up=e=>{if(!at||e&&e.pointerId!=id)return;clearInterval(timer);push(0);at=null};
-cv.addEventListener("pointerdown",e=>{const l=link();if(e.button||at||!l||!l.view.touch)return;e.preventDefault();id=e.pointerId;cv.setPointerCapture(id);at=pos(e);push(2);timer=setInterval(()=>push(1),400)});
-cv.addEventListener("pointermove",e=>{if(!at||e.pointerId!=id)return;const p=pos(e);if(p[0]!=at[0]||p[1]!=at[1]){at=p;push(1)}});
-cv.addEventListener("pointerup",up);cv.addEventListener("pointercancel",up)}
+monPress(cv,p=>{const l=link();if(!l||!l.view.touch)return false;at=p;push(2);timer=setInterval(()=>push(1),400);return true},p=>{if(p[0]!=at[0]||p[1]!=at[1]){at=p;push(1)}},()=>{clearInterval(timer);push(0);at=null})}
 const monWait=ms=>new Promise(r=>setTimeout(r,ms));
 /* The port of the board, straight in the browser (Web Serial). Returns {send,close,quiet,view}, throws if it does not open.
    A silent app is called again and again: it may just start, or start anew. say(text) tells when that lasts long. */
