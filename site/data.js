@@ -10,6 +10,7 @@ export const THEMES = [ // k_presets in firmware/ui/app_ui.c
 
 // One firmware for each chip. The launcher finds out which of these boards it runs on.
 export const BUILDS = { "ESP32": "cyd_2432s024r_phase1", "ESP32-S3": "esp32s3" };
+export const HEADLESS = { "ESP32": "headless", "ESP32-S3": "headless_s3" }; // For boards without a screen
 export const BOARDS = [
   { name: "ESP32-2432S024R", also: "2432W328R", inch: "2.4\"", lcd: "ILI9341, 320 x 240", touch: "Resistive (XPT2046)", tested: true },
   { name: "ESP32-2432S028R", also: "one USB socket", inch: "2.8\"", lcd: "ILI9341, 320 x 240", touch: "Resistive (XPT2046)" },
@@ -40,14 +41,14 @@ export const FEATURES = [
     d: ["Apps that need SPIFFS, LittleFS or FAT get their own partition, and their own settings area.", "OverSeer rewrites the partition table for each app. If power fails meanwhile, the bootloader puts a working table back."] },
   { g: "Apps", t: "Other sources", s: "SD card, any https:// address, or a file from your browser.", doc: "USER_MANUAL.md#web-access",
     d: ["Drop a .bin file on the board's web page, or copy it to /firmware on the card.", "Plain ESP32 images only. On the ESP32-S3 boards an app must be built for the ESP32-S3."] },
-  { g: "Apps", t: "File search", s: "Find apps, infrared codes, sounds and more on GitHub and the card.", state: "new", doc: "USER_MANUAL.md#search",
+  { g: "Apps", t: "File search", s: "Find apps, web pages, infrared codes, sounds and more online and on the card.", state: "new", doc: "USER_MANUAL.md#search",
     d: ["Forgives typing errors. ext:html shows one file ending, -word leaves something out.", "Tried in a browser against GitHub and a stand-in for the board, not on a board yet."] },
   { g: "Apps", t: "Files", s: "Copy, move, rename and delete on the SD card.", state: "ok", doc: "USER_MANUAL.md#screens",
     d: ["Works on the screen and in the browser. The browser can also edit small text files."] },
   { g: "Screen", t: "One firmware", s: "Finds its board by itself: touch chip, panel, light.", state: "new", doc: "HARDWARE_COMPATIBILITY.md#how-the-board-is-found",
     d: ["Eight ESP32 boards share one file, two ESP32-S3 boards another. If the panel does not say what it is, you choose the right picture once.", "The rules are tested on a computer, not on a board yet."] },
   { g: "Screen", t: "Works without touch", s: "Touch, or keyboard and trackball, or just the BOOT button.", state: "new", doc: "HARDWARE_COMPATIBILITY.md#how-the-board-is-controlled",
-    d: ["With touch, the first start asks for four taps in the corners.", "The T-Deck also takes its keyboard and trackball. A board with neither uses BOOT: short for the next button, hold to press.", "Mouse and keyboard of a computer work on every board through the web page."] },
+    d: ["With touch, the first start asks for four taps in the corners.", "The T-Deck also takes its keyboard and trackball. A board with neither uses BOOT: short for the next button, hold and let go to press, hold longer for back.", "Mouse and keyboard of a computer work on every board through the web page."] },
   { g: "Screen", t: "Live screen", s: "Use OverSeer from the browser with mouse and keyboard.", state: "ok", doc: "USER_MANUAL.md#live-screen",
     d: ["Click to tap, drag to move, type into fields. Only what changed is sent.", "Passwords stay black. Some things need a finger on the board, such as allowing unsigned apps."] },
   { g: "Screen", t: "App monitor", s: "See the screen of a finished app over USB. Off by default.", state: "part", doc: "KNOWN_ISSUES.md",
@@ -62,8 +63,12 @@ export const FEATURES = [
     d: ["Over your Wi-Fi or the board's own hotspot.", "The board makes its own certificate, so the browser warns. Compare the fingerprint with the one on the screen.", "The HTTPS page and its PIN lock are tested. Most actions after sign-in are not tested on a board yet."] },
   { g: "Network", t: "Hotspot", s: "The board's own network, with your name and password.", state: "new", doc: "USER_MANUAL.md#web-access",
     d: ["Choose name and password, or hide it. A device joining it has not been tested yet."] },
-  { g: "Network", t: "Remote access", s: "Reach the page from outside, without an open router port.", doc: "REMOTE_ACCESS.md",
-    d: ["Uses your own private network, for example Tailscale, and a small bridge on a computer at home."] },
+  { g: "Network", t: "Remote access", s: "Reach the page from outside, without an open router port.", doc: "REMOTE_ACCESS.md", state: "part",
+    d: ["The board joins your private network itself with WireGuard, or calls a relay of your own that any browser can reach. A small bridge on a computer at home works too.", "The relay cannot read what it passes on.", "The tunnel was tested with a peer written for the test, the relay only in the home network."] },
+  { g: "Network", t: "Other board", s: "Send files to another board, see and control its screen.", state: "part", doc: "REMOTE_ACCESS.md#from-one-board-to-another",
+    d: ["At home, or through the tunnel from anywhere. Compare the fingerprint once, then enter its PIN.", "Tested with a computer in the place of the other board, not with two boards yet."] },
+  { g: "Network", t: "Boards without a screen", s: "A version for a plain ESP32, used from the browser.", state: "part", doc: "HEADLESS.md",
+    d: ["Tick The board has no screen when you install. Wi-Fi and PIN are then set up over the USB cable.", "Tried on one ESP32 board. The version for the ESP32-S3 was not started yet."] },
   { g: "Safety", t: "RESET returns", s: "RESET brings you back, whatever the app does with the screen.", state: "ok", doc: "USER_MANUAL.md#start-up",
     d: ["The bootloader selects the launcher again before the app can start.", "Prefer to stay in the app? Set RESET to Stay in app. RESET, then BOOT while the light is green, still leads back."] },
   { g: "Safety", t: "Crash guard", s: "An app that crashes again and again lands you back in OverSeer.", doc: "BOOT_ARCHITECTURE.md",
@@ -71,7 +76,7 @@ export const FEATURES = [
   { g: "Safety", t: "Safe updates", s: "A bad launcher update rolls back by itself.", state: "part", doc: "KEY_PROVISIONING.md",
     d: ["With your key approved, only signed updates install. Without a key the board warns first.", "An update without a key was tested over Wi-Fi. A signed one on the new flash layout was not."] },
   { g: "Safety", t: "Radio switches", s: "Keep new apps from starting Wi-Fi or Bluetooth.", state: "part", doc: "KNOWN_ISSUES.md",
-    d: ["Stops apps that start the radio the normal way. An app written to get around it still can.", "Another switch keeps the coloured light off in every app. Tested with one app, only on the ESP32-2432S024R."] },
+    d: ["Stops apps that start the radio the normal way. An app written to get around it still can.", "Another switch keeps the colored light off in every app. Tested with one app, only on the ESP32-2432S024R."] },
   { g: "Safety", t: "Lock", s: "The board stays locked after a restart until your code is entered.", state: "ok", doc: "USER_MANUAL.md#lock",
     d: ["Lock when dark locks only the screen when the display goes dark.", "It protects OverSeer, not the chip. Someone with a USB cable can still read or replace what is on it."] },
   { g: "Privacy", t: "Self-destruct", s: "Erase the board from the web page, or when you do not check in.", state: "new", doc: "USER_MANUAL.md#self-destruct",
@@ -102,7 +107,7 @@ export const FAQ = [
   ["The port list is empty", "Try another USB cable: many only charge. Most of these boards need the CH340 driver. On Linux your user must be in the group dialout."],
   ["Connecting fails", "Close every other program that uses the port, such as a serial monitor. Then hold BOOT on the board, click Connect again, and release BOOT when it connects."],
   ["Writing stops halfway", "Choose a slower speed under Options, and use another cable or USB socket. Then install again: a half-written board is not damaged."],
-  ["Wrong colours after the install", "On the board: Settings > Advanced > Screen colors. If the picture stays white or black, you probably chose another board type."],
-  ["Touch is off", "Hold BOOT for 3 seconds while OverSeer runs and tap the four corners again."],
+  ["Wrong colors after the install", "On the board: Settings > Screen > Screen colors. If the picture stays white or black, you probably chose another board type."],
+  ["Touch is off", "Hold BOOT for 8 seconds while OverSeer runs and tap the four corners again."],
   ["Can I go back?", "Yes, with the backup from step 1, or with the original firmware of your board. OverSeer changes nothing that cannot be undone."],
 ];

@@ -660,7 +660,7 @@ bool rlp_dl_take_event(char *msg, size_t cap) {
         dl_t *d = s_q[i];
         if (d->state < RLP_DL_DONE || d->told) continue;
         d->told = got = true;
-        snprintf(msg, cap, "%.28s: %s", d->e.name, d->state == RLP_DL_DONE ? "on the card" : d->msg);
+        snprintf(msg, cap, "%.28s: %s", d->e.name, d->state == RLP_DL_DONE ? "On the card" : d->msg);
     }
     unlock();
     return got;

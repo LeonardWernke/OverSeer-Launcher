@@ -2,7 +2,7 @@
 "use strict";
 const assert=require("assert"),fs=require("fs"),path=require("path"),root=path.join(__dirname,"..");
 const src=fs.readFileSync(path.join(root,"firmware/core/web_ui/page/search.js"),"utf8");
-const s=new Function(src+";return{guess,words,typos,near,parseQuery,rank,cardName,kindOf,ext,EXT_KIND}")();
+const s=new Function(src+";return{guess,words,typos,near,parseQuery,rank,cardName,kindOf,ext,EXT_KIND,urlName}")();
 const find=(items,q)=>s.rank(items,s.parseQuery(q)).map(i=>i.name);
 
 /* The board accepts exactly the endings that the page offers */
@@ -27,6 +27,8 @@ assert.deepStrictEqual(find(L,"clock -old"),["clock.html"]);assert.deepStrictEqu
 assert.deepStrictEqual(find(L,"tv ext:json"),[]);assert.deepStrictEqual(find(L,"menü café"),["cafe.json"]);
 assert.deepStrictEqual(find(L,"zzzzqq"),[]);assert.deepStrictEqual(find([],"x"),[]);
 assert.equal(s.guess(L,s.parseQuery("tertis")),"tetri");assert.equal(s.guess(L,s.parseQuery("tetris")),"");assert.equal(s.guess(L,s.parseQuery("samsnug tv")),"samsung tv");assert.equal(s.guess(L,s.parseQuery("qqqqqq")),"");
+/* The name of what lies at an address */
+for(const[u,n]of[["https://a.example/games/snake.html","snake.html"],["https://a.example/","a.example.html"],["https://a.example/My%20Tool.bin?raw=1#x","My Tool.bin"],["https://a.example/about","about.html"],["https://a.example/100%.html","100%.html"],["https://a.example/x.exe","x.exe.html"],["https://",""]])assert.equal(s.urlName(u),n,u);
 /* The same words: the more useful one first */
 assert.deepStrictEqual(find([{name:"a clock.json",boost:.1},{name:"b clock.bin",boost:1}],"clock"),["b clock.bin","a clock.json"]);
 /* A rare word counts more than a common one */

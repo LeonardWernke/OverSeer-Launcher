@@ -18,6 +18,8 @@
 #include "mbedtls/platform.h"
 #include "lwip/sockets.h"
 #include "network_manager/network_manager.h"
+#include "network_manager/relay.h"
+#include "network_manager/vpn.h"
 #include "web_ui/web_server.h"
 #include "rlp_brand.h"
 #include "rlp_version.h"
@@ -32,7 +34,7 @@ static void sntp_end(void) {
 
 bool rlp_http_ensure_sntp(uint32_t wait_ms) {
     /* Switched off: ask only when a download needs the time and there is none, then stop again. */
-    const bool wanted = rlp_pref_get(RLP_PREF_AUTO_CLOCK) != 0U;
+    const bool wanted = rlp_pref_get(RLP_PREF_AUTO_CLOCK) != 0U || rlp_vpn_is_on() || rlp_relay_is_on();
     if (!wanted && (clock_ok() || wait_ms == 0U)) return clock_ok();
     /* The time survives a restart, but it drifts: always ask the network once. */
     if (!atomic_exchange(&s_sntp_started, true)) {

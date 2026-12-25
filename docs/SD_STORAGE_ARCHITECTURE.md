@@ -1,6 +1,6 @@
-# SD_STORAGE_ARCHITECTURE.md — OverSeer
+# SD storage architecture — OverSeer
 
-## Three-Tier Storage Model
+## Three-tier storage model
 ```text
 RL_STORAGE
  ├── NVS (16 KB internal, trusted source of truth)
@@ -23,7 +23,7 @@ RL_STORAGE
       └── /sdcard/overseer/   (app data, large app and the launcher copy it needs; erased by a self-destruct, like `/firmware` and `/launcher`)
 ```
 
-## Reliability Rules
+## Reliability rules
 1. **SD is strictly optional:** Missing or failed microSD never blocks boot, never fails the offline health gate, and never crashes `storage_manager`.
 2. **Never store sole copies of critical state on SD:** Boot state, config, OTA transactions, PAT, and key revocation remain in internal NVS.
 3. **SPIFFS operates independently:** Low-space warning triggers below `48 KB` free; stale `.tmp` and `.part` files are cleaned on boot.

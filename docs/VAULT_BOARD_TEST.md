@@ -16,7 +16,7 @@ Done so far, on 2026-12-24 with a build that had test commands in place of the t
   python -c "import sys;d=open(sys.argv[1],'rb').read();[print(w,d.count(w)) for w in (b'VaultTest-7391-Zebra',b'VaultOld-2846-Koala')]" dump1.bin
   ```
   Expected: the first password is found, at least once. Without that the test proves nothing.
-- [ ] **Settings > Advanced > Secrets vault > Turn on.** Write down the six words. Read the messages. Type one word wrong first: it goes back to the words.
+- [ ] **Settings > Security > Secrets vault > Turn on.** Write down the six words. Read the messages. Type one word wrong first: it goes back to the words.
 - [ ] The board restarts and asks for the passphrase. The log has `Unencrypted secrets removed` and two lines `Old entries in ...`.
 - [ ] Dump again as `dump2.bin` and search. Expected: **0 for both**. Search in the same way for the hotspot password and the web PIN. A six-digit PIN can also appear by chance.
 - [ ] Enter the passphrase. Wi-Fi joins by itself. Dump and search a third time: still 0.
@@ -36,7 +36,7 @@ Done so far, on 2026-12-24 with a build that had test commands in place of the t
 - [ ] While locked, change the brightness and use **Defaults**. Then enter the passphrase: all networks, the PIN and the hotspot password are still there.
 - [ ] **Wi-Fi** and **Web access** lead to the passphrase.
 
-- [ ] **System > Lock the vault** on the web page: the same as **Lock now** below.
+- [ ] **System** on the web page: no **Restart** and no lock button while the vault is on, only the line that says to do it at the board.
 - [ ] **Lock now**: restart, then the passphrase. The app does not start by itself.
 - [ ] **Auto: 10 min**: leave the board alone for 11 minutes: locked. Again with a touch after 8 minutes: still open at minute 11. Again during a long download: it does not interrupt.
 

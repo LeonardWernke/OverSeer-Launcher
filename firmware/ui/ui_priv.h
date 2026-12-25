@@ -29,6 +29,7 @@
 #define UI_DANGER_BG  0x991B1BU
 #define UI_DANGER_FG  0xFFFFFFU
 #define UI_WHITE      0xFFFFFFU
+#define UI_FONT_S     (ui_is_big() ? &lv_font_montserrat_14 : &lv_font_montserrat_12) /* Large buttons bring large text */
 
 typedef struct {
     const char *name;
@@ -39,6 +40,7 @@ typedef struct {
     uint32_t muted;
     uint32_t border;
     uint32_t accent_fg;
+    uint32_t line;      /* Edge of controls: 3:1 or more, as on the web page. Set by ui_pal() */
 } ui_palette_t;
 
 typedef struct {
@@ -101,6 +103,7 @@ extern char       g_last_inst_name[RLP_INST_NAME_MAX + 1U];
 
 /* Core helpers (app_ui.c) */
 const ui_palette_t *ui_presets(size_t *out_count);
+int                 ui_preset_idx(void); /* -1: own colours from the web page */
 ui_palette_t        ui_pal(void);
 bool                ui_is_big(void);
 lv_coord_t          ui_btn_h(void);
@@ -126,6 +129,8 @@ void                ui_disarm_confirm(void);
 bool                ui_confirm_tap(lv_event_t *e, uint32_t orig_bg, uint32_t orig_fg,
                                    const char *confirm_txt, const char *toast_msg);
 void                ui_note_activity(void);
+void                ui_sleep_now(void);
+void                ui_calibrate_soon(void);
 void                ui_apply_display_cfg(void);
 void                ui_autostart_cancel(void);
 void                ui_update_hdr_wifi(void);
@@ -153,6 +158,7 @@ lv_obj_t *ui_btn_danger(lv_obj_t *par, lv_coord_t x, lv_coord_t y,
 lv_obj_t *ui_label(lv_obj_t *par, lv_coord_t x, lv_coord_t y, lv_coord_t w,
                    const lv_font_t *font, uint32_t col, const char *txt);
 lv_obj_t *ui_letter_sq(lv_obj_t *par, lv_coord_t sz, char ch, uint32_t bg);
+void ui_field_set(lv_obj_t *ta, const char *txt);
 lv_obj_t *ui_row_btn(lv_obj_t *par, lv_coord_t x, lv_coord_t y,
                      lv_coord_t w, lv_coord_t h, const ui_row_t *r,
                      lv_event_cb_t cb, void *ud);
@@ -192,6 +198,7 @@ void ui_apps_tick_fast(void);
 void ui_render_home(void);
 void ui_render_apps(void);
 void ui_render_app_detail(void);
+void ui_render_app_options(void);
 void ui_render_get_apps(void);
 void ui_render_get_app_detail(void);
 void ui_render_get_app_info(void);
@@ -219,7 +226,14 @@ void ui_render_update_prompt(void);
 void ui_render_update_no_key(void);
 void ui_render_release_notes(void);
 void ui_render_releases(void);
-void ui_render_advanced(void);
+/* Pages of the settings */
+enum { UI_GROUP_CONNECTION = 0, UI_GROUP_SCREEN, UI_GROUP_APPS, UI_GROUP_START, UI_GROUP_SECURITY, UI_GROUP_SYSTEM,
+       UI_GROUP_HUB, /* So many are on the first page */
+       UI_GROUP_ACCESS = UI_GROUP_HUB, UI_GROUP_REMOTE, UI_GROUP_SETUP, UI_GROUP_START_MENU, UI_GROUP_COUNT };
+void ui_open_group(uint8_t group);
+bool ui_group_back(void);
+void ui_render_group(void);
+void ui_render_selftest(void);
 void ui_render_logs(void);
 void ui_render_sys_info(void);
 void ui_render_pin(void);
@@ -247,6 +261,11 @@ void       ui_vault_backup(lv_event_t *e);  /* All settings to an encrypted file
 void       ui_vault_restore(lv_event_t *e);
 void       ui_vault_file_key(void);  /* The key for files on the card, and its code to write down */
 void       ui_vault_old_launcher(bool rollback); /* Refused: warns, and offers to turn the vault off */
+
+/* Another board (ui_peer.c) */
+void ui_render_peer(void);
+void ui_peer_tick(void);
+void ui_peer_send(const char *path); /* Signs in first if needed */
 
 /* False, with a message, when the tap came from the web page. For whatever the web page must not do. */
 bool ui_at_board(void);

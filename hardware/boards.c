@@ -15,7 +15,12 @@
 
 /* The place in this list is stored in the settings: only add at the end. */
 const rlp_board_t k_boards[] = {
-#if !RLP_IS_S3
+#if RLP_HEADLESS
+    /* The pins of the SD card come from the settings (headless/no_screen.c) */
+    { .id = RLP_HW_COMPAT_ID, .catalog = "", .light = { -1, -1 }, .sda = -1, .scl = -1, .rst = -1, .irq = -1,
+      .miso = -1, .mosi = -1, .sclk = -1, .cs = -1, .dc = -1,
+      .sd_sck = -1, .sd_miso = -1, .sd_mosi = -1, .sd_cs = -1, .high = { -1, -1, -1, -1 } },
+#elif !RLP_IS_S3
     { .id = "ESP32-2432S024R", .catalog = "CYD", .words = { "S024R", "S024_GUITION", "W328R" }, .tuned = true,
       .w = 320, .h = 240, .panel = RLP_PANEL_ILI9341, .madctl = ILI_TURN, .touch = RLP_TOUCH_XPT_SHARED,
       .light = { 27, -1 }, CYD },
@@ -111,7 +116,7 @@ void rlp_board_use(size_t index, rlp_touch_t touch) {
     s_index = index;
     g_board = k_boards[index];
     g_board.touch = (uint8_t)touch;
-#if !RLP_IS_S3
+#if !RLP_IS_S3 && !RLP_HEADLESS
     /* The light is on 21 where the touch chip has its own pins. Without touch nothing tells. On boards
      * with capacitive touch 21 belongs to the touch chip. */
     if (touch == RLP_TOUCH_NONE) {
@@ -124,7 +129,7 @@ void rlp_board_use(size_t index, rlp_touch_t touch) {
 #endif
 }
 
-#if !RLP_IS_S3
+#if !RLP_IS_S3 && !RLP_HEADLESS
 static size_t row(const char *id) {
     for (size_t i = 0; i < k_board_count; ++i) if (strcmp(k_boards[i].id, id) == 0) return i;
     return 0;
@@ -132,7 +137,10 @@ static size_t row(const char *id) {
 #endif
 
 void rlp_board_pick(rlp_panel_t panel, rlp_touch_t touch) {
-#if RLP_IS_S3
+#if RLP_HEADLESS
+    (void)panel;
+    rlp_board_use(0, touch);
+#elif RLP_IS_S3
     /* The two boards have different touch chips. board_find.c passes the panel of the board it found. */
     rlp_board_use(panel == RLP_PANEL_ST7789 ? 1U : 0U, touch);
 #else

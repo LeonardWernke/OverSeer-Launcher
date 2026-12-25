@@ -140,7 +140,7 @@ export function refuse(board, want, update) {
   if (board.chip != want.chip) return `This board has the chip ${board.chip}, but this file is for ${want.chip}. Nothing was changed.`;
   if (board.flashMB < want.flashMB) return `This board has ${board.flashMB || "an unknown amount of"} MB of flash, but OverSeer for the ${want.chip} needs ${want.flashMB} MB. Nothing was changed.`;
   if (!update) return "";
-  if (board.layout == "wide") return "A large app is installed and uses the launcher's space. Update from the board instead (Settings > Launcher update), or remove the app first. Nothing was changed.";
+  if (board.layout == "wide") return "A large app is installed and uses the launcher's space. Update from the board instead (Settings > System > Launcher update), or remove the app first. Nothing was changed.";
   if (board.layout != "home" || !board.installed) return "There is no OverSeer with the current flash layout on this board, so there are no settings to keep. Choose Clean install, or scripts/migrate_layout.py for RL Phantom 2.4. Nothing was changed.";
   return "";
 }

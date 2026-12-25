@@ -23,6 +23,7 @@
 #include "logging_manager/logging_manager.h"
 #include "live_view.h"
 #include "pad.h"
+#include "pad_logic.h"
 #include "lvgl.h"
 #include "network_manager/http_stream.h"
 #include "network_manager/network_manager.h"
@@ -73,8 +74,22 @@ static void lv_flush_cb(lv_disp_drv_t *drv, const lv_area_t *area, lv_color_t *c
 static void lv_touch_cb(lv_indev_drv_t *drv, lv_indev_data_t *data) {
     (void)drv;
     int16_t x = 0, y = 0;
-    const bool panel = rlp_touch_read(&x, &y);
-    if (panel) rlp_live_panel_touched();
+    bool panel = rlp_touch_read(&x, &y);
+    if (panel) {
+        rlp_live_panel_touched();
+        rlp_pad_panel_touched();
+    }
+    if (rlp_pref_get(RLP_PREF_STEADY)) {
+        static rlp_pad_steady_t s_steady;
+        static int16_t          s_x, s_y;
+        if (panel) {
+            s_x = x;
+            s_y = y;
+        }
+        panel = rlp_pad_steady(&s_steady, panel, lv_tick_get());
+        x = s_x;
+        y = s_y;
+    }
     if (panel || rlp_pad_pointer(&x, &y) || rlp_live_pointer(&x, &y)) {
         data->state = LV_INDEV_STATE_PRESSED;
         data->point.x = x;
@@ -210,7 +225,7 @@ void app_main(void) {
     rlp_touch_set_transform(cfg->touch_cal, cfg->touch_invert_x != 0,
                             cfg->touch_invert_y != 0, cfg->touch_swap_xy != 0);
     if (unsure && lcd_ok) choose_picture();
-    rlp_pad_init();
+    rlp_pad_init(touch_ok);
 
     const rlp_fw_meta_t *fw = rlp_update_get_meta();
     /* The eye is for a hard reset and for the first start. A return from an app goes straight on. */
@@ -279,7 +294,7 @@ void app_main(void) {
         rlp_sys_set_state(RLP_SYS_SAFE_MODE);
         rlp_log_event(RLP_LOG_WARN, "boot", "SAFE MODE active (network/services disabled)");
         rlp_diag_save_snapshot();
-        rlp_app_ui_show_recovery("SAFE MODE: nonessential services off");
+        rlp_app_ui_show_recovery("Safe mode: nonessential services off");
     } else {
         rlp_ui_boot_update(75, "Starting Wi-Fi & update services...");
         rlp_net_start_services(); /* With a locked vault: later, after the passphrase */
@@ -295,11 +310,12 @@ void app_main(void) {
             rlp_update_move_home(rlp_app_ui_show_move_home);
         }
 
-        rlp_ui_boot_update(100, "Press BOOT now for Recovery");
-        const bool wants_recovery = eye && rlp_ui_boot_finish();
-        if (rlp_pref_get(RLP_PREF_STARTED) == 0U) rlp_pref_set(RLP_PREF_STARTED, 1U);
+        rlp_ui_boot_update(100, "Press BOOT now for the start menu");
+        const bool first = rlp_pref_get(RLP_PREF_STARTED) == 0U;
+        const bool wants_menu = eye && rlp_ui_boot_finish();
+        if (first) rlp_pref_set(RLP_PREF_STARTED, 1U);
 
-        if (wants_recovery) {
+        if (wants_menu) {
             /* Go on without calibration, it would need a finger first */
         } else if (touch_ok && !rlp_cfg_touch_cal_usable(rlp_cfg_get())) {
             rlp_touch_calibrate_and_save();
@@ -307,14 +323,15 @@ void app_main(void) {
             rlp_log_event(RLP_LOG_INFO, "touch", "Using saved touch calibration");
         }
 
-        if (wants_recovery) {
-            rlp_net_stop();
-            rlp_sys_set_state(RLP_SYS_RECOVERY);
-            rlp_log_event(RLP_LOG_WARN, "boot", "RECOVERY MODE: BOOT pressed");
-            rlp_app_ui_show_recovery("BOOT pressed at the start");
-        } else {
+        {
             rlp_sys_set_state(RLP_SYS_RUNNING);
-            rlp_app_ui_show_home();
+            if (wants_menu) {
+                rlp_pad_swallow();
+                rlp_app_ui_show_start_menu();
+            } else {
+                rlp_app_ui_show_home();
+                if (first) rlp_app_ui_show_setup();
+            }
             rlp_pad_hint();
             rlp_log_event(RLP_LOG_INFO, "boot", "Home after %u ms", (unsigned)(esp_timer_get_time() / 1000));
             rlp_fm_clean_left();
@@ -330,7 +347,8 @@ void app_main(void) {
 
     vTaskPrioritySet(NULL, RLP_UI_PRIO);
     while (true) {
-        rlp_pad_poll();
+        if (!ui_peer_viewing()) rlp_pad_poll();
+        ui_peer_draw();
         lv_timer_handler();
         if (rlp_lcd_take_redraw()) lv_obj_invalidate(lv_scr_act());
         rlp_app_ui_tick();

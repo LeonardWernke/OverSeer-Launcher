@@ -1,4 +1,4 @@
-# Hardware Reliability Drills (OverSeer)
+# Hardware reliability drills (OverSeer)
 
 Operator guide for [scripts/ota_drill.py](../scripts/ota_drill.py) on the 4 MB dual-OTA ESP32 target (`partitions/partitions_dual_ota_4mb.csv`).
 
@@ -9,16 +9,16 @@ Operator guide for [scripts/ota_drill.py](../scripts/ota_drill.py) on the 4 MB d
 - `esptool.py` v4.11 (pass its path with `--esptool`; never run `erase_flash`)
 - USB-UART connection to the board (close any open serial monitor first)
 - Device Wi-Fi connected on the same LAN for `interrupt` and `refuse-unsigned`
-- `WebAdminPIN` from the physical LCD (**Settings > Web access**; no longer printed on UART0):
+- `WebAdminPIN` from the physical LCD (**Settings > Connection > Web access**; no longer printed on UART0):
   - Set `RLP_PIN` in your shell environment, or let the script prompt via `getpass`.
   - Never pass the PIN as a command-line argument.
-- TLS certificate pinning for `interrupt` and `refuse-unsigned`: pass `--cert-fp <SHA-256-or-8-byte-LCD-prefix>` (colons optional) from the **Settings > Web access** screen. Without `--cert-fp`, the script prints a warning and accepts the self-signed cert without verifying device identity.
+- TLS certificate pinning for `interrupt` and `refuse-unsigned`: pass `--cert-fp <SHA-256-or-8-byte-LCD-prefix>` (colons optional) from the **Settings > Connection > Web access** screen. Without `--cert-fp`, the script prints a warning and accepts the self-signed cert without verifying device identity.
 - Touch calibration: boot runs 4-point touch calibration only when no usable calibration is saved in NVS. If prompted, **tap the four targets on the LCD** when the script needs the Web UI. (Hold `BOOT` for 3 s while running to recalibrate. Do not hold `BOOT` at startup; that enters Recovery Mode.)
 - Drill images for `rollback`: must contain `RLP_DRILL_BUILD` and fit in one OTA slot (`0x1C0000` bytes).
 - For `interrupt`: a signed pending update must already be detected on the device (`gh.updAvail == true`).
 - For `refuse-unsigned`: the device must have **no trusted public key** (`hasPubkey == false`) and a pending update (`gh.updAvail == true`).
 
-## Safety Guarantees
+## Safety guarantees
 
 - Serial opens with DTR and RTS low so opening does not hold the chip in reset.
 - All `WebAdminPIN` digits are redacted from console output and saved logs.
@@ -112,7 +112,7 @@ Expected result:
 - Reports `No trusted key`, active slot unchanged, `downloading=false`, `dlPct` stayed `0%`.
 - `PASS: refuse-unsigned drill succeeded`
 
-## Recovery Steps
+## Recovery steps
 
 - **Drill image left in inactive slot:** Run `restore-slot` with the inactive slot index (`0` or `1`) and your verified `backup_4mb.bin`.
 - **Device in Recovery Mode or Safe Mode:** Use the on-screen rollback option, or reflash the inactive slot / inspect serial logs to confirm which slot is active before restoring.
@@ -120,7 +120,7 @@ Expected result:
 - **Web UI unreachable after reset:** Confirm you tapped all four touch calibration targets on the LCD. Check UART0 for the assigned IP address.
 - **Session locked (`401` or `429`):** Confirm `WebAdminPIN` on the LCD. Five wrong attempts trigger a 60-second lockout.
 
-## Results Table
+## Results table
 
 | Drill | Date | Operator | Firmware / Slot | Backup SHA-256 (prefix) | Status | Notes |
 | --- | --- | --- | --- | --- | --- | --- |

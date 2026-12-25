@@ -1,4 +1,5 @@
 #include "network_manager/network_manager.h"
+#include "network_manager/vpn.h"
 #include "network_manager/http_stream.h"
 
 #include <stdio.h>
@@ -362,6 +363,7 @@ esp_err_t rlp_net_init(void) {
 esp_err_t rlp_net_stop(void) {
     if (!s_status.initialized) return ESP_OK;
     s_user_disconnected = true;
+    rlp_vpn_down();
     if (s_retry_timer) esp_timer_stop(s_retry_timer);
     esp_wifi_scan_stop();
     esp_wifi_disconnect();

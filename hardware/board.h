@@ -64,12 +64,34 @@ void        rlp_board_use(size_t index, rlp_touch_t touch);
 uint32_t    rlp_board_pack(void);
 bool        rlp_board_unpack(uint32_t v, size_t *index, rlp_touch_t *touch);
 
+#if CONFIG_RLP_HEADLESS
+#define RLP_HEADLESS              1    /* No screen, no touch chip: firmware/headless */
+#else
+#define RLP_HEADLESS              0
+#endif
+
 #if CONFIG_IDF_TARGET_ESP32S3
 #define RLP_IS_S3                 1
 /* Updates are offered only to boards with this name: one file for all boards of the chip. */
-#define RLP_HW_COMPAT_ID          "ESP32-S3"
+#define RLP_HW_COMPAT_ID          (RLP_HEADLESS ? "ESP32-S3-HEADLESS" : "ESP32-S3")
+/* Update files of a release are called NAME.json, NAME.fw and NAME.fwsig. ESP32 with a screen: manifest.json, .bin and .sig */
+#define RLP_UPDATE_NAME           (RLP_HEADLESS ? "esp32-s3-headless" : "esp32-s3")
 #define RLP_FLASH_EXPECTED_BYTES  (16 * 1024 * 1024)
 #define RLP_HAS_PSRAM             1    /* Not used by the launcher */
+#define RLP_HAS_LOADER            0
+#define RLP_HAS_APP_FIX           0
+#define RLP_LED_R_GPIO            (-1)
+#define RLP_LED_G_GPIO            (-1)
+#define RLP_LED_B_GPIO            (-1)
+#define RLP_LDR_GPIO              (-1)
+#define RLP_SPEAKER_GPIO          (-1)
+#elif RLP_HEADLESS
+/* Any board with an ESP32. What is on its pins is not known, so none is touched but BOOT. */
+#define RLP_IS_S3                 0
+#define RLP_HW_COMPAT_ID          "ESP32-HEADLESS"
+#define RLP_UPDATE_NAME           "esp32-headless"
+#define RLP_FLASH_EXPECTED_BYTES  (4 * 1024 * 1024)
+#define RLP_HAS_PSRAM             0
 #define RLP_HAS_LOADER            0
 #define RLP_HAS_APP_FIX           0
 #define RLP_LED_R_GPIO            (-1)
@@ -81,6 +103,7 @@ bool        rlp_board_unpack(uint32_t v, size_t *index, rlp_touch_t *touch);
 #define RLP_IS_S3                 0
 /* The name of the first board, so that launchers from before the common firmware accept it. */
 #define RLP_HW_COMPAT_ID          "ESP32-2432S024R"
+#define RLP_UPDATE_NAME           ""
 #define RLP_FLASH_EXPECTED_BYTES  (4 * 1024 * 1024)
 #define RLP_HAS_PSRAM             0
 #define RLP_HAS_LOADER            1    /* Built in. Whether this board can use it: RLP_BOARD_TUNED */

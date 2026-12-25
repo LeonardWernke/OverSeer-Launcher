@@ -1,4 +1,4 @@
-/* Screens of the vault: the passphrase at the start, and Advanced > Secrets vault. */
+/* Screens of the vault: the passphrase at the start, and Security > Secrets vault. */
 #include "ui_priv.h"
 
 #include <stdio.h>
@@ -222,7 +222,7 @@ void ui_vault_restore(lv_event_t *e) {
     rlp_update_release_op(RLP_FLASH_OP_SD_CARD);
     if (err == ESP_ERR_INVALID_STATE) go(VM_SF_IN);
     else if (err != ESP_OK) ui_show_toast(sf_problem(err));
-    else if (ui_confirm_tap(e, ui_pal().surface, ui_pal().text, "Tap again", "Replaces ALL settings and the vault")) sf_restore(key);
+    else if (ui_confirm_tap(e, ui_pal().surface, ui_pal().text, "Tap again", "Replaces all settings and the vault")) sf_restore(key);
     mbedtls_platform_zeroize(key, sizeof(key));
 }
 
@@ -235,7 +235,7 @@ static void sf_take_code(lv_event_t *e, const char *t) {
     const esp_err_t err = rlp_sf_check(key);
     if (err != ESP_OK) ui_show_toast(sf_problem(err));
     else if (lv_event_get_target(e) == g_kb) ui_show_toast("Code is right: tap OK above");
-    else if (ui_confirm_tap(e, ui_pal().accent, ui_pal().accent_fg, "Sure?", "Replaces ALL settings and the vault")) {
+    else if (ui_confirm_tap(e, ui_pal().accent, ui_pal().accent_fg, "Sure?", "Replaces all settings and the vault")) {
         forget_typed();
         sf_restore(key);
     }
@@ -421,7 +421,7 @@ static void on_older_go(lv_event_t *e) {
 static void on_restart(lv_event_t *e) { (void)e; rlp_sys_safe_restart("vault"); }
 
 static void info(lv_obj_t *body, lv_coord_t cw, const char *txt) {
-    lv_obj_t *l = ui_label(body, 0, 6, cw, &lv_font_montserrat_12, ui_pal().text, txt);
+    lv_obj_t *l = ui_label(body, 0, 6, cw, UI_FONT_S, ui_pal().text, txt);
     lv_label_set_long_mode(l, LV_LABEL_LONG_WRAP);
 }
 
@@ -456,9 +456,9 @@ static void render_input(const char *title, bool skip) {
     /* Upright there is room below the buttons, otherwise it stands beside them. */
     const bool tall = ui_is_tall();
     const lv_coord_t lw = tall ? cw : cw - bw - UI_GAP - (skip ? bw + UI_GAP : 0);
-    g_dyn_lbl = ui_label(body, 0, tall ? 82 : 43, lw, &lv_font_montserrat_12, ui_pal().muted, "");
+    g_dyn_lbl = ui_label(body, 0, tall ? 82 : 43, lw, UI_FONT_S, ui_pal().muted, "");
     lv_label_set_long_mode(g_dyn_lbl, LV_LABEL_LONG_DOT);
-    lv_obj_set_height(g_dyn_lbl, 2 * lv_font_get_line_height(&lv_font_montserrat_12));
+    lv_obj_set_height(g_dyn_lbl, 2 * lv_font_get_line_height(UI_FONT_S));
     hint();
     if (skip) ui_btn_surface(body, cw - 2 * bw - UI_GAP, 42, bw, 34, "Skip", on_skip, NULL);
     ui_btn_accent(body, cw - bw, 42, bw, 34, "OK", on_ok, NULL);
@@ -576,7 +576,7 @@ void ui_render_vault(void) {
         }
         default: break;
     }
-    lv_obj_t *body = ui_frame("Secrets vault", RLP_VIEW_ADVANCED, true, &cw, &ch);
+    lv_obj_t *body = ui_frame("Secrets vault", RLP_VIEW_GROUP, true, &cw, &ch);
     if (!rlp_vault_on()) {
         info(body, cw, "Encrypts saved Wi-Fi, hotspot, web PIN, GitHub token and keys with a passphrase.\n"
                        "You enter it after each start. Without it Wi-Fi and the web page stay off.\n"
@@ -595,7 +595,7 @@ void ui_render_vault(void) {
     ui_value_row(body, 0, 4 + 3 * (rh + UI_GAP), cw, rh, "Turn vault off", "On", on_off, NULL);
     ui_btn_accent(body, 0, 4, hw, rh, "Lock now", on_lock, NULL);
     if (idle > 0U) snprintf(n, sizeof(n), "Auto: %lu min", (unsigned long)idle);
-    else snprintf(n, sizeof(n), "Auto: off");
+    else snprintf(n, sizeof(n), "Auto: Off");
     ui_btn_surface(body, hw + UI_GAP, 4, hw, rh, n, on_idle, NULL);
 }
 

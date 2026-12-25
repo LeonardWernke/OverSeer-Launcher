@@ -1,4 +1,5 @@
 #include "app_manager/app_install.h"
+#include "app_manager/app_rules.h"
 #include "app_manager/app_download.h"
 #include "app_manager/app_fix_logic.h"
 #include "app_manager/app_net.h"
@@ -537,12 +538,18 @@ static void end_fix(inst_ctx_t *c) {
 
 static bool cb_write_app(void *user, uint32_t off, const uint8_t *data, size_t len) {
     inst_ctx_t *c = (inst_ctx_t *)user;
+    const uint8_t rule = off == 0U && !c->is_launcher ? rlp_rule_get(c->name) : 0U;
+    if (RLP_BOARD_TUNED && c->has_sig && (rlp_rule_radio(rule, RLP_RULE_WIFI) == RLP_RULE_BLOCK ||
+                                          rlp_rule_radio(rule, RLP_RULE_BT) == RLP_RULE_BLOCK)) {
+        set_err(c, ESP_ERR_NOT_SUPPORTED, "Signed app: its radio cannot be blocked");
+        return false;
+    }
     /* A signature covers the original bytes, so signed apps and the launcher stay as they are. */
     if (RLP_BOARD_TUNED && off == 0U && !c->has_sig && !c->is_launcher) {
         end_fix(c);
         c->fix = malloc(sizeof(*c->fix));
-        const uint8_t block = (rlp_pref_get(RLP_PREF_APP_WIFI) ? 0U : RLP_RADIO_WIFI) |
-                              (rlp_pref_get(RLP_PREF_APP_BT) ? 0U : RLP_RADIO_BT);
+        const uint8_t block = (rlp_rule_allows(rule, RLP_RULE_WIFI, rlp_pref_get(RLP_PREF_APP_WIFI) != 0U) ? 0U : RLP_RADIO_WIFI) |
+                              (rlp_rule_allows(rule, RLP_RULE_BT, rlp_pref_get(RLP_PREF_APP_BT) != 0U) ? 0U : RLP_RADIO_BT);
         if (c->fix) {
             /* A copy of an installed app was corrected before: turning it again would undo that */
             rlp_fix_init(c->fix, rlp_pref_get(RLP_PREF_TURN_APPS) != 0U && !c->stream.hdr.kept, write_app, c);
@@ -578,7 +585,7 @@ static bool cb_write_app(void *user, uint32_t off, const uint8_t *data, size_t l
     const bool blocked = rlp_fix_blocked(c->fix);
     if (ok && !c->fix->damaged && !blocked) set_err(c, ESP_ERR_NOT_SUPPORTED, "Cannot block the radio in this app");
     const rlp_mon_t mon = c->fix->mon;
-    if (ok && mon == RLP_MON_CONFLICT) set_err(c, ESP_ERR_NOT_SUPPORTED, "Not possible with this app: switch Apps: monitor off");
+    if (ok && mon == RLP_MON_CONFLICT) set_err(c, ESP_ERR_NOT_SUPPORTED, "Not possible with this app: switch Apps: Monitor off");
     if (mon == RLP_MON_ODD_TABLE) rlp_log_event(RLP_LOG_WARN, "inst", "Installed without the monitor: the app is built in another way");
     c->longer = mon != RLP_MON_NONE;
     if (mon == RLP_MON_ADDED) {

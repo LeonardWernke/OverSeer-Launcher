@@ -24,7 +24,7 @@ static const char *const k_ns[] = { "rlp_cfg", "rlp_sec", "rlp_tls", "seer_vault
 
 /* These stay on the board as they are. */
 static const char *const k_keep[][2] = {
-    { "rlp_sec", "last_app" }, { "seer_pref", "board" }, { "seer_pref", "lcd_bus" }, { "seer_pref", "started" },
+    { "rlp_sec", "last_app" }, { "seer_pref", "board" }, { "seer_pref", "sd_pins" }, { "seer_pref", "lcd_bus" }, { "seer_pref", "started" },
 };
 /* These are not in the file, and a restore removes them: older copies, web sign-ins, and counters. */
 static const char *const k_leave[][2] = {

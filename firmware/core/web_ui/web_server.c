@@ -13,6 +13,7 @@
 #include "app_manager/app_updates.h"
 #include "app_manager/app_data.h"
 #include "app_manager/app_prefs.h"
+#include "app_manager/app_rules.h"
 #include "app_manager/app_space.h"
 #include "app_manager/app_wide.h"
 #include "board.h"
@@ -24,6 +25,7 @@
 #include "cJSON.h"
 #include "configuration_manager/configuration_manager.h"
 #include "diagnostics_manager/diagnostics_manager.h"
+#include "diagnostics_manager/plain_code.h"
 #include "display/ili9341_driver.h"
 #include "esp_http_server.h"
 #include "esp_https_server.h"
@@ -41,6 +43,10 @@
 #include "lwip/sockets.h"
 #include "network_manager/network_logic.h"
 #include "network_manager/network_manager.h"
+#include "network_manager/peer.h"
+#include "network_manager/relay.h"
+#include "network_manager/vpn.h"
+#include "network_manager/vpn_logic.h"
 #include "mbedtls/platform_util.h"
 #include "nvs.h"
 #include "nvs_flash.h"
@@ -87,6 +93,8 @@ static httpd_handle_t    s_srv = NULL;
 static httpd_handle_t    s_redir_srv = NULL;
 /* The UI, the installer and a wipe start and stop the servers from different tasks. */
 static SemaphoreHandle_t s_srv_lock = NULL;
+/* The page has two doors, HTTPS and the relay. Only one request at a time: the handlers share their data. */
+static SemaphoreHandle_t s_one;
 static int64_t           s_srv_fail_us = 0;
 static char              s_admin_pin[RLP_WEB_PIN_MAX + 1U] = "000000";
 static bool              s_custom_pin = false;
@@ -108,6 +116,27 @@ static uint32_t peer_of(httpd_req_t *req) {
     }
 #endif
     return 0;
+}
+
+/* How the visitor reaches this board. The page must not be able to cut the way it uses: from far away nobody could
+ * bring it back. Such changes are made at the board, or over another way. */
+typedef enum { WAY_WIFI = 0, WAY_HOTSPOT, WAY_TUNNEL, WAY_RELAY } way_in_t;
+
+static way_in_t way_of(httpd_req_t *req) {
+    struct sockaddr_storage a = {0};
+    socklen_t len = sizeof(a);
+    uint32_t ip = 0;
+    if (getsockname(httpd_req_to_sockfd(req), (struct sockaddr *)&a, &len) != 0) return WAY_WIFI;
+    if (a.ss_family == AF_INET) ip = ((const struct sockaddr_in *)&a)->sin_addr.s_addr;
+#if CONFIG_LWIP_IPV6
+    else if (a.ss_family == AF_INET6) memcpy(&ip, (const uint8_t *)&((const struct sockaddr_in6 *)&a)->sin6_addr + 12, sizeof(ip));
+#endif
+    if (ip == htonl(INADDR_LOOPBACK)) return WAY_RELAY;
+    char ap[16] = "";
+    if (rlp_net_hotspot_info(NULL, NULL, ap) && inet_addr(ap) == ip) return WAY_HOTSPOT;
+    rlp_vpn_status_t v;
+    rlp_vpn_get(&v);
+    return v.ip[0] && inet_addr(v.ip) == ip ? WAY_TUNNEL : WAY_WIFI;
 }
 
 static void load_or_gen_pin(void) {
@@ -162,6 +191,7 @@ static void session_take_back(void) {
 /* Called once at boot, before other tasks use the web server. */
 void rlp_web_init_pin(void) {
     if (!s_srv_lock) s_srv_lock = xSemaphoreCreateRecursiveMutex();
+    if (!s_one) s_one = xSemaphoreCreateMutex();
     if (s_pin_ready) return;
     load_or_gen_pin();
     session_take_back();
@@ -246,6 +276,8 @@ static bool get_query_param(httpd_req_t *req, const char *key, char *out, size_t
     return ok;
 }
 
+static void door_now(void);
+
 static void send_json(httpd_req_t *req, const char *json, int code) {
     const char *st = (code == 400) ? "400 Bad Request"
                    : (code == 401) ? "401 Unauthorized"
@@ -260,6 +292,13 @@ static void send_json(httpd_req_t *req, const char *json, int code) {
     httpd_resp_set_hdr(req, "Cache-Control", "no-store");
     httpd_resp_set_hdr(req, "X-Content-Type-Options", "nosniff");
     httpd_resp_sendstr(req, json);
+    door_now(); /* A restart can follow */
+}
+
+/* true: refused, because it would cut the connection of this page. */
+static bool own_way(httpd_req_t *req, bool cuts) {
+    if (cuts) send_json(req, "{\"ok\":false,\"msg\":\"This would cut your own connection. Do it at the board or over another way\"}", 409);
+    return cuts;
 }
 
 static int find_valid_session(httpd_req_t *req, bool check_csrf) {
@@ -291,7 +330,7 @@ static int find_valid_session(httpd_req_t *req, bool check_csrf) {
 
 static bool require_session(httpd_req_t *req, bool check_csrf) {
     if (find_valid_session(req, check_csrf) >= 0) return true;
-    send_json(req, "{\"ok\":false,\"msg\":\"Auth required - unlock with LCD PIN\"}", 401);
+    send_json(req, "{\"ok\":false,\"msg\":\"Auth required - enter the PIN\"}", 401);
     return false;
 }
 
@@ -501,12 +540,14 @@ static esp_err_t h_status(httpd_req_t *req) {
     cJSON_AddBoolToObject(root, "vault", rlp_vault_on()); /* While this page runs it is open */
     cJSON_AddNumberToObject(root, "vaultIdle", rlp_pref_get(RLP_PREF_VAULT_IDLE));
     cJSON_AddStringToObject(root, "board", g_board.id);
+    cJSON_AddBoolToObject(root, "headless", RLP_HEADLESS);
     cJSON_AddNumberToObject(root, "rev", hw->chip_revision);
     cJSON_AddNumberToObject(root, "heap", rep->free_heap_bytes);
     cJSON_AddNumberToObject(root, "minHeap", rep->min_heap_bytes);
     cJSON_AddNumberToObject(root, "maxBlk", rep->largest_block_bytes);
     cJSON_AddNumberToObject(root, "uptime", rep->uptime_s);
-    cJSON_AddStringToObject(root, "health", rlp_diag_health_str(rep->overall));
+    char health[16];
+    cJSON_AddStringToObject(root, "health", rlp_plain_code(health, sizeof(health), rlp_diag_health_str(rep->overall), true));
     cJSON_AddNumberToObject(root, "bootCount", bs->boot_count);
     cJSON_AddNumberToObject(root, "fails", bs->consecutive_fails);
     cJSON_AddBoolToObject(root, "bootGate", rep->boot_gate_passed);
@@ -526,6 +567,7 @@ static esp_err_t h_status(httpd_req_t *req) {
     cJSON_AddNumberToObject(root, "brightness", cfg->brightness);
     cJSON_AddNumberToObject(root, "bigMode", cfg->ui_big_mode);
     cJSON_AddNumberToObject(root, "webUi", cfg->web_ui_enabled);
+    cJSON_AddNumberToObject(root, "way", way_of(req));
     cJSON_AddBoolToObject(root, "discrete", rlp_lcd_is_sleeping());
     cJSON_AddBoolToObject(root, "hasPubkey", ki.provisioned);
     cJSON_AddBoolToObject(root, "customPin", s_custom_pin);
@@ -539,6 +581,9 @@ static esp_err_t h_status(httpd_req_t *req) {
     cJSON_AddBoolToObject(root, "swap", RLP_BOARD_TUNED);
     cJSON_AddBoolToObject(root, "privateMac", rlp_pref_get(RLP_PREF_PRIVATE_MAC) != 0U);
     cJSON_AddBoolToObject(root, "autoClock", rlp_pref_get(RLP_PREF_AUTO_CLOCK) != 0U);
+    cJSON_AddBoolToObject(root, "bootCtrl", rlp_pref_get(RLP_PREF_BOOT_CTRL) != 0U);
+    cJSON_AddBoolToObject(root, "steady", rlp_pref_get(RLP_PREF_STEADY) != 0U);
+    cJSON_AddNumberToObject(root, "msgTime", rlp_pref_get(RLP_PREF_MSG_TIME));
     cJSON_AddBoolToObject(root, "startEye", rlp_pref_get(RLP_PREF_START_EYE) != 0U);
     cJSON_AddBoolToObject(root, "appWifi", rlp_pref_get(RLP_PREF_APP_WIFI) != 0U);
     cJSON_AddBoolToObject(root, "appBt", rlp_pref_get(RLP_PREF_APP_BT) != 0U);
@@ -546,6 +591,7 @@ static esp_err_t h_status(httpd_req_t *req) {
     cJSON_AddBoolToObject(root, "appLed", rlp_pref_get(RLP_PREF_APP_LED) != 0U);
     cJSON_AddNumberToObject(root, "appMon", rlp_pref_get(RLP_PREF_APP_MON));
     cJSON_AddNumberToObject(root, "appTouch", rlp_pref_get(RLP_PREF_APP_TOUCH));
+    cJSON_AddNumberToObject(root, "autoStart", rlp_pref_get(RLP_PREF_AUTOSTART));
     cJSON_AddBoolToObject(root, "keepApps", rlp_pref_get(RLP_PREF_KEEP_APPS) != 0U);
     cJSON_AddBoolToObject(root, "sdOk", st->sd_ok);
 
@@ -631,6 +677,21 @@ static esp_err_t h_wifi(httpd_req_t *req) {
     for (uint8_t i = 0; i < cfg->saved_net_count; ++i) {
         cJSON_AddItemToArray(s_arr, cJSON_CreateString(cfg->saved_nets[i].ssid));
     }
+    rlp_vpn_status_t v;
+    rlp_vpn_get(&v);
+    cJSON *jv = cJSON_AddObjectToObject(root, "vpn");
+    cJSON_AddBoolToObject(jv, "set", v.state != RLP_VPN_NONE);
+    cJSON_AddBoolToObject(jv, "on", v.state > RLP_VPN_OFF);
+    cJSON_AddStringToObject(jv, "text", rlp_vpn_state_text(v.state));
+    cJSON_AddStringToObject(jv, "ip", v.ip);
+    cJSON_AddStringToObject(jv, "host", v.host);
+    char link[RLP_RELAY_LINK_MAX], host[RLP_RELAY_HOST_MAX] = "";
+    if (rlp_relay_link(link, host)) mbedtls_platform_zeroize(link, sizeof(link));
+    cJSON *jr = cJSON_AddObjectToObject(root, "relay");
+    cJSON_AddBoolToObject(jr, "set", rlp_relay_state() != RLP_RELAY_NONE);
+    cJSON_AddBoolToObject(jr, "on", rlp_relay_is_on());
+    cJSON_AddStringToObject(jr, "text", rlp_relay_state_text(rlp_relay_state()));
+    cJSON_AddStringToObject(jr, "host", host);
     char *out = cJSON_PrintUnformatted(root);
     cJSON_Delete(root);
     send_json(req, out ? out : "{\"aps\":[],\"saved\":[]}", 200);
@@ -645,8 +706,12 @@ static esp_err_t h_wifi_scan(httpd_req_t *req) {
     return ESP_OK;
 }
 
+/* Every way but the hotspot needs the Wi-Fi that the board is in. */
+static bool needs_wifi(httpd_req_t *req) { return way_of(req) != WAY_HOTSPOT && rlp_net_is_connected(); }
+
 static esp_err_t h_wifi_connect(httpd_req_t *req) {
     if (!require_auth(req, true)) return ESP_OK;
+    if (own_way(req, needs_wifi(req))) return ESP_OK;
     char *body = read_body(req, 512, NULL);
     if (!body) { send_json(req, "{\"ok\":false}", 400); return ESP_OK; }
     cJSON *root = cJSON_Parse(body);
@@ -665,6 +730,7 @@ static esp_err_t h_wifi_connect(httpd_req_t *req) {
 
 static esp_err_t h_wifi_disc(httpd_req_t *req) {
     if (!require_auth(req, true)) return ESP_OK;
+    if (own_way(req, needs_wifi(req))) return ESP_OK;
     rlp_net_disconnect();
     send_json(req, "{\"ok\":true}", 200);
     return ESP_OK;
@@ -677,6 +743,12 @@ static esp_err_t h_wifi_forget(httpd_req_t *req) {
     cJSON *root = cJSON_Parse(body);
     free(body);
     cJSON *s = root ? cJSON_GetObjectItem(root, "ssid") : NULL;
+    rlp_net_status_t ns;
+    rlp_net_get_status(&ns);
+    if (cJSON_IsString(s) && own_way(req, needs_wifi(req) && strcmp(ns.ssid, s->valuestring) == 0)) {
+        cJSON_Delete(root);
+        return ESP_OK;
+    }
     if (cJSON_IsString(s)) {
         rlp_cfg_remove_wifi(rlp_cfg_get(), s->valuestring);
         rlp_cfg_save_scrubbed();
@@ -684,6 +756,111 @@ static esp_err_t h_wifi_forget(httpd_req_t *req) {
     }
     if (root) cJSON_Delete(root);
     send_json(req, "{\"ok\":true}", 200);
+    return ESP_OK;
+}
+
+/* Another board. GET: the state. POST: {"host":"address"}, {"pin":"123456"}, {"send":"/sdcard/file"}, {"cancel":true} or {"leave":true} */
+static esp_err_t h_peer(httpd_req_t *req) {
+    const bool post = req->method == HTTP_POST;
+    if (!require_auth(req, post)) return ESP_OK;
+    if (post) {
+        size_t blen = 0;
+        char *body = read_body(req, 512, &blen);
+        cJSON *root = body ? cJSON_Parse(body) : NULL;
+        if (body) memset(body, 0, blen);
+        free(body);
+        const cJSON *host = cJSON_GetObjectItem(root, "host"), *pin = cJSON_GetObjectItem(root, "pin");
+        const cJSON *send = cJSON_GetObjectItem(root, "send");
+        const char *bad = NULL;
+        if (cJSON_IsString(host)) {
+            const esp_err_t e = rlp_peer_look(host->valuestring);
+            if (e != ESP_OK) bad = e == ESP_ERR_NOT_FOUND ? "Connect Wi-Fi first" : e == ESP_ERR_INVALID_ARG ? "Enter an address, like 192.168.1.20" : "Busy: try again";
+        } else if (cJSON_IsString(pin)) {
+            const esp_err_t e = rlp_peer_sign_in(pin->valuestring);
+            memset(pin->valuestring, 0, strlen(pin->valuestring));
+            if (e != ESP_OK) bad = e == ESP_ERR_INVALID_ARG ? "Need 6 to 12 digits" : "Connect first";
+        } else if (cJSON_IsString(send)) {
+            if (!rlp_fm_path_ok(send->valuestring)) bad = "Invalid path";
+            else if (rlp_peer_send(send->valuestring) != ESP_OK) bad = "Connect first";
+        } else if (cJSON_IsTrue(cJSON_GetObjectItem(root, "cancel"))) {
+            rlp_peer_cancel();
+        } else if (cJSON_IsTrue(cJSON_GetObjectItem(root, "leave"))) {
+            rlp_peer_leave();
+        } else {
+            bad = "Bad request";
+        }
+        cJSON_Delete(root);
+        char out[96];
+        snprintf(out, sizeof(out), "{\"ok\":%s,\"msg\":\"%s\"}", bad ? "false" : "true", bad ? bad : "");
+        send_json(req, out, bad ? 400 : 200);
+        return ESP_OK;
+    }
+    static const char *const kState[] = { "idle", "looking", "pin", "signin", "ready", "sending", "screen", "failed" };
+    rlp_peer_status_t st;
+    rlp_peer_get(&st);
+    if (!st.host[0]) rlp_peer_last_host(st.host);
+    char out[320]; /* The host, the certificate and the messages have no characters that JSON must escape */
+    snprintf(out, sizeof(out), "{\"ok\":true,\"state\":\"%s\",\"host\":\"%s\",\"known\":%s,\"fp\":\"%s\",\"msg\":\"%s\",\"done\":%lu,\"total\":%lu}",
+             kState[st.state], st.host, st.known ? "true" : "false", st.fp, st.msg, (unsigned long)st.done, (unsigned long)st.total);
+    send_json(req, out, 200);
+    return ESP_OK;
+}
+
+/* {"conf":"text of a WireGuard file"}, {"on":true} or {"forget":true}. The private key is never sent back. */
+static esp_err_t h_vpn(httpd_req_t *req) {
+    if (!require_auth(req, true)) return ESP_OK;
+    size_t blen = 0;
+    char *body = read_body(req, 2048, &blen);
+    cJSON *root = body ? cJSON_Parse(body) : NULL;
+    if (body) memset(body, 0, blen);
+    free(body);
+    cJSON *conf = cJSON_GetObjectItem(root, "conf"), *on = cJSON_GetObjectItem(root, "on");
+    const char *bad = NULL;
+    if (own_way(req, way_of(req) == WAY_TUNNEL && !cJSON_IsTrue(on))) {
+        if (cJSON_IsString(conf)) memset(conf->valuestring, 0, strlen(conf->valuestring));
+        cJSON_Delete(root);
+        return ESP_OK;
+    }
+    if (cJSON_IsString(conf)) {
+        bad = strlen(conf->valuestring) > RLP_VPN_CONF_MAX ? "This text is too long" : rlp_vpn_set_conf(conf->valuestring);
+        memset(conf->valuestring, 0, strlen(conf->valuestring));
+    } else if (cJSON_IsBool(on)) {
+        if (rlp_vpn_enable(cJSON_IsTrue(on)) != ESP_OK) bad = "Not saved";
+    } else if (cJSON_IsTrue(cJSON_GetObjectItem(root, "forget"))) {
+        if (rlp_vpn_forget() != ESP_OK) bad = "Not saved";
+    } else {
+        bad = "Bad request";
+    }
+    cJSON_Delete(root);
+    char out[128];
+    snprintf(out, sizeof(out), "{\"ok\":%s,\"msg\":\"%s\"}", bad ? "false" : "true", bad ? bad : "Saved");
+    send_json(req, out, bad ? 400 : 200);
+    return ESP_OK;
+}
+
+/* {"host":"address"}: saves it with a new key. {"on":true}, {"forget":true}. {"link":true}: the address for a browser */
+static esp_err_t h_relay(httpd_req_t *req) {
+    if (!require_auth(req, true)) return ESP_OK;
+    char *body = read_body(req, 256, NULL);
+    cJSON *root = body ? cJSON_Parse(body) : NULL;
+    free(body);
+    cJSON *host = cJSON_GetObjectItem(root, "host"), *on = cJSON_GetObjectItem(root, "on");
+    const char *bad = NULL;
+    if (own_way(req, way_of(req) == WAY_RELAY && !cJSON_IsTrue(on) && !cJSON_IsTrue(cJSON_GetObjectItem(root, "link")))) {
+        cJSON_Delete(root);
+        return ESP_OK;
+    }
+    if (cJSON_IsString(host)) bad = rlp_relay_set(host->valuestring);
+    else if (cJSON_IsBool(on)) bad = rlp_relay_enable(cJSON_IsTrue(on)) == ESP_OK ? NULL : "Not saved";
+    else if (cJSON_IsTrue(cJSON_GetObjectItem(root, "forget"))) bad = rlp_relay_forget() == ESP_OK ? NULL : "Not saved";
+    else if (!cJSON_IsTrue(cJSON_GetObjectItem(root, "link"))) bad = "Bad request";
+    cJSON_Delete(root);
+    char link[RLP_RELAY_LINK_MAX] = "", out[RLP_RELAY_LINK_MAX + 64U];
+    if (!bad) rlp_relay_link(link, NULL);
+    snprintf(out, sizeof(out), "{\"ok\":%s,\"msg\":\"%s\",\"link\":\"%s\"}", bad ? "false" : "true", bad ? bad : "Saved", link);
+    send_json(req, out, bad ? 400 : 200);
+    mbedtls_platform_zeroize(link, sizeof(link));
+    mbedtls_platform_zeroize(out, sizeof(out));
     return ESP_OK;
 }
 
@@ -711,6 +888,7 @@ static esp_err_t h_hotspot_get(httpd_req_t *req) {
 
 static esp_err_t h_hotspot_post(httpd_req_t *req) {
     if (!require_auth(req, true)) return ESP_OK;
+    if (own_way(req, way_of(req) == WAY_HOTSPOT)) return ESP_OK;
     size_t blen = 0;
     char *body = read_body(req, 512, &blen);
     if (!body) { send_json(req, "{\"ok\":false,\"msg\":\"Bad request\"}", 400); return ESP_OK; }
@@ -814,6 +992,14 @@ static esp_err_t h_settings(httpd_req_t *req) {
     rlp_config_t *cfg = rlp_cfg_get();
     cJSON *it;
     bool save_cfg = false;
+    /* A random PIN shows only at the board: from outside it would lock the visitor out. */
+    const way_in_t way = way_of(req);
+    const cJSON *web = cJSON_GetObjectItem(root, "webUi"), *rnd = cJSON_GetObjectItem(root, "clearWebPin");
+    if (own_way(req, (cJSON_IsNumber(web) && web->valuedouble == 0) ||
+                     (cJSON_IsNumber(rnd) && rnd->valuedouble != 0 && (way == WAY_TUNNEL || way == WAY_RELAY)))) {
+        cJSON_Delete(root);
+        return ESP_OK;
+    }
     if ((it = cJSON_GetObjectItem(root, "discrete")) && cJSON_IsNumber(it)) {
         bool on = (it->valuedouble != 0);
         rlp_lcd_set_sleep(on);
@@ -894,12 +1080,23 @@ static esp_err_t h_settings(httpd_req_t *req) {
     static const struct { const char *key; rlp_pref_t pref; } kFlags[] = {
         { "keepApps", RLP_PREF_KEEP_APPS }, { "startEye", RLP_PREF_START_EYE },
         { "appWifi", RLP_PREF_APP_WIFI }, { "appBt", RLP_PREF_APP_BT },
+        { "bootCtrl", RLP_PREF_BOOT_CTRL }, { "steady", RLP_PREF_STEADY },
         { "appLed", RLP_PREF_APP_LED }, { "appTouch", RLP_PREF_APP_TOUCH },
     };
     for (size_t i = 0; i < sizeof(kFlags) / sizeof(kFlags[0]); ++i) {
         it = cJSON_GetObjectItem(root, kFlags[i].key);
         if (!it || !cJSON_IsNumber(it)) continue;
         rlp_pref_set(kFlags[i].pref, it->valuedouble ? 1U : 0U);
+        refresh_ui = true;
+    }
+    it = cJSON_GetObjectItem(root, "autoStart");
+    if (it && cJSON_IsNumber(it) && it->valuedouble >= 0 && it->valuedouble <= 60) {
+        rlp_pref_set(RLP_PREF_AUTOSTART, (uint32_t)it->valuedouble);
+        refresh_ui = true;
+    }
+    it = cJSON_GetObjectItem(root, "msgTime");
+    if (it && cJSON_IsNumber(it) && it->valuedouble >= 0 && it->valuedouble <= 2) {
+        rlp_pref_set(RLP_PREF_MSG_TIME, (uint32_t)it->valuedouble);
         refresh_ui = true;
     }
     it = cJSON_GetObjectItem(root, "appMon");
@@ -910,8 +1107,8 @@ static esp_err_t h_settings(httpd_req_t *req) {
     cJSON_Delete(root);
     if (save_cfg) { rlp_cfg_save(); refresh_ui = true; }
     if (refresh_ui) rlp_app_ui_request_refresh();
-    send_json(req, "{\"ok\":true}", 200);
-    if (priv_changed) rlp_net_privacy_changed();
+    /* Changing it now would leave the network, and the board could get another address. */
+    send_json(req, priv_changed ? "{\"ok\":true,\"msg\":\"Saved. The private address changes at the next restart\"}" : "{\"ok\":true}", 200);
     return ESP_OK;
 }
 
@@ -970,7 +1167,7 @@ static esp_err_t h_pubkey(httpd_req_t *req) {
     if (err == ESP_OK) {
         rlp_app_ui_request_refresh();
         char resp[144];
-        snprintf(resp, sizeof(resp), "{\"ok\":true,\"fingerprint\":\"%s\",\"msg\":\"Staged - approve on LCD\"}", fp_prefix);
+        snprintf(resp, sizeof(resp), "{\"ok\":true,\"fingerprint\":\"%s\",\"msg\":\"Staged: approve it at the board\"}", fp_prefix);
         send_json(req, resp, 200);
     } else {
         send_json(req, "{\"ok\":false,\"msg\":\"Key rejected\"}", 400);
@@ -1067,6 +1264,10 @@ static esp_err_t h_system(httpd_req_t *req) {
         send_json(req, e == ESP_OK ? "{\"ok\":true,\"msg\":\"Config backed up\"}" : "{\"ok\":false,\"msg\":\"Backup failed\"}", e == ESP_OK ? 200 : 500);
     } else if (strcmp(a, "restore") == 0) {
         esp_err_t e = rlp_cfg_restore_from_storage();
+        if (rlp_cfg_get()->web_ui_enabled == 0U) { /* An old backup must not switch this page off */
+            rlp_cfg_get()->web_ui_enabled = 1;
+            rlp_cfg_save();
+        }
         if (e == ESP_OK) rlp_app_ui_request_display_sync();
         send_json(req, e == ESP_OK ? "{\"ok\":true,\"msg\":\"Restored\"}" : "{\"ok\":false,\"msg\":\"No backup\"}", e == ESP_OK ? 200 : 400);
     } else if (strcmp(a, "clear_logs") == 0) {
@@ -1076,6 +1277,8 @@ static esp_err_t h_system(httpd_req_t *req) {
         rlp_sec_clear_github_token();
         rlp_app_ui_request_refresh();
         send_json(req, "{\"ok\":true,\"msg\":\"PAT cleared\"}", 200);
+    } else if (strcmp(a, "defaults") == 0 && own_way(req, needs_wifi(req))) {
+        /* It forgets the network and the PIN */
     } else if (strcmp(a, "defaults") == 0) {
         rlp_cfg_reset_defaults();
         rlp_sec_clear_github_token();
@@ -1087,10 +1290,14 @@ static esp_err_t h_system(httpd_req_t *req) {
     } else if (strcmp(a, "rollback") == 0) {
         esp_err_t e = rlp_update_rollback_and_reboot();
         send_json(req, e == ESP_OK ? "{\"ok\":true,\"msg\":\"Rolling back\"}" : "{\"ok\":false,\"msg\":\"No valid alt OTA\"}", e == ESP_OK ? 200 : 400);
+    } else if (strcmp(a, "safe_mode") == 0 && own_way(req, true)) {
+        /* Recovery has no Wi-Fi */
     } else if (strcmp(a, "safe_mode") == 0) {
-        send_json(req, "{\"ok\":true,\"msg\":\"Rebooting into Safe Mode\"}", 200);
+        send_json(req, "{\"ok\":true,\"msg\":\"Rebooting into safe mode\"}", 200);
         vTaskDelay(pdMS_TO_TICKS(200));
         rlp_sys_request_safe_mode("web_ui");
+    } else if ((strcmp(a, "vault_lock") == 0 || strcmp(a, "reboot") == 0) && own_way(req, rlp_vault_on())) {
+        /* After the restart, Wi-Fi waits for the passphrase at the board */
     } else if (strcmp(a, "vault_lock") == 0) {
         if (!rlp_vault_on()) {
             send_json(req, "{\"ok\":false,\"msg\":\"The vault is off\"}", 400);
@@ -1101,6 +1308,20 @@ static esp_err_t h_system(httpd_req_t *req) {
             vTaskDelay(pdMS_TO_TICKS(200));
             rlp_sys_safe_restart("vault locked"); /* It is locked after every start */
         }
+    } else if (strcmp(a, "terminate") == 0 && !cJSON_IsTrue(cJSON_GetObjectItem(root, "confirm"))) {
+        send_json(req, "{\"ok\":false,\"msg\":\"Confirm it first\"}", 400);
+    } else if (strcmp(a, "terminate") == 0) {
+        /* The only action that may cut the way of the visitor: it is asked for by name and confirmed. */
+        const way_in_t way = way_of(req);
+        send_json(req, "{\"ok\":true,\"msg\":\"Connection terminated\"}", 200);
+        memset(s_sessions, 0, sizeof(s_sessions));
+        vTaskDelay(pdMS_TO_TICKS(400)); /* The answer has to arrive first */
+        rlp_log_event(RLP_LOG_INFO, "web", "Connection terminated from the web page");
+        if (way == WAY_RELAY) rlp_relay_enable(false);
+        else if (way == WAY_TUNNEL) rlp_vpn_enable(false);
+        else if (way == WAY_HOTSPOT) rlp_pref_set(RLP_PREF_HOTSPOT, 0U); /* The service loop stops it */
+        else rlp_net_disconnect();
+        rlp_app_ui_request_refresh();
     } else if (strcmp(a, "reboot") == 0) {
         send_json(req, "{\"ok\":true,\"msg\":\"Rebooting\"}", 200);
         session_keep(find_valid_session(req, true));
@@ -1149,6 +1370,8 @@ static esp_err_t h_fs_list(httpd_req_t *req) {
         cJSON_AddStringToObject(o, "name", ents[i].name);
         cJSON_AddNumberToObject(o, "size", ents[i].size);
         cJSON_AddBoolToObject(o, "dir", ents[i].is_dir);
+        const uint8_t rule = ents[i].is_dir ? 0U : rlp_rule_get(ents[i].name);
+        if (rule) cJSON_AddNumberToObject(o, "rule", rule);
         cJSON_AddItemToArray(arr, o);
     }
     free(ents);
@@ -1323,6 +1546,14 @@ static esp_err_t h_fs_put(httpd_req_t *req) {
         send_json(req, "{\"ok\":false,\"msg\":\"No SD card\"}", 404);
         return ESP_FAIL;
     }
+    char only_new[4];
+    struct stat there;
+    if (get_query_param(req, "new", only_new, sizeof(only_new)) && only_new[0] == '1' && stat(path, &there) == 0) {
+        free(path); free(tmp);
+        httpd_resp_set_hdr(req, "Connection", "close");
+        send_json(req, "{\"ok\":false,\"msg\":\"A file with this name is there already\"}", 409);
+        return ESP_FAIL;
+    }
     uint64_t tb = 0, fb = 0;
     if (esp_vfs_fat_info("/sdcard", &tb, &fb) == ESP_OK && req->content_len > fb) {
         free(path); free(tmp);
@@ -1443,6 +1674,12 @@ static esp_err_t h_fs_op(httpd_req_t *req) {
     } else if (strcmp(op, "rename") == 0) {
         err = rlp_fm_rename(p, to);
         msg = (err == ESP_OK) ? "Renamed" : "Rename failed";
+    } else if (strcmp(op, "rule") == 0) { /* Pin and radios of one app, see app_rules_logic.h */
+        const cJSON *v = cJSON_GetObjectItem(root, "rule");
+        if (cJSON_IsNumber(v) && v->valueint >= 0 && v->valueint <= (int)RLP_RULE_FLAGS && rlp_fm_path_ok(p)) {
+            err = rlp_rule_set(strrchr(p, '/') ? strrchr(p, '/') + 1 : p, (uint8_t)v->valueint);
+        }
+        msg = err == ESP_OK ? "Saved" : err == ESP_ERR_NO_MEM ? "Too many blocked apps" : "Could not save";
     } else if (strcmp(op, "copy") == 0) {
         err = rlp_fm_start_copy(p, to, false);
         msg = (err == ESP_OK) ? "Copying..." : "Copy failed";
@@ -1908,6 +2145,7 @@ static esp_err_t h_nvs_post(httpd_req_t *req) {
 
 /* ---- Live screen ---- */
 
+#if !RLP_HEADLESS
 #define LIVE_ANSWER_US 600000LL /* Then the next request goes on: input waits for the end of this one */
 
 /* 8 bytes: state, mode, width, height (both uint16), 2 unused. Then the bands, see live_view.h. */
@@ -1915,7 +2153,7 @@ static esp_err_t h_screen(httpd_req_t *req) {
     if (!require_auth(req, false)) return ESP_OK;
     const uint32_t mode = rlp_pref_get(RLP_PREF_LIVE);
     if (mode == RLP_LIVE_OFF) {
-        send_json(req, "{\"ok\":false,\"msg\":\"Off. Turn it on at the board: Settings > Advanced > Web: live screen\"}", 403);
+        send_json(req, "{\"ok\":false,\"msg\":\"Off. Turn it on at the board: Settings > Connection > Live screen\"}", 403);
         return ESP_OK;
     }
     char q[16] = {0};
@@ -1966,6 +2204,8 @@ static esp_err_t h_input(httpd_req_t *req) {
     return ESP_OK;
 }
 
+#endif
+
 /* ---- Server lifecycle ---- */
 
 static esp_err_t h_redir(httpd_req_t *req) {
@@ -1988,14 +2228,169 @@ static esp_err_t h_redir(httpd_req_t *req) {
     return httpd_resp_send(req, NULL, 0);
 }
 
+static bool              s_door, s_door_open; /* Wanted, and what the server at port 80 was started with */
+
+static esp_err_t h_one(httpd_req_t *req) {
+    xSemaphoreTake(s_one, portMAX_DELAY);
+    const esp_err_t err = ((esp_err_t (*)(httpd_req_t *))req->user_ctx)(req);
+    xSemaphoreGive(s_one);
+    return err;
+}
+
+/* An answer goes out in pieces. Without this the last one waits up to 250 ms for the receipt of the one before. */
+static void no_delay(int fd) {
+    const int on = 1;
+    setsockopt(fd, IPPROTO_TCP, TCP_NODELAY, &on, sizeof(on));
+}
+
+/* For the relay: esp_http_server sends each header as four pieces of a few bytes. They overflow the queue of the
+ * receiver when it is busy with TLS, and what is lost comes again after more than a second. So they are collected. */
+typedef struct {
+    int    fd;
+    size_t n;
+    char   b[700];
+} hold_t;
+static hold_t *s_hold; /* Of the request that runs, under s_one */
+
+static bool door_out(int fd, const char *p, size_t n) {
+    while (n > 0U) {
+        const int m = send(fd, p, n, 0);
+        if (m <= 0) return false;
+        p += m;
+        n -= (size_t)m;
+    }
+    return true;
+}
+
+static bool door_flush(hold_t *h) {
+    const size_t n = h->n;
+    h->n = 0;
+    return door_out(h->fd, h->b, n);
+}
+
+static void door_now(void) {
+    if (s_hold) door_flush(s_hold);
+}
+
+static int door_send(httpd_handle_t srv, int fd, const char *p, size_t n, int flags) {
+    (void)srv;
+    (void)flags;
+    hold_t *h = s_hold;
+    if (h && h->fd == fd) {
+        if (n > sizeof(h->b) - h->n && !door_flush(h)) return HTTPD_SOCK_ERR_FAIL;
+        if (n <= sizeof(h->b)) {
+            memcpy(h->b + h->n, p, n);
+            h->n += n;
+            return (int)n;
+        }
+    }
+    return door_out(fd, p, n) ? (int)n : HTTPD_SOCK_ERR_FAIL;
+}
+
+static esp_err_t door_open(httpd_handle_t srv, int fd) {
+    no_delay(fd);
+    return httpd_sess_set_send_override(srv, fd, door_send);
+}
+
+static void tls_event(esp_https_server_user_cb_arg_t *a) {
+    int fd;
+    if (a->user_cb_state == HTTPD_SSL_USER_CB_SESS_CREATE && esp_tls_get_conn_sockfd((esp_tls_t *)a->tls, &fd) == ESP_OK) no_delay(fd);
+}
+
+static bool from_here(httpd_req_t *req) {
+    struct sockaddr_storage a = {0};
+    socklen_t len = sizeof(a);
+    if (getpeername(httpd_req_to_sockfd(req), (struct sockaddr *)&a, &len) != 0) return false;
+    if (a.ss_family == AF_INET) return ((const struct sockaddr_in *)&a)->sin_addr.s_addr == htonl(INADDR_LOOPBACK);
+#if CONFIG_LWIP_IPV6
+    if (a.ss_family == AF_INET6) {
+        static const uint8_t kHere[16] = { 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0xFF, 0xFF, 127, 0, 0, 1 };
+        return memcmp(&((const struct sockaddr_in6 *)&a)->sin6_addr, kHere, sizeof(kHere)) == 0;
+    }
+#endif
+    return false;
+}
+
+/* At port 80 nothing is encrypted: only the relay in this board may use it. */
+static esp_err_t h_door(httpd_req_t *req) {
+    if (!from_here(req)) return h_redir(req);
+    hold_t h;
+    h.fd = httpd_req_to_sockfd(req);
+    h.n = 0;
+    xSemaphoreTake(s_one, portMAX_DELAY);
+    s_hold = &h;
+    esp_err_t err = ((esp_err_t (*)(httpd_req_t *))req->user_ctx)(req);
+    s_hold = NULL;
+    if (!door_flush(&h)) err = ESP_FAIL;
+    mbedtls_platform_zeroize(h.b, sizeof(h.b));
+    xSemaphoreGive(s_one);
+    return err;
+}
+
+static const httpd_uri_t k_uris[] = {
+    { "/",                    HTTP_GET,  h_index,        NULL },
+    { "/api/auth",            HTTP_POST, h_auth,         NULL },
+    { "/api/logout",          HTTP_POST, h_logout,       NULL },
+    { "/api/status",          HTTP_GET,  h_status,       NULL },
+    { "/api/logs",            HTTP_GET,  h_logs,         NULL },
+    { "/api/diag",            HTTP_GET,  h_diag,         NULL },
+    { "/api/wifi",            HTTP_GET,  h_wifi,         NULL },
+    { "/api/wifi/scan",       HTTP_POST, h_wifi_scan,    NULL },
+    { "/api/wifi/connect",    HTTP_POST, h_wifi_connect, NULL },
+    { "/api/wifi/disconnect", HTTP_POST, h_wifi_disc,    NULL },
+    { "/api/wifi/forget",     HTTP_POST, h_wifi_forget,  NULL },
+    { "/api/peer",            HTTP_GET,  h_peer,         NULL },
+    { "/api/peer",            HTTP_POST, h_peer,         NULL },
+    { "/api/vpn",             HTTP_POST, h_vpn,          NULL },
+    { "/api/relay",           HTTP_POST, h_relay,        NULL },
+    { "/api/hotspot",         HTTP_GET,  h_hotspot_get,  NULL },
+    { "/api/hotspot",         HTTP_POST, h_hotspot_post, NULL },
+    { "/api/gh/releases",     HTTP_GET,  h_gh_rels,      NULL },
+    { "/api/gh/action",       HTTP_POST, h_gh_action,    NULL },
+    { "/api/settings",        HTTP_POST, h_settings,     NULL },
+    { "/api/files",           HTTP_GET,  h_files,        NULL },
+    { "/api/files/delete",    HTTP_POST, h_file_del,     NULL },
+    { "/api/pubkey",          HTTP_POST, h_pubkey,       NULL },
+    { "/api/system",          HTTP_POST, h_system,       NULL },
+    { "/api/fs/list",         HTTP_GET,  h_fs_list,      NULL },
+    { "/api/fs/index",        HTTP_GET,  h_fs_index,     NULL },
+    { "/api/fs/get",          HTTP_GET,  h_fs_get,       NULL },
+    { "/api/fs/put",          HTTP_POST, h_fs_put,       NULL },
+    { "/api/fs/op",           HTTP_POST, h_fs_op,        NULL },
+    { "/api/fs/save",         HTTP_POST, h_fs_save,      NULL },
+    { "/api/app/push",        HTTP_POST, h_app_push,     NULL },
+    { "/api/app/url",         HTTP_POST, h_app_url,      NULL },
+    { "/api/app/status",      HTTP_GET,  h_app_status,   NULL },
+    { "/api/app/action",      HTTP_POST, h_app_action,   NULL },
+    { "/api/nvs",             HTTP_GET,  h_nvs_get,      NULL },
+    { "/api/nvs",             HTTP_POST, h_nvs_post,     NULL },
+    { "/api/destruct",        HTTP_POST, h_destruct,     NULL },
+#if !RLP_HEADLESS
+    { "/api/screen",          HTTP_GET,  h_screen,       NULL },
+    { "/api/input",           HTTP_POST, h_input,        NULL },
+#endif
+};
+#define URI_COUNT (sizeof(k_uris) / sizeof(k_uris[0]))
+
+static esp_err_t add_uris(httpd_handle_t srv, esp_err_t (*first)(httpd_req_t *)) {
+    esp_err_t err = ESP_OK;
+    for (size_t i = 0; i < URI_COUNT && err == ESP_OK; ++i) {
+        const httpd_uri_t u = { k_uris[i].uri, k_uris[i].method, first, (void *)k_uris[i].handler };
+        err = httpd_register_uri_handler(srv, &u);
+        if (err != ESP_OK) rlp_log_event(RLP_LOG_ERR, "web", "URI register fail (%s): %s", u.uri, esp_err_to_name(err));
+    }
+    return err;
+}
+
 static void start_redirect_server(void) {
     if (s_redir_srv) return;
     httpd_config_t rcfg = HTTPD_DEFAULT_CONFIG();
     rcfg.server_port = 80;
     rcfg.ctrl_port = ESP_HTTPD_DEF_CTRL_PORT;
-    rcfg.stack_size = 3072;
-    rcfg.max_open_sockets = 2;
-    rcfg.max_uri_handlers = 1;
+    rcfg.stack_size = s_door ? 10240 : 3072;
+    rcfg.open_fn = door_open;
+    rcfg.max_open_sockets = s_door ? 3 : 2;
+    rcfg.max_uri_handlers = s_door ? URI_COUNT + 1U : 1U;
     rcfg.lru_purge_enable = true;
     rcfg.uri_match_fn = httpd_uri_match_wildcard;
 
@@ -2003,8 +2398,9 @@ static void start_redirect_server(void) {
         s_redir_srv = NULL;
         return;
     }
+    s_door_open = s_door;
     const httpd_uri_t redir_uri = { "/*", HTTP_GET, h_redir, NULL };
-    if (httpd_register_uri_handler(s_redir_srv, &redir_uri) != ESP_OK) {
+    if ((s_door && add_uris(s_redir_srv, h_door) != ESP_OK) || httpd_register_uri_handler(s_redir_srv, &redir_uri) != ESP_OK) {
         httpd_stop(s_redir_srv);
         s_redir_srv = NULL;
     }
@@ -2043,7 +2439,8 @@ static esp_err_t web_start_locked(void) {
     cfg.httpd.ctrl_port = ESP_HTTPD_DEF_CTRL_PORT + 1;
     cfg.httpd.stack_size = 10240;
     cfg.httpd.max_open_sockets = 3;
-    cfg.httpd.max_uri_handlers = 35;
+    cfg.user_cb = tls_event;
+    cfg.httpd.max_uri_handlers = URI_COUNT;
     cfg.httpd.lru_purge_enable = true;
 
     esp_err_t err = httpd_ssl_start(&s_srv, &cfg);
@@ -2054,52 +2451,11 @@ static esp_err_t web_start_locked(void) {
         return err;
     }
 
-    const httpd_uri_t uris[] = {
-        { "/",                    HTTP_GET,  h_index,        NULL },
-        { "/api/auth",            HTTP_POST, h_auth,         NULL },
-        { "/api/logout",          HTTP_POST, h_logout,       NULL },
-        { "/api/status",          HTTP_GET,  h_status,       NULL },
-        { "/api/logs",            HTTP_GET,  h_logs,         NULL },
-        { "/api/diag",            HTTP_GET,  h_diag,         NULL },
-        { "/api/wifi",            HTTP_GET,  h_wifi,         NULL },
-        { "/api/wifi/scan",       HTTP_POST, h_wifi_scan,    NULL },
-        { "/api/wifi/connect",    HTTP_POST, h_wifi_connect, NULL },
-        { "/api/wifi/disconnect", HTTP_POST, h_wifi_disc,    NULL },
-        { "/api/wifi/forget",     HTTP_POST, h_wifi_forget,  NULL },
-        { "/api/hotspot",         HTTP_GET,  h_hotspot_get,  NULL },
-        { "/api/hotspot",         HTTP_POST, h_hotspot_post, NULL },
-        { "/api/gh/releases",     HTTP_GET,  h_gh_rels,      NULL },
-        { "/api/gh/action",       HTTP_POST, h_gh_action,    NULL },
-        { "/api/settings",        HTTP_POST, h_settings,     NULL },
-        { "/api/files",           HTTP_GET,  h_files,        NULL },
-        { "/api/files/delete",    HTTP_POST, h_file_del,     NULL },
-        { "/api/pubkey",          HTTP_POST, h_pubkey,       NULL },
-        { "/api/system",          HTTP_POST, h_system,       NULL },
-        { "/api/fs/list",         HTTP_GET,  h_fs_list,      NULL },
-        { "/api/fs/index",        HTTP_GET,  h_fs_index,     NULL },
-        { "/api/fs/get",          HTTP_GET,  h_fs_get,       NULL },
-        { "/api/fs/put",          HTTP_POST, h_fs_put,       NULL },
-        { "/api/fs/op",           HTTP_POST, h_fs_op,        NULL },
-        { "/api/fs/save",         HTTP_POST, h_fs_save,      NULL },
-        { "/api/app/push",        HTTP_POST, h_app_push,     NULL },
-        { "/api/app/url",         HTTP_POST, h_app_url,      NULL },
-        { "/api/app/status",      HTTP_GET,  h_app_status,   NULL },
-        { "/api/app/action",      HTTP_POST, h_app_action,   NULL },
-        { "/api/nvs",             HTTP_GET,  h_nvs_get,      NULL },
-        { "/api/nvs",             HTTP_POST, h_nvs_post,     NULL },
-        { "/api/destruct",        HTTP_POST, h_destruct,     NULL },
-        { "/api/screen",          HTTP_GET,  h_screen,       NULL },
-        { "/api/input",           HTTP_POST, h_input,        NULL },
-    };
-    for (size_t i = 0; i < sizeof(uris) / sizeof(uris[0]); ++i) {
-        err = httpd_register_uri_handler(s_srv, &uris[i]);
-        if (err != ESP_OK) {
-            rlp_log_event(RLP_LOG_ERR, "web", "URI register fail (%s): %s",
-                          uris[i].uri, esp_err_to_name(err));
-            rlp_web_stop();
-            s_srv_fail_us = now;
-            return err;
-        }
+    err = add_uris(s_srv, h_one);
+    if (err != ESP_OK) {
+        rlp_web_stop();
+        s_srv_fail_us = now;
+        return err;
     }
 
     s_srv_fail_us = 0;
@@ -2114,6 +2470,17 @@ static esp_err_t web_start_locked(void) {
     rlp_web_tls_get_fp_short(fp_short);
     rlp_log_event(RLP_LOG_INFO, "web", "Web UI live at https://%s/ (cert %s)", ip, fp_short);
     return ESP_OK;
+}
+
+void rlp_web_relay_door(bool open) {
+    if (!s_srv_lock || (open == s_door && (!s_redir_srv || s_door_open == open))) return;
+    xSemaphoreTakeRecursive(s_srv_lock, portMAX_DELAY);
+    s_door = open;
+    if (s_redir_srv && s_door_open != open && httpd_stop(s_redir_srv) == ESP_OK) {
+        s_redir_srv = NULL;
+        start_redirect_server();
+    }
+    xSemaphoreGiveRecursive(s_srv_lock);
 }
 
 esp_err_t rlp_web_start(void) {

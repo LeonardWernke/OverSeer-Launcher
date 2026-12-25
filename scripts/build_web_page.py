@@ -20,8 +20,9 @@ HEADER = WEB / "web_page.h"
 APPS = ROOT / "catalog" / "apps.json"
 APP_HEADER = ROOT / "firmware" / "core" / "app_manager" / "app_info_table.h"
 APP_LIST_HOST = "https://api.launcherhub.net"
-SEARCH_HOST = "https://api.github.com"
+SEARCH_HOST = "https://api.github.com https://gitlab.com https://archive.org https://registry.npmjs.org https://data.jsdelivr.com"
 VIEWER = ROOT / "tools" / "app_screen.html"
+RELAY = ROOT / "relay"
 
 
 def read_apps() -> list:
@@ -114,6 +115,30 @@ def csp(page: bytes) -> str:
             f"img-src data:; connect-src 'self' {APP_LIST_HOST} {SEARCH_HOST}; base-uri 'none'; form-action 'none'; frame-ancestors 'none'")
 
 
+def relay_page(page: bytes) -> bytes:
+    """The same page for relay/: one file that reaches the board through a relay instead of directly."""
+    def put(old: bytes, new: bytes) -> None:
+        nonlocal page
+        if page.count(old) != 1:
+            raise SystemExit(f"The page must have exactly one {old.decode()}")
+        page = page.replace(old, new)
+    script = b"\n".join((RELAY / n).read_bytes().replace(b"\r\n", b"\n").rstrip() for n in ("page.js", "start.js"))
+    put(b"r=await fetch(u,o)", b"r=await RELAY.fetch(u,o)")
+    put(b"new XMLHttpRequest()", b"new RELAY.XHR()")
+    put(b'text("rname",', b'["rlink","rlive","rback"].forEach(i=>show(i,false));text("rname",')
+    put(b'show("rlive",!mon);show("rnet",!!net);show("rnett",!!net);', b"")
+    put(b'<main class="in">\n', b'''<main class="in">
+<div class="c" id="rl"><p id="rlm" role="status"></p><form id="rlf" hidden><label class="f"><span>Link to the board</span><input id="rlk" type="password" autocomplete="off" spellcheck="false"></label>
+<label class="k"><input id="rlr" type="checkbox">Keep the link in this browser</label><button class="b a">Connect</button></form><button class="b" id="rlw" hidden>Another board</button></div>
+''')
+    put(b"</style>", b"body.away #login,body.away #off{display:none!important}\n</style>")
+    put(b"<script>", b"<script>\n" + script + b"\n")
+    rule = csp(page).split("; frame-ancestors")[0].replace("connect-src 'self'", "connect-src wss: ws:")
+    put(b"<title>", f'<meta http-equiv="Content-Security-Policy" content="{rule}">\n<title>'.encode())
+    page.decode("ascii")
+    return page
+
+
 def packed(page: bytes) -> bytes:
     """zopfli (pip install zopfli) finds shorter codes for the same gzip format: 1.2 KB less flash."""
     try:
@@ -129,6 +154,7 @@ def main() -> None:
     VIEWER.parent.mkdir(exist_ok=True)
     VIEWER.write_bytes(read_viewer())
     page = read_page()
+    (RELAY / "page.html").write_bytes(relay_page(page))
     data = packed(page)
     rows = [", ".join(f"0x{b:02x}" for b in data[i:i + 20]) for i in range(0, len(data), 20)]
     HEADER.write_text(

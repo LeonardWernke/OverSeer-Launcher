@@ -1,10 +1,10 @@
-# SECURITY_MODEL.md — OverSeer Foundation v1.0
+# Security model — OverSeer Foundation v1.0
 
-## Threat Model & Boundaries
+## Threat model & boundaries
 - **In scope:** Unauthorized LAN Web UI access, passive eavesdropping on the LAN, spoofed/corrupted/downgraded OTA firmware, compromised/revoked signing keys, accidental cross-repo updates (`RLPhantom24`), captive-portal HTTP injection, interrupted writes/power loss, accidental deletion of critical system files, and leaving credentials behind when giving away a board.
 - **Out of scope / deferred:** Physical attacker with UART/SPI flash access. ESP32 Secure Boot v2 and Flash Encryption are **NOT enabled** because they burn irreversible eFuses; flash contents are readable with physical access. The optional [secrets vault](#secrets-vault) encrypts saved secrets, within the limits listed there. See [KEY_PROVISIONING.md](KEY_PROVISIONING.md). Do not expose the device to the public internet.
 
-## Transport & Remaining Limits (Honesty)
+## Transport & remaining limits (honesty)
 - **HTTPS on port 443:** The embedded `esp_https_server` serves the entire Web UI and API over TLS using a per-device self-signed ECDSA P-256 certificate (`rlp_tls` NVS namespace, generated with mbedTLS entropy + `ctr_drbg` while Wi-Fi runs). TLS session tickets are off. The server never falls back to plain HTTP.
 - **Port 80 redirect only:** A second tiny HTTP server on port 80 only responds `301 Moved Permanently` to `https://<device-ip>/` using the IP from `rlp_net_get_status()` (never from the `Host` header). It reads no bodies and exposes no API.
 - **Remaining limits:**
@@ -13,7 +13,7 @@
   - Admin access relies on a **6-digit PIN** (or up to 12 digits; the fifth wrong one in a row locks that device out for 60 s, doubling up to an hour; all devices together have 20 tries; the PIN is in RAM and changes on reboot).
   - **Flash contents are readable with physical access** (Secure Boot v2 and Flash Encryption are off). With the [secrets vault](#secrets-vault) on, the saved secrets in it are encrypted.
 
-## Controls Implemented
+## Controls implemented
 1. **Firmware Authenticity & Integrity:**
    - Outbound HTTPS with Mozilla CA bundle (`MAX_CERTS=200`, SNTP time sync, no insecure bypasses).
    - `Content-Type: text/html` rejected on JSON endpoints (captive-portal protection).
@@ -25,11 +25,11 @@
    - `RLP_SIG_REVOKED_KEY` blocks updates signed by keys listed in NVS `rlp_keys/revoked` (note: no UI/API exists yet to populate that list at runtime; see [KEY_PROVISIONING.md](KEY_PROVISIONING.md)).
 2. **Protected Key Provisioning & Trust-Reset Protection:**
    - Web UI `POST /api/pubkey` validates P-256 curve strictly, blocks revoked keys, blocks duplicate active keys, and writes atomically via `/storage/pending_pub.tmp` -> `pending_pub.pem`.
-   - Active `/storage/release_pub.pem` can **only** be replaced via physical LCD **Approve** under **Settings > Launcher update**.
+   - Active `/storage/release_pub.pem` can **only** be replaced via physical LCD **Approve** under **Settings > System > Launcher update**.
    - Approval performs a non-destructive backup swap (`release_pub.pem` -> `release_pub.bak` first); `rlp_crypto_recover_key_files()` restores `release_pub.bak` if power fails mid-swap.
    - Normal OTA firmware updates never modify `/storage/release_pub.pem`.
 3. **Web UI Authorization & Headers:**
-   - Per-boot random 6-digit Admin PIN (`rlp_vault_fill_random()`), or optional custom PIN of 6 to 12 digits in `rlp_sec/web_pin`, displayed only on the physical LCD (**Settings > Web access**). The PIN is **never** printed on serial/UART0, persisted to `boot.log`, or returned by any API.
+   - Per-boot random 6-digit Admin PIN (`rlp_vault_fill_random()`), or optional custom PIN of 6 to 12 digits in `rlp_sec/web_pin`, displayed only on the physical LCD (**Settings > Connection > Web access**). The PIN is **never** printed on serial/UART0, persisted to `boot.log`, or returned by any API.
    - `POST /api/auth` issues 128-bit random `token` + `csrf` (`1800 s` TTL, max 2 sessions, constant-time compare).
    - Rate limiter locks `POST /api/auth` (`HTTP 429`) for one IP address for `60 s` after its fifth wrong PIN in a row, and twice as long after each further one, up to an hour (8 addresses, in RAM). From the 20th wrong PIN of all addresses together, everybody waits in the same way. That count is kept in NVS, so after a reboot the wait starts again. More addresses give at most 48 tries on the first day and 24 on each further one.
    - Sensitive `GET`s (`/api/logs`, `/api/diag`, `/api/files`, `/api/wifi`, `/api/gh/releases`) require `X-RLP-Token`; ALL state-changing `POST`s require both `X-RLP-Token` and `X-RLP-CSRF`.
@@ -40,7 +40,7 @@
 4. **Stored Credentials & Physical Wipe:**
    - Optional GitHub PAT and custom Web PIN live in isolated NVS namespace `rlp_sec` (write-only, omitted from backups/logs/API).
    - Wi-Fi driver storage is forced to `WIFI_STORAGE_RAM`, and any legacy `nvs.net80211` namespace is erased once before `esp_wifi_init()`.
-   - **Wipe device** exists **only** on the physical LCD (**Settings > Advanced**, two-tap confirmation, never exposed in the Web UI). It refuses during a firmware download, erases and verifies `nvs`, `seerfs` and the app space (installed app and its data), leaves `otadata`, the launcher slot, `phy_init`, and the SD card untouched, and restarts.
+   - **Wipe device** exists **only** on the physical LCD (**Settings > Security**, two-tap confirmation, never exposed in the Web UI). It refuses during a firmware download, erases and verifies `nvs`, `seerfs` and the app space (installed app and its data), leaves `otadata`, the launcher slot, `phy_init`, and the SD card untouched, and restarts.
    - **Self-destruct** (`destruct.c`) is off until a code is set at the screen. The code is stored as salted PBKDF2-HMAC-SHA256 (4096 rounds). Each try is saved to flash before it is checked, so a power cut gives no extra tries; after five wrong ones it locks for 60 s, doubling up to an hour.
    - `POST /api/destruct` needs a session, the CSRF token and the code, and `fire` also needs **Web page may erase**, which only the screen can set. The web server cannot start the wipe itself: it sets a request that the UI task carries out.
    - **Lock:** a flag in the same record. `lock` over the web needs a session and the CSRF token but no code; `unlock` needs the code too and counts wrong tries in the same way. While the board is locked, every other request of the web page is refused at one place (`require_auth()`), `ui_open_view()` opens nothing but the lock screen, and `rlp_update_start_other_slot()` refuses to start an app. The flag is read before the first screen in every start mode.
@@ -49,7 +49,7 @@
    - **Limits:** the lock protects the launcher, not the flash: over USB the board can be read, erased and flashed, and the SD card can be taken out. A short code can be guessed offline by someone who copied the flash. The dead man's switch runs only in the launcher. Its clock comes from unauthenticated NTP: someone who controls the network can move the clock forward and start the 15 minute countdown early, or keep it back, in which case only the time switched on counts.
    - **Live screen** (`live_view.c`): `GET /api/screen` needs a session, `POST /api/input` also the CSRF token, and the setting for both can only be changed at the board. Taps from the web page are marked. What the web page must not do (unsigned apps, keys, wipe, calibration, self-destruct) checks that mark with `ui_at_board()`. No picture is sent while a password field has text or a self-destruct screen is open, and those screens ignore web input.
    - **Search and downloads:** the page may contact only the board, `api.launcherhub.net` and `api.github.com` (Content-Security-Policy). Names from outside go through `textContent`. The board itself checks every download again: `https://` only, a plain file name with an ending from a fixed list (`rlp_dll_file_ok()`), always into `/downloads`, never over an existing file. The same check applies to the download list on the card. Installing still needs **Unsigned apps**.
-   - **App monitor** (`monitor/`): added only when the owner switched it on. It runs in RTC memory as a non-maskable interrupt, takes nothing from the network and accepts six single letters over USB, and positions of a finger if **Apps: touch** was on during the install. Whoever holds the cable can see the picture, end the app and with touch use it; they could flash the board, too. It is no protection against a hostile app: an app has full access to the chip and could remove the monitor. RESET is the way out then.
+   - **App monitor** (`monitor/`): added only when the owner switched it on. It runs in RTC memory as a non-maskable interrupt, takes nothing from the network and accepts six single letters over USB, and positions of a finger if **Apps: Touch** was on during the install. Whoever holds the cable can see the picture, end the app and with touch use it; they could flash the board, too. It is no protection against a hostile app: an app has full access to the chip and could remove the monitor. RESET is the way out then.
    - **Wi-Fi module** (`app_net/`): added only when the owner chose it. It listens on port 8089 in the network of the app. The picture and the six letters need a key of 132 random bits, which is new for each install, stands in the app's flash and is shown to the signed-in owner. Each viewer gets a session key (HChaCha20 of the key and 16 random bytes of the module, used once), and picture and letters go through ChaCha20-Poly1305 (`app_net/crypt.h`). The key itself is never sent, and recorded requests do nothing when sent again. The page comes over plain HTTP: whoever can only read the traffic learns nothing but its amount and timing, but whoever can change it could send another page and get the key. A recording can be read later by somebody who gets the key, for example from the app's flash. The app itself can read the key, too.
    - **`scripts/app_screen.py`** listens on `127.0.0.1`. With `--lan` it listens in the network. The picture and the commands are encrypted with the key in the address, the page itself is not. The stream and every command need a random key in a request header, so other web sites cannot use them.
    - Default repository is empty (`""`/`""`), `auto_check_updates` defaults to `0`, and `RLPhantom24` is explicitly blocked.
@@ -63,6 +63,11 @@
 5. **Deleted secrets and damaged settings:**
    - Forgetting a network, or changing the token, the PIN or the hotspot password, sets a mark. The next start overwrites deleted entries of NVS with zeros, also with the vault off.
    - If NVS cannot be opened but holds settings of OverSeer, nothing is erased. The start check fails and the board stays in Recovery without a network until **Erase settings** is tapped twice at the board. This also deletes the lock code, so it is no protection against somebody who holds the board.
+6. **Relay (off by default):**
+   - The link holds 256 random bits. The name of the room at the relay is made from them with HMAC-SHA256, so the relay cannot go back from the name to the key.
+   - Each visit gets two new AES-256 keys, one for each direction, from the secret and 16 random bytes of each side. The board proves that it has the secret before the browser sends anything. Messages are sealed with AES-256-GCM and numbered: a changed, repeated or missing one ends the visit.
+   - The requests end at the board's own web server, over a connection inside the chip. PIN, sessions and the count of wrong PINs are the same as at home. The same port from outside the chip still only points to HTTPS.
+   - **Not protected:** a relay can cut the connection, count bytes and hand out a changed page (open `relay/page.html` from your disk against that). There is no forward secrecy: with the link, a recording can be read later. The browser cannot tell a relay visitor's address to the board, so all visitors share one count of wrong PINs.
 
 ## Secrets vault
 Off by default. **Not tested on a board yet**; checked on the PC with the real mbedTLS and, for the cleaning of the settings area, with the NVS code of ESP-IDF.
@@ -94,7 +99,7 @@ Off by default. **Not tested on a board yet**; checked on the PC with the real m
 - **While the vault is open, its key is in the memory of the chip.** Someone who holds the running board may be able to restart it into the USB loader without switching it off, and read that memory. This has not been tried. Lock the vault or cut the power before you leave the board alone.
 - **A fake launcher can steal the passphrase.** Without Secure Boot, anyone with USB access, and any installed app, can replace OverSeer with a copy that records what you type. After the board was out of your hands, do not enter the passphrase before you have checked it with `scripts/check_board.py` or flashed OverSeer again.
 - **A weak passphrase can be guessed offline.** Whoever copied the flash can try passphrases on fast computers, without the waiting time. About one second on this small chip is far less than that on a PC. Only a long random passphrase helps.
-- **The key for the Wi-Fi picture of an app** stands readable in that app, because the app needs it while OverSeer does not run. It opens only that picture, the letters of the monitor and, if **Apps: touch** was on, the touch screen of the app, no password and not OverSeer. With touch, whoever has the address can do in the app what somebody at the board can do. Positions are encrypted like the letters, and a recorded one does nothing.
+- **The key for the Wi-Fi picture of an app** stands readable in that app, because the app needs it while OverSeer does not run. It opens only that picture, the letters of the monitor and, if **Apps: Touch** was on, the touch screen of the app, no password and not OverSeer. With touch, whoever has the address can do in the app what somebody at the board can do. Positions are encrypted like the letters, and a recorded one does nothing.
 - **Not encrypted:** apps and their data, files on the SD card that you do not [encrypt](#encrypted-files-on-the-sd-card), all settings that are not secret, trusted public keys, the certificate, and the log. The lengths of most records are fixed, but the names of the records are readable.
 - Apps cannot read the secrets, but they can delete or damage the vault, put back an older copy of it, or reset the count of wrong tries.
 - A flash copy made **before** the vault was turned on holds the plaintext, and one made before a change opens with the old passphrase. Change the passwords themselves if that matters. That also applies to backups that `migrate_layout.py` saved on a PC.

@@ -26,6 +26,13 @@ from cryptography.hazmat.primitives.asymmetric import ec
 ROOT = Path(__file__).resolve().parents[1]
 BIN_SRC = ROOT / ".pio" / "build" / "cyd_2432s024r_phase1" / "firmware.bin"
 PIO_EXE = Path.home() / ".pio-venv" / "Scripts" / "pio.exe"
+# Build, name of the board in the manifest, start of the file names. Launchers for an ESP32 with a screen take
+# every .bin and .sig file with "overseer" or "core" in its name, so these files must be called something else.
+MORE = [
+    ("esp32s3", "ESP32-S3", "esp32-s3"),
+    ("headless", "ESP32-HEADLESS", "esp32-headless"),
+    ("headless_s3", "ESP32-S3-HEADLESS", "esp32-s3-headless"),
+]
 DRILL_MARKER = b"RLP_DRILL_BUILD"
 
 
@@ -41,6 +48,7 @@ def main() -> int:
     ap.add_argument("--key", help="Path to offline ECDSA P-256 private PEM (never copied to release/)")
     ap.add_argument("--out-dir", default=str(ROOT / "release"))
     ap.add_argument("--skip-build", action="store_true")
+    ap.add_argument("--all-boards", action="store_true", help="also the ESP32-S3 and the boards without a screen; build them first")
     ap.add_argument("--notes", default="OverSeer Foundation release bundle.")
     args = ap.parse_args()
 
@@ -102,6 +110,21 @@ def main() -> int:
         sig_path = out_dir / "firmware.bin.sig"
         pub.verify(sig_path.read_bytes(), fw_dst.read_bytes(), ec.ECDSA(hashes.SHA256()))
 
+    # The same for the other kinds of boards
+    for env, board, name in MORE if args.all_boards else []:
+        src = ROOT / ".pio" / "build" / env / "firmware.bin"
+        assert src.is_file(), f"Not built: {env}"
+        blob = src.read_bytes()
+        assert DRILL_MARKER not in blob, f"ABORT: drill firmware: {env}"
+        assert blob[0x30:0x50].split(b"\x00", 1)[0].decode("ascii", "replace") == args.version, f"ABORT: {env} has another version"
+        dst = out_dir / f"{name}.fw"
+        shutil.copy2(src, dst)
+        cmd = [sys.executable, str(ROOT / "scripts" / "generate_manifest.py"), "--bin", str(dst), "--version", args.version,
+               "--build", str(args.build), "--channel", args.channel, "--board", board, "--sig", f"{name}.fwsig", "--out", str(out_dir / f"{name}.json")]
+        subprocess.check_call(cmd + (["--key", args.key] if args.key else []), cwd=str(ROOT))
+        if args.key:
+            pub.verify((out_dir / f"{name}.fwsig").read_bytes(), blob, ec.ECDSA(hashes.SHA256()))
+
     # 6. Write RELEASE_NOTES.md
     man = json.loads((out_dir / "manifest.json").read_text())
     (out_dir / "RELEASE_NOTES.md").write_text(
@@ -126,7 +149,7 @@ def main() -> int:
         if p.is_file() and p.name != "SHA256SUMS":
             assert "priv" not in p.name.lower(), f"ABORT: private key name detected in release/: {p.name}"
             blob = p.read_bytes()
-            if p.suffix != ".bin":
+            if p.suffix not in (".bin", ".fw"):
                 assert b"PRIVATE KEY" not in blob, f"ABORT: PRIVATE KEY header found in {p.name}"
             if priv_marker and len(priv_marker) >= 16:
                 assert priv_marker not in blob, f"ABORT: private key material found in {p.name}"

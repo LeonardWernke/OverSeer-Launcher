@@ -48,6 +48,13 @@ evs.pointerup(ev(0,0,2));evs.pointercancel(ev(0,0));await pause(200);assert.equa
 sent=[];ways.view.touch=false;evs.pointerdown(ev(11,21));evs.pointerup(ev(11,21));way=null;evs.pointerdown(ev(11,21));await pause(150);assert.equal(sent.length,0);
 /* A way that fails does not block the next one */
 way={view:{touch:true},send(){throw Error("closed")}};evs.pointerdown(ev(11,21));evs.pointerup(ev(11,21));await pause(250);
+/* A finger comes as touch events. The pointer events of the same finger do not count twice, and Safari may not take it over. */
+sent=[];way=ways;ways.view.touch=true;let stopped=0;const fing=(x,y,id=0)=>({changedTouches:[{identifier:id,clientX:x,clientY:y}],cancelable:true,preventDefault(){stopped++}}),same=(x,y)=>Object.assign(ev(x,y,9),{pointerType:"touch"});
+evs.pointerdown(same(11,21));evs.touchstart(fing(11,21));evs.touchstart(fing(200,200,1));evs.touchmove(fing(211,221));evs.pointercancel(same(11,21));await pause(150);
+assert.equal(sent[0][2],1);assert.notEqual(sent[sent.length-1][2],0,"the browser's pointercancel does not end the touch");
+evs.touchend(fing(200,200,1));evs.touchend(fing(211,221));await pause(250);assert.equal(sent[sent.length-1][2],0);assert(stopped>=4);
+{const n=sent.length;evs.pointerdown(ev(11,21));evs.pointerup(ev(11,21));await pause(250);assert.equal(sent.length,n+2,"the mouse works after a finger")}
+sent=[];ways.view.touch=false;stopped=0;evs.touchstart(fing(11,21));evs.touchmove(fing(11,90));assert.equal(stopped,0,"without control the page scrolls");
 /* Full screen: the picture is in the middle */
-way=ways;ways.view.touch=true;cvs.clientWidth=1000;evs.pointerdown(ev(11+180+2,21));evs.pointerup(ev(0,0));await pause(200);assert.deepStrictEqual(sent[0].slice(0,3),[1,0,1]);
+sent=[];way=ways;ways.view.touch=true;cvs.clientWidth=1000;evs.pointerdown(ev(11+180+2,21));evs.pointerup(ev(0,0));await pause(200);assert.deepStrictEqual(sent[0].slice(0,3),[1,0,1]);
 console.log("ALL PAGE MONITOR TESTS PASSED!")})().catch(e=>{console.error(e);process.exit(1)});

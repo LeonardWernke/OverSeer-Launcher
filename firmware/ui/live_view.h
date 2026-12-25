@@ -8,7 +8,10 @@
 #include <stdbool.h>
 #include <stddef.h>
 #include <stdint.h>
+#include "board.h"
+#if !RLP_HEADLESS
 #include "lvgl.h"
+#endif
 
 typedef enum { RLP_LIVE_OFF = 0, RLP_LIVE_VIEW, RLP_LIVE_CONTROL } rlp_live_mode_t; /* RLP_PREF_LIVE */
 typedef enum {
@@ -18,6 +21,7 @@ typedef enum {
     RLP_LIVE_BUSY,    /* No answer from the user interface */
 } rlp_live_state_t;
 
+#if !RLP_HEADLESS
 void rlp_live_init(void);
 
 /* ---- UI task ---- */
@@ -31,6 +35,7 @@ bool rlp_live_is_down(void);
 /* The last touch or key came from the web page. */
 bool rlp_live_from_web(void);
 void rlp_live_service(void);
+#endif
 
 /* ---- Web server task ---- */
 

@@ -14,11 +14,13 @@
 #include "hardware_manager/hardware_manager.h"
 #include "logging_manager/logging_manager.h"
 #include "network_manager/network_manager.h"
+#include "network_manager/peer.h"
 #include "pad.h"
 #include "rlp_brand.h"
 #include "app_manager/app_prefs.h"
 #include "system_manager/clock.h"
 #include "system_manager/destruct.h"
+#include "system_manager/services.h"
 #include "system_manager/system_manager.h"
 #include "touchscreen/xpt2046_driver.h"
 #include "ui_text.h"
@@ -29,10 +31,10 @@
 
 /* Exactly four flat presets; text, muted and accent_fg keep >= 4.5:1 contrast. */
 static const ui_palette_t k_presets[] = {
-    { "Dark",          0x0B0F14U, 0x151C26U, 0x22D3EEU, 0xF1F5F9U, 0x94A3B8U, 0x2B3748U, 0x0B0F14U },
-    { "Light",         0xF1F5F9U, 0xFFFFFFU, 0x0369A1U, 0x0F172AU, 0x475569U, 0xCBD5E1U, 0xFFFFFFU },
-    { "Amber",         0x120D06U, 0x20180BU, 0xF59E0BU, 0xFEF3C7U, 0xD6B485U, 0x4A371CU, 0x120D06U },
-    { "High contrast", 0x000000U, 0x0A0A0AU, 0xFFFF00U, 0xFFFFFFU, 0xD4D4D8U, 0xFFFFFFU, 0x000000U },
+    { "Dark",          0x0B0F14U, 0x151C26U, 0x22D3EEU, 0xF1F5F9U, 0x94A3B8U, 0x2B3748U, 0x0B0F14U, 0U },
+    { "Light",         0xF1F5F9U, 0xFFFFFFU, 0x0369A1U, 0x0F172AU, 0x475569U, 0xCBD5E1U, 0xFFFFFFU, 0U },
+    { "Amber",         0x120D06U, 0x20180BU, 0xF59E0BU, 0xFEF3C7U, 0xD6B485U, 0x4A371CU, 0x120D06U, 0U },
+    { "High contrast", 0x000000U, 0x0A0A0AU, 0xFFFF00U, 0xFFFFFFU, 0xD4D4D8U, 0xFFFFFFU, 0x000000U, 0U },
 };
 
 /* Shared single-threaded scratch buffers (keeps stack frames well below 1536 B). */
@@ -100,9 +102,6 @@ static lv_obj_t *s_mh_pct = NULL;
 static lv_obj_t *s_mh_msg = NULL;
 
 static bool      s_wipe_failed      = false;
-static bool      s_boot_held        = false;
-static bool      s_boot_hold_blocked = false;
-static uint32_t  s_boot_hold_start  = 0;
 static uint32_t  s_last_tick        = 0;
 static uint32_t  s_last_act_ms      = 0;
 static bool      s_dimmed           = false;
@@ -112,10 +111,8 @@ static lv_obj_t *s_wake_guard       = NULL;
 static bool      s_prev_touch_down  = false;
 
 static bool      s_auto_checked     = false;
-static uint8_t   s_dl_ticks         = 0;
 static uint8_t   s_slow_ticks       = 0;
 
-static bool      s_hs_active        = false;
 static volatile bool s_sync_display = false;
 
 void ui_autostart_cancel(void) {
@@ -129,17 +126,39 @@ const ui_palette_t *ui_presets(size_t *out_count) {
     return k_presets;
 }
 
-ui_palette_t ui_pal(void) {
+int ui_preset_idx(void) {
     const rlp_config_t *cfg = rlp_cfg_get();
-    if (cfg) {
-        for (size_t i = 0; i < sizeof(k_presets) / sizeof(k_presets[0]); ++i) {
-            if ((cfg->theme_bg & 0xFFFFFFU) == k_presets[i].bg &&
-                (cfg->theme_accent & 0xFFFFFFU) == k_presets[i].accent) {
-                return k_presets[i];
-            }
+    for (size_t i = 0; cfg && i < sizeof(k_presets) / sizeof(k_presets[0]); ++i) {
+        if ((cfg->theme_bg & 0xFFFFFFU) == k_presets[i].bg && (cfg->theme_surface & 0xFFFFFFU) == k_presets[i].surface &&
+            (cfg->theme_accent & 0xFFFFFFU) == k_presets[i].accent && (cfg->theme_text & 0xFFFFFFU) == k_presets[i].text) {
+            return (int)i;
         }
     }
-    return k_presets[0];
+    return -1;
+}
+
+/* Own colours from the web page. The other colours follow from them, and all text stays readable. */
+static ui_palette_t custom_pal(const rlp_config_t *cfg) {
+    ui_palette_t p = { .name = "Custom" };
+    p.bg = cfg->theme_bg & 0xFFFFFFU;
+    p.surface = cfg->theme_surface & 0xFFFFFFU;
+    p.text = rlp_ui_readable(cfg->theme_text & 0xFFFFFFU, p.bg, p.surface, 70U);
+    p.accent = rlp_ui_readable(cfg->theme_accent & 0xFFFFFFU, p.bg, p.surface, 45U);
+    p.muted = rlp_ui_readable(rlp_ui_mix_rgb(p.surface, p.text, 65U), p.bg, p.surface, 45U);
+    p.border = rlp_ui_mix_rgb(p.surface, p.text, 20U);
+    p.accent_fg = rlp_ui_readable(p.bg, p.accent, p.accent, 45U);
+    return p;
+}
+
+ui_palette_t ui_pal(void) {
+    const rlp_config_t *cfg = rlp_cfg_get();
+    ui_palette_t p = k_presets[0];
+    if (cfg) {
+        const int i = ui_preset_idx();
+        p = i >= 0 ? k_presets[i] : custom_pal(cfg);
+    }
+    p.line = rlp_ui_readable(rlp_ui_mix_rgb(p.surface, p.text, 45U), p.bg, p.surface, 32U);
+    return p;
 }
 
 bool ui_is_big(void) {
@@ -163,14 +182,7 @@ lv_coord_t ui_disp_h(void) {
 
 bool ui_is_tall(void) { return ui_disp_h() > ui_disp_w(); }
 
-uint32_t ui_mix_rgb(uint32_t a, uint32_t b, uint8_t pct_b) {
-    uint32_t ar = (a >> 16) & 0xFFU, ag = (a >> 8) & 0xFFU, ab = a & 0xFFU;
-    uint32_t br = (b >> 16) & 0xFFU, bg = (b >> 8) & 0xFFU, bb = b & 0xFFU;
-    uint32_t r = (ar * (100U - pct_b) + br * pct_b) / 100U;
-    uint32_t g = (ag * (100U - pct_b) + bg * pct_b) / 100U;
-    uint32_t bl = (ab * (100U - pct_b) + bb * pct_b) / 100U;
-    return (r << 16) | (g << 8) | bl;
-}
+uint32_t ui_mix_rgb(uint32_t a, uint32_t b, uint8_t pct_b) { return rlp_ui_mix_rgb(a, b, pct_b); }
 
 char ui_ascii_upper(char c) {
     return (c >= 'a' && c <= 'z') ? (char)(c - ('a' - 'A')) : c;
@@ -244,7 +256,7 @@ void ui_set_san_fmt(lv_obj_t *lbl, const char *fmt, ...) {
 
 void ui_note(lv_obj_t *lbl) {
     lv_label_set_long_mode(lbl, LV_LABEL_LONG_DOT);
-    lv_obj_set_height(lbl, (ui_is_tall() ? 2 : 1) * lv_font_get_line_height(&lv_font_montserrat_12));
+    lv_obj_set_height(lbl, (ui_is_tall() ? 2 : 1) * lv_font_get_line_height(UI_FONT_S));
 }
 
 void ui_one_line(lv_obj_t *lbl, const lv_font_t *font) {
@@ -272,18 +284,24 @@ bool ui_at_board(void) {
 void ui_show_toast(const char *msg) {
     rlp_ui_text_sanitize(s_toast, sizeof(s_toast), msg ? msg : "");
     s_toast_at = lv_tick_get();
-    s_toast_until = s_toast_at + 3500U;
+    /* Up to two days are "until somebody touches the screen", see rlp_app_ui_tick() */
+    static const uint32_t kShow[3] = { 3500U, 10000U, 172800000U };
+    s_toast_until = s_toast_at + kShow[rlp_pref_get(RLP_PREF_MSG_TIME) % 3U];
     sync_toast_ui();
 }
 
 void ui_disarm_confirm(void) {
     if (s_arm_btn && lv_obj_is_valid(s_arm_btn)) {
+        const ui_palette_t p = ui_pal();
         lv_obj_set_style_bg_color(s_arm_btn, lv_color_hex(s_arm_orig_bg), 0);
+        lv_obj_set_style_border_color(s_arm_btn, lv_color_hex(s_arm_orig_bg == p.surface ? p.line : s_arm_orig_bg), 0);
         lv_obj_t *lbl = lv_obj_get_child(s_arm_btn, 0);
         if (lbl) {
             lv_obj_set_style_text_color(lbl, lv_color_hex(s_arm_orig_fg), 0);
             ui_set_san(lbl, s_arm_orig_txt);
         }
+        lbl = lv_obj_get_child(s_arm_btn, 1);
+        if (lbl) lv_obj_set_style_text_color(lbl, lv_color_hex(p.muted), 0);
     }
     s_arm_btn = NULL;
     s_arm_until = 0;
@@ -300,7 +318,7 @@ bool ui_confirm_tap(lv_event_t *e, uint32_t orig_bg, uint32_t orig_fg,
     }
     ui_disarm_confirm();
     s_arm_btn = btn;
-    s_arm_until = now + 4000U;
+    s_arm_until = now + (rlp_pref_get(RLP_PREF_MSG_TIME) ? 12000U : 4000U);
     s_arm_orig_bg = orig_bg;
     s_arm_orig_fg = orig_fg;
     lv_obj_t *lbl = lv_obj_get_child(btn, 0);
@@ -309,7 +327,10 @@ bool ui_confirm_tap(lv_event_t *e, uint32_t orig_bg, uint32_t orig_fg,
         lv_obj_set_style_text_color(lbl, lv_color_hex(UI_DANGER_FG), 0);
         ui_set_san(lbl, confirm_txt ? confirm_txt : "Tap again");
     }
+    lbl = lv_obj_get_child(btn, 1); /* The value in a settings row */
+    if (lbl) lv_obj_set_style_text_color(lbl, lv_color_hex(UI_DANGER_FG), 0);
     lv_obj_set_style_bg_color(btn, lv_color_hex(UI_DANGER_BG), 0);
+    lv_obj_set_style_border_color(btn, lv_color_hex(UI_DANGER_BG), 0);
     if (toast_msg) ui_show_toast(toast_msg);
     return false;
 }
@@ -501,6 +522,7 @@ lv_obj_t *ui_panel(lv_obj_t *par, lv_coord_t x, lv_coord_t y,
     flat_base(o, p->surface, p->border, ui_is_big() ? 2 : 1);
     lv_obj_set_style_pad_all(o, 8, 0);
     lv_obj_add_event_cb(o, on_panel_draw, LV_EVENT_DRAW_POST, NULL);
+    lv_obj_add_flag(o, LV_OBJ_FLAG_USER_1); /* Nothing to press, see visit() in pad.c */
     return o;
 }
 
@@ -511,7 +533,7 @@ lv_obj_t *ui_btn(lv_obj_t *par, lv_coord_t x, lv_coord_t y,
     lv_obj_t *b = lv_btn_create(par);
     lv_obj_set_size(b, w, h);
     lv_obj_set_pos(b, x, y);
-    uint32_t bdr = (bg == p.accent || bg == UI_DANGER_BG) ? bg : p.border;
+    uint32_t bdr = (bg == p.accent || bg == UI_DANGER_BG) ? bg : p.line;
     flat_base(b, bg, bdr, ui_is_big() ? 2 : 1);
     lv_obj_set_style_bg_color(b, lv_color_hex(ui_mix_rgb(bg, p.text, 18)), LV_STATE_PRESSED);
     lv_obj_set_style_pad_all(b, 4, 0);
@@ -549,7 +571,13 @@ lv_obj_t *ui_btn_danger(lv_obj_t *par, lv_coord_t x, lv_coord_t y,
 void ui_disable_btn(lv_obj_t *b) {
     if (!b) return;
     lv_obj_add_state(b, LV_STATE_DISABLED);
-    lv_obj_set_style_bg_opa(b, LV_OPA_50, LV_STATE_DISABLED);
+    /* One look for all of them, whatever the button was: no fill, weak edge, text still readable */
+    const ui_palette_t p = ui_pal();
+    lv_obj_set_style_color_filter_opa(b, LV_OPA_TRANSP, LV_STATE_DISABLED);
+    lv_obj_set_style_bg_color(b, lv_color_hex(p.bg), LV_STATE_DISABLED);
+    lv_obj_set_style_border_color(b, lv_color_hex(p.border), LV_STATE_DISABLED);
+    lv_obj_t *l = lv_obj_get_child(b, 0);
+    if (l) lv_obj_set_style_text_color(l, lv_color_hex(ui_mix_rgb(p.bg, p.muted, 75)), 0);
 }
 
 lv_obj_t *ui_label(lv_obj_t *par, lv_coord_t x, lv_coord_t y, lv_coord_t w,
@@ -585,7 +613,7 @@ lv_obj_t *ui_row_btn(lv_obj_t *par, lv_coord_t x, lv_coord_t y,
     lv_obj_t *b = lv_btn_create(par);
     lv_obj_set_size(b, w, h);
     lv_obj_set_pos(b, x, y);
-    flat_base(b, p.surface, p.border, ui_is_big() ? 2 : 1);
+    flat_base(b, p.surface, p.line, ui_is_big() ? 2 : 1);
     lv_obj_set_style_bg_color(b, lv_color_hex(ui_mix_rgb(p.surface, p.accent, 22)), LV_STATE_PRESSED);
     lv_obj_set_style_pad_all(b, 0, 0);
     if (cb) lv_obj_add_event_cb(b, cb, LV_EVENT_CLICKED, ud);
@@ -609,21 +637,23 @@ lv_obj_t *ui_row_btn(lv_obj_t *par, lv_coord_t x, lv_coord_t y,
         lv_obj_clear_flag(tag, LV_OBJ_FLAG_CLICKABLE);
         lv_obj_align(tag, LV_ALIGN_RIGHT_MID, -6, 0);
         lv_obj_t *tl = lv_label_create(tag);
-        lv_obj_set_style_text_font(tl, &lv_font_montserrat_12, 0);
+        lv_obj_set_style_text_font(tl, UI_FONT_S, 0);
         lv_obj_set_style_text_color(tl, lv_color_hex(tfg), 0);
-        ui_one_line(tl, &lv_font_montserrat_12);
+        ui_one_line(tl, UI_FONT_S);
         ui_set_san(tl, r->tag);
         lv_obj_center(tl);
     }
 
     lv_coord_t tw = w - tx - (tag_w ? (tag_w + 14) : 10);
-    lv_obj_t *l1 = ui_label(b, tx, r->sub[0] ? 4 : ((h - 16) / 2), tw,
+    const lv_coord_t ih = h - 2 * lv_obj_get_style_border_width(b, 0); /* Two lines of 16 and 15, 2 apart */
+    const lv_coord_t ty = (ih - (r->sub[0] ? 33 : 16)) / 2;
+    lv_obj_t *l1 = ui_label(b, tx, ty, tw,
                             &lv_font_montserrat_14, p.text, r->title);
     ui_one_line(l1, &lv_font_montserrat_14);
     if (r->sub[0]) {
-        lv_obj_t *l2 = ui_label(b, tx, h - 18, tw,
-                                &lv_font_montserrat_12, p.muted, r->sub);
-        ui_one_line(l2, &lv_font_montserrat_12);
+        lv_obj_t *l2 = ui_label(b, tx, ty + 18, tw,
+                                UI_FONT_S, p.muted, r->sub);
+        ui_one_line(l2, UI_FONT_S);
     }
     return b;
 }
@@ -635,16 +665,16 @@ lv_obj_t *ui_value_row(lv_obj_t *par, lv_coord_t x, lv_coord_t y,
     lv_obj_t *b = lv_btn_create(par);
     lv_obj_set_size(b, w, h);
     lv_obj_set_pos(b, x, y);
-    flat_base(b, p.surface, p.border, ui_is_big() ? 2 : 1);
+    flat_base(b, p.surface, p.line, ui_is_big() ? 2 : 1);
     lv_obj_set_style_bg_color(b, lv_color_hex(ui_mix_rgb(p.surface, p.accent, 22)), LV_STATE_PRESSED);
     lv_obj_set_style_pad_all(b, 0, 0);
     if (cb) lv_obj_add_event_cb(b, cb, LV_EVENT_CLICKED, ud);
 
     /* The name must stay the first child: ui_confirm_tap() writes into it. */
     lv_obj_t *l1 = ui_label(b, 10, 0, 0, &lv_font_montserrat_14, p.text, name);
-    lv_obj_t *l2 = ui_label(b, 0, 0, 0, &lv_font_montserrat_12, p.muted, val ? val : "");
+    lv_obj_t *l2 = ui_label(b, 0, 0, 0, UI_FONT_S, p.muted, val ? val : "");
     const char *vt = lv_label_get_text(l2);
-    lv_coord_t vw = lv_txt_get_width(vt, strlen(vt), &lv_font_montserrat_12, 0, LV_TEXT_FLAG_NONE) + 2;
+    lv_coord_t vw = lv_txt_get_width(vt, strlen(vt), UI_FONT_S, 0, LV_TEXT_FLAG_NONE) + 2;
     if (vw > w / 2 - 20) vw = w / 2 - 20;
     lv_obj_set_width(l2, vw);
 
@@ -652,7 +682,7 @@ lv_obj_t *ui_value_row(lv_obj_t *par, lv_coord_t x, lv_coord_t y,
     ui_one_line(l1, &lv_font_montserrat_14);
     lv_obj_align(l1, LV_ALIGN_LEFT_MID, 10, 0);
 
-    ui_one_line(l2, &lv_font_montserrat_12);
+    ui_one_line(l2, UI_FONT_S);
     lv_obj_set_style_text_align(l2, LV_TEXT_ALIGN_RIGHT, 0);
     lv_obj_align(l2, LV_ALIGN_RIGHT_MID, -10, 0);
     return b;
@@ -681,7 +711,7 @@ void ui_pager(lv_obj_t *par, lv_coord_t y, lv_coord_t w,
     char pbuf[16];
     snprintf(pbuf, sizeof(pbuf), "%u/%u", (unsigned)(page + 1U), (unsigned)n_pages);
     lv_obj_t *pg = ui_label(par, pw + UI_GAP, y + (bh - 14) / 2, gw,
-                            &lv_font_montserrat_12, p.muted, pbuf);
+                            UI_FONT_S, p.muted, pbuf);
     lv_obj_set_style_text_align(pg, LV_TEXT_ALIGN_CENTER, 0);
 
     lv_obj_t *nb = ui_btn_surface(par, pw + gw + 2 * UI_GAP, y, nw, bh, "Next", on_next, NULL);
@@ -727,10 +757,10 @@ void ui_progress_card(lv_obj_t *par, lv_coord_t w, lv_coord_t h,
                             name ? name : "Working");
     ui_one_line(nm, &lv_font_montserrat_14);
 
-    g_prog_msg = ui_label(c, 48, 22, iw - 48, &lv_font_montserrat_12, p.muted,
+    g_prog_msg = ui_label(c, 48, 22, iw - 48, UI_FONT_S, p.muted,
                           msg ? msg : "Working...");
-    ui_one_line(g_prog_msg, &lv_font_montserrat_12);
-    lv_obj_set_height(g_prog_msg, 2 * lv_font_get_line_height(&lv_font_montserrat_12)); /* Errors need two lines */
+    ui_one_line(g_prog_msg, UI_FONT_S);
+    lv_obj_set_height(g_prog_msg, 2 * lv_font_get_line_height(UI_FONT_S)); /* Errors need two lines */
 
     g_prog_bar = ui_bar(c, 0, 56, iw, pct);
 
@@ -746,7 +776,7 @@ void ui_progress_card(lv_obj_t *par, lv_coord_t w, lv_coord_t h,
     } else {
         kbuf[0] = '\0';
     }
-    g_prog_kb = ui_label(c, 64, 76, iw - 64, &lv_font_montserrat_12, p.muted, kbuf);
+    g_prog_kb = ui_label(c, 64, 76, iw - 64, UI_FONT_S, p.muted, kbuf);
     lv_obj_set_style_text_align(g_prog_kb, LV_TEXT_ALIGN_RIGHT, 0);
 
     if (btn_txt && on_btn) {
@@ -758,10 +788,16 @@ void ui_progress_card(lv_obj_t *par, lv_coord_t w, lv_coord_t h,
     }
 
     if (hint) {
-        lv_obj_t *hl = ui_label(c, 0, h - (ui_is_tall() ? 46 : 30), iw, &lv_font_montserrat_12, p.muted, hint);
+        lv_obj_t *hl = ui_label(c, 0, h - (ui_is_tall() ? 46 : 30), iw, UI_FONT_S, p.muted, hint);
         lv_obj_set_style_text_align(hl, LV_TEXT_ALIGN_CENTER, 0);
         ui_note(hl);
     }
+}
+
+/* Long text shows its start until someone types. */
+void ui_field_set(lv_obj_t *ta, const char *txt) {
+    lv_textarea_set_text(ta, txt);
+    lv_obj_scroll_to_x(ta, 0, LV_ANIM_OFF); /* Also stops the scrolling that set_text began */
 }
 
 lv_obj_t *ui_input(lv_obj_t *par, lv_coord_t x, lv_coord_t y,
@@ -774,13 +810,13 @@ lv_obj_t *ui_input(lv_obj_t *par, lv_coord_t x, lv_coord_t y,
     if (placeholder) lv_textarea_set_placeholder_text(ta, placeholder);
     lv_obj_set_size(ta, w, h);
     lv_obj_set_pos(ta, x, y);
-    flat_base(ta, p.surface, p.border, ui_is_big() ? 2 : 1);
+    flat_base(ta, p.surface, p.line, ui_is_big() ? 2 : 1);
     lv_obj_set_style_border_color(ta, lv_color_hex(p.accent), LV_STATE_FOCUSED);
     lv_obj_set_style_text_color(ta, lv_color_hex(p.text), 0);
     lv_obj_set_style_text_font(ta, &lv_font_montserrat_14, 0);
     lv_obj_set_style_pad_hor(ta, 8, 0);
-    lv_obj_set_style_pad_ver(ta, 8, 0);
-    if (initial) lv_textarea_set_text(ta, initial);
+    lv_obj_set_style_pad_ver(ta, (h - lv_font_get_line_height(&lv_font_montserrat_14)) / 2 - (ui_is_big() ? 2 : 1), 0);
+    if (initial) ui_field_set(ta, initial);
     lv_obj_add_event_cb(ta, ui_on_ta_focus, LV_EVENT_FOCUSED, NULL);
     return ta;
 }
@@ -794,6 +830,9 @@ lv_obj_t *ui_attach_kb(bool numeric, lv_event_cb_t on_ready, lv_event_cb_t on_ca
     lv_obj_set_style_radius(kb, 0, LV_PART_ITEMS);
     lv_obj_set_style_bg_color(kb, lv_color_hex(p.surface), LV_PART_ITEMS);
     lv_obj_set_style_text_color(kb, lv_color_hex(p.text), LV_PART_ITEMS);
+    /* Keys such as Enter and Shift */
+    lv_obj_set_style_bg_color(kb, lv_color_hex(ui_mix_rgb(p.surface, p.text, 18)), LV_PART_ITEMS | LV_STATE_CHECKED);
+    lv_obj_set_style_text_color(kb, lv_color_hex(p.text), LV_PART_ITEMS | LV_STATE_CHECKED);
     lv_obj_set_style_bg_color(kb, lv_color_hex(p.accent), LV_PART_ITEMS | LV_STATE_PRESSED);
     lv_obj_set_style_text_color(kb, lv_color_hex(p.accent_fg), LV_PART_ITEMS | LV_STATE_PRESSED);
     lv_obj_align(kb, LV_ALIGN_BOTTOM_MID, 0, 0);
@@ -816,7 +855,7 @@ static void on_slider_part(lv_event_t *e) {
 void ui_style_slider(lv_obj_t *sl, const ui_palette_t *p) {
     lv_obj_set_style_bg_color(sl, lv_color_hex(p->surface), LV_PART_MAIN);
     lv_obj_set_style_border_width(sl, 1, LV_PART_MAIN);
-    lv_obj_set_style_border_color(sl, lv_color_hex(p->border), LV_PART_MAIN);
+    lv_obj_set_style_border_color(sl, lv_color_hex(p->line), LV_PART_MAIN);
     lv_obj_set_style_bg_color(sl, lv_color_hex(p->accent), LV_PART_INDICATOR);
     lv_obj_set_style_bg_color(sl, lv_color_hex(p->text), LV_PART_KNOB);
     lv_obj_set_style_border_width(sl, 2, LV_PART_KNOB);
@@ -832,6 +871,7 @@ static void on_back(lv_event_t *e) {
     (void)e;
     if (g_view == RLP_VIEW_DESTRUCT && ui_destruct_handle_back()) return;
     if (g_view == RLP_VIEW_VAULT && ui_vault_handle_back()) return;
+    if (g_view == RLP_VIEW_GROUP && ui_group_back()) return;
     ui_open_view(g_back_view);
 }
 
@@ -859,13 +899,14 @@ lv_obj_t *ui_frame(const char *title, rlp_view_t back_to, bool show_back,
     lv_obj_set_style_border_side(hdr, LV_BORDER_SIDE_BOTTOM, 0);
     lv_obj_set_style_pad_all(hdr, 0, 0);
 
-    lv_coord_t tx = UI_PAD;
+    lv_coord_t tx = UI_PAD, back_w = 0;
     if (show_back) {
         lv_coord_t bw = tall ? 40 : ui_is_big() ? 72 : 68;
         lv_obj_t *bk = ui_btn(hdr, 0, 0, bw, hh, p.surface, p.text,
                               tall ? LV_SYMBOL_LEFT : LV_SYMBOL_LEFT " Back", on_back, NULL);
         lv_obj_set_style_border_width(bk, 0, 0);
         lv_obj_set_style_radius(bk, 0, 0);
+        back_w = bw;
         tx = bw + 4;
     }
 
@@ -879,13 +920,13 @@ lv_obj_t *ui_frame(const char *title, rlp_view_t back_to, bool show_back,
     }
 
     lv_coord_t wifi_w = tall ? 74 : 82;
-    lv_coord_t tw = sw - tx - wifi_w - (tall ? 4 : 8);
+    lv_coord_t tw = sw - tx - wifi_w - UI_PAD - 4;
     const lv_font_t *tf = show_back ? &lv_font_montserrat_14 : &lv_font_montserrat_20;
     lv_obj_t *tl = ui_label(hdr, tx, 0, tw, tf, p.text, title ? title : RLP_BRAND_NAME);
     ui_one_line(tl, tf);
     lv_obj_align(tl, LV_ALIGN_LEFT_MID, tx, 0);
 
-    g_hdr_wifi = ui_label(hdr, 0, 0, wifi_w, &lv_font_montserrat_12, p.muted, "");
+    g_hdr_wifi = ui_label(hdr, 0, 0, wifi_w, UI_FONT_S, p.muted, "");
     lv_obj_set_style_text_align(g_hdr_wifi, LV_TEXT_ALIGN_RIGHT, 0);
     lv_obj_align(g_hdr_wifi, LV_ALIGN_RIGHT_MID, -UI_PAD, 0);
     lv_obj_add_flag(g_hdr_wifi, LV_OBJ_FLAG_CLICKABLE);
@@ -903,18 +944,21 @@ lv_obj_t *ui_frame(const char *title, rlp_view_t back_to, bool show_back,
     lv_obj_clear_flag(body, LV_OBJ_FLAG_SCROLLABLE);
 
     s_toast_obj = lv_obj_create(scr);
-    lv_obj_set_size(s_toast_obj, LV_SIZE_CONTENT, LV_SIZE_CONTENT);
-    lv_obj_set_style_max_width(s_toast_obj, sw - 16, 0);
-    flat_base(s_toast_obj, p.surface, p.accent, 1);
-    lv_obj_set_style_pad_hor(s_toast_obj, 12, 0);
-    lv_obj_set_style_pad_ver(s_toast_obj, 6, 0);
+    /* Messages use the place of the title, so they never cover a button, such as one that says "Tap again" */
+    lv_obj_set_size(s_toast_obj, sw - back_w, hh);
+    lv_obj_set_pos(s_toast_obj, back_w, 0);
+    flat_base(s_toast_obj, p.surface, p.accent, 2);
+    lv_obj_set_style_border_side(s_toast_obj, LV_BORDER_SIDE_BOTTOM, 0);
+    lv_obj_set_style_pad_hor(s_toast_obj, UI_PAD, 0);
+    lv_obj_set_style_pad_ver(s_toast_obj, 0, 0);
     lv_obj_clear_flag(s_toast_obj, LV_OBJ_FLAG_CLICKABLE);
-    lv_obj_align(s_toast_obj, LV_ALIGN_BOTTOM_MID, 0, -8);
 
     s_toast_lbl = lv_label_create(s_toast_obj);
-    lv_obj_set_style_max_width(s_toast_lbl, sw - 40, 0);
-    lv_label_set_long_mode(s_toast_lbl, LV_LABEL_LONG_DOT);
-    lv_obj_set_style_text_font(s_toast_lbl, &lv_font_montserrat_12, 0);
+    lv_obj_set_width(s_toast_lbl, sw - back_w - 2 * UI_PAD);
+    lv_obj_set_style_max_height(s_toast_lbl, 2 * lv_font_get_line_height(UI_FONT_S), 0);
+    lv_label_set_long_mode(s_toast_lbl, LV_LABEL_LONG_WRAP);
+    lv_obj_set_style_text_font(s_toast_lbl, UI_FONT_S, 0);
+    lv_obj_align(s_toast_lbl, LV_ALIGN_LEFT_MID, 0, 0);
     lv_obj_set_style_text_color(s_toast_lbl, lv_color_hex(p.accent), 0);
     sync_toast_ui();
 
@@ -928,6 +972,7 @@ lv_obj_t *ui_frame(const char *title, rlp_view_t back_to, bool show_back,
  * ========================================================================= */
 static void on_sys_reboot(lv_event_t *e) {
     (void)e;
+    if (rlp_vault_on() && !ui_at_board()) return; /* Wi-Fi would wait for the passphrase */
     rlp_sys_safe_restart("ui");
 }
 
@@ -982,12 +1027,12 @@ void ui_render_recovery(void) {
     bool in_safe = (rlp_sys_get_state() == RLP_SYS_SAFE_MODE);
     lv_coord_t cw, ch;
     lv_obj_t *body = ui_frame(in_safe ? "Safe mode" : "Recovery",
-                              RLP_VIEW_ADVANCED, true, &cw, &ch);
+                              RLP_VIEW_GROUP, true, &cw, &ch);
     const rlp_boot_state_t *bs = rlp_sys_boot_state_get();
 
-    ui_set_san_fmt(ui_label(body, 0, 4, cw, &lv_font_montserrat_12, p.text, ""),
+    ui_set_san_fmt(ui_label(body, 0, 4, cw, UI_FONT_S, p.text, ""),
                    "Reason: %s", g_rec_reason[0] ? g_rec_reason : "Manual recovery");
-    ui_set_san_fmt(ui_label(body, 0, 20, cw, &lv_font_montserrat_12, p.muted, ""),
+    ui_set_san_fmt(ui_label(body, 0, 20, cw, UI_FONT_S, p.muted, ""),
                    "Boot #%lu  Fails: %lu  Prev: %s",
                    (unsigned long)bs->boot_count,
                    (unsigned long)bs->consecutive_fails,
@@ -1004,18 +1049,18 @@ void ui_render_recovery(void) {
     lv_obj_t *box = ui_panel(body, 0, log_y, cw, log_h, &p);
     lv_obj_set_style_pad_all(box, 4, 0);
     size_t n = rlp_log_count();
-    size_t lines = (size_t)(log_h / 14);
+    size_t lines = (size_t)((log_h - 10) / lv_font_get_line_height(UI_FONT_S));
     if (lines > 4U) lines = 4U;
     size_t start = (n > lines) ? (n - lines) : 0U;
     lv_coord_t ly = 0;
     for (size_t i = start; i < n; ++i) {
         rlp_log_entry_t e;
         if (rlp_log_get(i, &e)) {
-            lv_obj_t *l = ui_label(box, 0, ly, cw - 12, &lv_font_montserrat_12,
+            lv_obj_t *l = ui_label(box, 0, ly, cw - 12, UI_FONT_S,
                                    e.level == RLP_LOG_ERR ? p.text : p.muted, "");
-            ui_one_line(l, &lv_font_montserrat_12);
+            ui_one_line(l, UI_FONT_S);
             ui_set_san_fmt(l, "[%s] %s", e.tag, e.msg);
-            ly += 14;
+            ly += lv_font_get_line_height(UI_FONT_S);
         }
     }
 
@@ -1047,7 +1092,7 @@ void rlp_app_ui_show_move_home(uint8_t pct, const char *msg) {
         lv_obj_set_style_text_align(t, LV_TEXT_ALIGN_CENTER, 0);
         lv_obj_align(t, LV_ALIGN_CENTER, 0, -44);
 
-        s_mh_msg = ui_label(scr, 0, 0, ui_disp_w() - 24, &lv_font_montserrat_12, p.muted, "");
+        s_mh_msg = ui_label(scr, 0, 0, ui_disp_w() - 24, UI_FONT_S, p.muted, "");
         lv_obj_set_style_text_align(s_mh_msg, LV_TEXT_ALIGN_CENTER, 0);
         lv_obj_align(s_mh_msg, LV_ALIGN_CENTER, 0, -14);
 
@@ -1082,7 +1127,7 @@ void rlp_app_ui_show_wiping(const char *msg) {
     lv_obj_set_style_text_align(t, LV_TEXT_ALIGN_CENTER, 0);
     lv_obj_align(t, LV_ALIGN_CENTER, 0, -16);
 
-    lv_obj_t *s = ui_label(scr, 0, 0, ui_disp_w() - 24, &lv_font_montserrat_12, p.muted,
+    lv_obj_t *s = ui_label(scr, 0, 0, ui_disp_w() - 24, UI_FONT_S, p.muted,
                            msg ? msg : "Do not unplug power");
     lv_obj_set_style_text_align(s, LV_TEXT_ALIGN_CENTER, 0);
     lv_obj_align(s, LV_ALIGN_CENTER, 0, 16);
@@ -1103,7 +1148,7 @@ void rlp_app_ui_show_wipe_error(const char *msg) {
     lv_obj_set_style_text_align(t, LV_TEXT_ALIGN_CENTER, 0);
     lv_obj_align(t, LV_ALIGN_CENTER, 0, -36);
 
-    lv_obj_t *s = ui_label(scr, 0, 0, ui_disp_w() - 32, &lv_font_montserrat_12, p.muted,
+    lv_obj_t *s = ui_label(scr, 0, 0, ui_disp_w() - 32, UI_FONT_S, p.muted,
                            msg ? msg : "Please restart.");
     lv_label_set_long_mode(s, LV_LABEL_LONG_WRAP);
     lv_obj_set_style_text_align(s, LV_TEXT_ALIGN_CENTER, 0);
@@ -1173,7 +1218,9 @@ void ui_open_view(rlp_view_t v) {
         case RLP_VIEW_UPDATE_NO_KEY:  ui_render_update_no_key(); break;
         case RLP_VIEW_RELEASE_NOTES:  ui_render_release_notes(); break;
         case RLP_VIEW_RELEASES:       ui_render_releases(); break;
-        case RLP_VIEW_ADVANCED:       ui_render_advanced(); break;
+        case RLP_VIEW_GROUP:          ui_render_group(); break;
+        case RLP_VIEW_SELFTEST:       ui_render_selftest(); break;
+        case RLP_VIEW_APP_OPTIONS:    ui_render_app_options(); break;
         case RLP_VIEW_LOGS:           ui_render_logs(); break;
         case RLP_VIEW_SYS_INFO:       ui_render_sys_info(); break;
         case RLP_VIEW_PIN:            ui_render_pin(); break;
@@ -1185,6 +1232,7 @@ void ui_open_view(rlp_view_t v) {
         case RLP_VIEW_DESTRUCT:       ui_render_destruct(); break;
         case RLP_VIEW_VAULT:          ui_render_vault(); break;
         case RLP_VIEW_CRASH:          ui_render_crash(); break;
+        case RLP_VIEW_PEER:           ui_render_peer(); break;
     }
     if (prev == RLP_VIEW_VAULT && v != prev) ui_vault_left();
 }
@@ -1225,13 +1273,19 @@ void rlp_app_ui_show_home(void) {
         if (!dst.grace && !dst.locked) {
             bool app = false;
             if (rlp_storage_get_info()->restore_cut) ui_show_toast("Restore was cut off. Do it again");
-            else if (rlp_crash_new(&app)) ui_show_toast(app ? "App stopped: see Advanced > Last crash" : "It crashed: see Advanced > Last crash");
+            else if (rlp_crash_new(&app)) ui_show_toast(app ? "App stopped: see System > Last crash" : "It crashed: see System > Last crash");
             else if (rlp_update_get_status()->app_crashed) ui_show_toast("App stopped: it kept crashing");
             else if (rlp_update_get_status()->load_err) ui_show_toast("App copy damaged. Install it again");
         }
         return;
     }
     ui_open_view(RLP_VIEW_HOME);
+}
+
+void rlp_app_ui_show_start_menu(void) {
+    s_last_act_ms = lv_tick_get();
+    s_auto_checked = true; /* Somebody is there, and chooses */
+    ui_open_group(UI_GROUP_START_MENU);
 }
 
 void rlp_app_ui_show_recovery(const char *reason) {
@@ -1327,7 +1381,20 @@ static bool any_job_busy(void) {
     rlp_data_status_t ds;
     rlp_data_get_status(&ds);
     return rlp_inst_is_busy() || rlp_launcher_bkp_is_restoring() ||
-           gs.downloading || fms.busy || ds.busy || rlp_vault_job_busy();
+           gs.downloading || fms.busy || ds.busy || rlp_vault_job_busy() || rlp_peer_busy();
+}
+
+/* The off switch of the display, and so the quick way to lock it. */
+void ui_sleep_now(void) {
+    rlp_destruct_status_t dst;
+    rlp_destruct_get(&dst);
+    if (!any_job_busy() && !dst.grace && rlp_sys_get_state() == RLP_SYS_RUNNING) screen_sleep();
+}
+
+void ui_calibrate_soon(void) {
+    rlp_destruct_status_t dst;
+    rlp_destruct_get(&dst);
+    if (g_board.touch != RLP_TOUCH_NONE && !any_job_busy() && !dst.grace && rlp_sys_get_state() == RLP_SYS_RUNNING) g_need_cal = true;
 }
 
 static void create_wake_guard(void) {
@@ -1390,50 +1457,28 @@ void rlp_app_ui_tick(void) {
             if (g_autostart_active) {
                 ui_autostart_cancel();
             }
+            if (rlp_pref_get(RLP_PREF_MSG_TIME) == 2U && !s_arm_btn) s_toast_until = now;
         }
     }
     s_prev_touch_down = touched;
 
-    /* Physical BOOT button wakes display or starts calibration after 3 s hold. */
-    bool btn_down = rlp_hw_boot_btn_pressed();
-    if (screen_asleep() && btn_down) {
-        screen_wake();
-        s_last_act_ms = now;
-        s_dimmed = false;
-        s_boot_held = true;
-        s_boot_hold_blocked = true;
-    } else if (rlp_pad_has_button()) {
-        s_boot_held = false;
-        s_boot_hold_blocked = false;
-    } else if (!btn_down) {
-        /* A short press is the off switch of the display, and so the quick way to lock it. */
-        if (s_boot_held && !s_boot_hold_blocked && (uint32_t)(now - s_boot_hold_start) < 1000U &&
-            !g_autostart_active && !any_job_busy() && rlp_sys_get_state() == RLP_SYS_RUNNING && !screen_asleep()) {
-            rlp_destruct_status_t dst_s;
-            rlp_destruct_get(&dst_s);
-            if (!dst_s.grace) screen_sleep();
-        }
-        s_boot_held = false;
-        s_boot_hold_blocked = false;
-    } else if (!screen_asleep() && rlp_sys_get_state() == RLP_SYS_RUNNING) {
-        if (!s_boot_held) {
-            s_boot_held = true;
-            s_boot_hold_start = now;
-        } else if (!s_boot_hold_blocked && (uint32_t)(now - s_boot_hold_start) >= 3000U) {
-            rlp_destruct_status_t dst_b;
-            rlp_destruct_get(&dst_b);
-            if (!any_job_busy() && !dst_b.grace) {
-                s_boot_hold_blocked = true;
-                g_need_cal = true;
-            }
+    /* BOOT wakes the display, and ends the picture of another board. For all else see pad.c. */
+    if (rlp_hw_boot_btn_pressed()) {
+        if (screen_asleep()) {
+            screen_wake();
+            s_last_act_ms = now;
+            s_dimmed = false;
+            rlp_pad_swallow(); /* Letting go must not switch it off again */
+        } else if (ui_peer_viewing()) {
+            rlp_peer_screen(false);
+            rlp_pad_swallow();
         }
     }
 
     if (g_need_cal) {
         g_need_cal = false;
         rlp_touch_calibrate_and_save();
-        s_boot_held = rlp_hw_boot_btn_pressed();
-        s_boot_hold_blocked = s_boot_held;
+        rlp_pad_swallow();
         lv_obj_invalidate(lv_scr_act());
         ui_open_view(g_view);
         return;
@@ -1564,28 +1609,9 @@ void rlp_app_ui_tick(void) {
         }
     }
 
-    /* Web access & hotspot lifecycle (pause HTTPS web server during launcher download). */
+    rlp_services_tick();
     rlp_gh_status_t gs;
     rlp_gh_get_status(&gs);
-    if (!gs.downloading) s_dl_ticks = 0;
-    else if (s_dl_ticks < 4) s_dl_ticks++;
-
-    bool web_en = (rlp_cfg_get()->web_ui_enabled != 0);
-    bool want_hs = web_en && (rlp_pref_get(RLP_PREF_HOTSPOT) != 0);
-    if (want_hs && !s_hs_active) {
-        if (rlp_net_hotspot_start() == ESP_OK) s_hs_active = true;
-    } else if (!want_hs && s_hs_active) {
-        rlp_net_hotspot_stop();
-        s_hs_active = false;
-    }
-    /* A download needs the memory of the web server. */
-    rlp_inst_status_t is;
-    rlp_inst_get_status(&is);
-    bool want_web = web_en && (s_hs_active || rlp_net_is_connected()) && (s_dl_ticks < 4) &&
-                    !(is.busy && is.src == RLP_INST_SRC_URL) && !rlp_dl_needs_web_memory() &&
-                    !rlp_http_wants_web_off();
-    if (want_web && !rlp_web_is_running()) rlp_web_start();
-    else if (!want_web && rlp_web_is_running()) rlp_web_stop();
 
     /* Auto-switch to Install progress when any installer job starts (including Web UI). */
     bool inst_busy = rlp_inst_is_busy();
@@ -1598,6 +1624,7 @@ void rlp_app_ui_tick(void) {
     }
 
     ui_apps_tick_fast();
+    ui_peer_tick();
 
     if (g_was_scanning && !rlp_net_is_scanning()) {
         g_was_scanning = false;
@@ -1639,12 +1666,6 @@ void rlp_app_ui_tick(void) {
         ui_open_view(RLP_VIEW_UPDATE_PROMPT);
     }
 
-    if ((++s_slow_ticks & 1U) == 0U) {
-        rlp_http_stream_watch();
-        rlp_dl_tick();
-        if (!inst_busy && !rlp_dl_busy() && !rlp_upd_busy() && s_slow_ticks % 20U == 0U) rlp_launcher_bkp_resume();
-        if (!inst_busy && !bkp_rest && !gs.downloading && !dst.grace && !dst.locked) rlp_inst_bring_back();
-        ui_cfg_update_live();
-    }
+    if ((++s_slow_ticks & 1U) == 0U) ui_cfg_update_live();
     ui_update_hdr_wifi();
 }

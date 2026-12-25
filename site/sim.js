@@ -123,8 +123,8 @@ function breakout(g, pt) {
     }
     g.fillStyle = "#05070a"; g.fillRect(0, 0, 320, 240); for (const k of br) { g.fillStyle = C[k.r]; g.fillRect(k.x, k.y, 35, 10); }
     g.fillStyle = "#f1f5f9"; g.fillRect(px - 28, 222, 56, 6); g.fillRect(b.x - 3, b.y - 3, 6, 6);
-    g.font = "12px Consolas,Menlo,monospace"; g.textAlign = "left"; g.textBaseline = "alphabetic"; g.fillText(`SCORE ${score}`, 6, 14); g.textAlign = "right"; g.fillText("O".repeat(lives), 314, 14);
-    if (over) { g.textAlign = "center"; g.font = "18px Consolas,Menlo,monospace"; g.fillText("GAME OVER - TAP", 160, 140); }
+    g.font = "12px Consolas,Menlo,monospace"; g.textAlign = "left"; g.textBaseline = "alphabetic"; g.fillText(`Score ${score}`, 6, 14); g.textAlign = "right"; g.fillText("O".repeat(lives), 314, 14);
+    if (over) { g.textAlign = "center"; g.font = "18px Consolas,Menlo,monospace"; g.fillText("Game over - tap", 160, 140); }
   };
 }
 function tank(g, pt) {
