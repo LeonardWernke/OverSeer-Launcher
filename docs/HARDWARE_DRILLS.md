@@ -1,6 +1,6 @@
 # Hardware Reliability Drills (OverSeer)
 
-Operator guide for [scripts/ota_drill.py](scripts/ota_drill.py) on the 4 MB dual-OTA ESP32 target (`partitions/partitions_dual_ota_4mb.csv`).
+Operator guide for [scripts/ota_drill.py](../scripts/ota_drill.py) on the 4 MB dual-OTA ESP32 target (`partitions/partitions_dual_ota_4mb.csv`).
 
 ## Prerequisites
 

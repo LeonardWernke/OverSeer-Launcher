@@ -50,7 +50,7 @@
 ## [2.4.0] — 2026-12-23 OverSeer
 ### Added
 - **The installed app survives a launcher update:** the update needs the app's space. OverSeer now makes sure that the app is on the SD card first, writes a copy if there is none, and installs it again with its data after the update. **Update ready** and the web page say what happens. Without an SD card they warn that the app will be removed. If the copy cannot be written, the update stops before it changes anything. The same applies to restoring a launcher copy.
-- **Build tool for OverSeer Link:** `python scripts/link_app.py <folder or owner/repo>` builds an open-source app with the live screen, without changing its files. It checks chip, display library and size, and takes display pins and touch limits from the code if it can read them. See [Live screen for apps](docs/APP_LINK.md).
+- **Build tool for OverSeer Link:** `python scripts/link_app.py <folder or owner/repo>` builds an open-source app with the live screen, without changing its files. It checks chip, display library and size, and takes display pins and touch limits from the code if it can read them. See [Live screen for apps](APP_LINK.md).
 
 ### Fixed
 - The log showed `Unexpected txn transition COMMITTED -> HEALTH_CHECK` after every launcher update, although nothing was wrong.
@@ -64,7 +64,7 @@
 - **Lock:** **System > Lock this board** on the web page, or **Settings > Advanced > Lock, self-destruct** at the screen. A locked board shows only the lock screen, starts no app, and stays locked after RESET and power cuts until the owner's code is entered at the board or on the web page. **Lock at every start** is a switch.
 - **Self-destruct, two new choices:** the dead man's switch can **lock** instead of erase, and **Disable after erase** also removes the launcher, so the board starts again only after a USB flash.
 - **Live screen:** the new **Screen** tab of the web page shows OverSeer's screen and lets you use it with mouse and keyboard. Only what changed is sent. **Settings > Advanced > Web: live screen** at the board sets it to Control, View or Off. It does not show running apps.
-- **OverSeer Link:** a library for apps you build yourself. It shows the screen of the running app in the browser and takes mouse input, without a change in the app's code. For TFT_eSPI and Arduino_GFX, see [Live screen for apps](docs/APP_LINK.md).
+- **OverSeer Link:** a library for apps you build yourself. It shows the screen of the running app in the browser and takes mouse input, without a change in the app's code. For TFT_eSPI and Arduino_GFX, see [Live screen for apps](APP_LINK.md).
 - Tested on the `ESP32-2432S024R`: the lock over RESET, **Lock at every start**, the live screen, and OverSeer Link with both display libraries. Not tested on a board: **Disable after erase**, and the dead man's switch that locks.
 
 ### Changed

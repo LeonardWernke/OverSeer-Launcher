@@ -140,11 +140,11 @@ The **Screen** tab shows what is on the board's screen, and you can use it with 
 
 ### Privacy
 
-**Settings > Privacy** has the made-up hardware address, the clock from the internet, and **Clear logs**. [docs/PRIVACY.md](docs/PRIVACY.md) lists what leaves the board.
+**Settings > Privacy** has the made-up hardware address, the clock from the internet, and **Clear logs**. [docs/PRIVACY.md](PRIVACY.md) lists what leaves the board.
 
 ### From outside your home
 
-See [docs/REMOTE_ACCESS.md](docs/REMOTE_ACCESS.md). Do not open a port in the router.
+See [docs/REMOTE_ACCESS.md](REMOTE_ACCESS.md). Do not open a port in the router.
 
 ### Search
 
@@ -158,7 +158,7 @@ The **Search** tab finds files on GitHub, in the app list and on the SD card.
 
 ### While an app runs
 
-An app has the whole chip to itself, so OverSeer cannot run at the same time and its live screen stops. After **Start** the page stays open, links to the app's own web page (for apps that have one and join the same Wi-Fi), and connects again when OverSeer is back. Apps you build yourself can have [their own live screen](docs/APP_LINK.md) over Wi-Fi.
+An app has the whole chip to itself, so OverSeer cannot run at the same time and its live screen stops. After **Start** the page stays open, links to the app's own web page (for apps that have one and join the same Wi-Fi), and connects again when OverSeer is back. Apps you build yourself can have [their own live screen](APP_LINK.md) over Wi-Fi.
 
 ### App monitor: the screen of any app over USB
 

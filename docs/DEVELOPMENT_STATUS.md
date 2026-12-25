@@ -1,6 +1,6 @@
 # DEVELOPMENT_STATUS.md — OverSeer Foundation v1.0 (`v2.0.0`, schema `v4`)
 
-> This is the state of version 2.0.0. For what came later see [CHANGELOG.md](CHANGELOG.md) and [README.md](README.md).
+> This is the state of version 2.0.0. For what came later see [CHANGELOG.md](CHANGELOG.md) and [README.md](../README.md).
 
 Classifications per §13: `IMPLEMENTED`, `COMPILED`, `SOFTWARE TESTED`, `HARDWARE TESTED`, `SIMULATED`, `AWAITING INTERACTIVE CONFIRMATION`, `BLOCKED`, `DEFERRED`.
 

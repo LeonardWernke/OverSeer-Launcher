@@ -1,4 +1,4 @@
-# Bootloader Strategy (`bootloader/`)
+# Bootloader strategy
 
 OverSeer **uses the official ESP-IDF second-stage bootloader** rather than a custom replacement bootloader.
 
@@ -8,4 +8,4 @@ Why:
 - Proven compatibility with ESP32-D0WD-V3 ROM boot (`0x1000`) and partition table (`0x8000`)
 - Configured directly via `firmware/configs/sdkconfig.defaults`
 
-Do not place custom ROM/bootloader forks here unless a future phase requires custom eFuse secure boot or partition signing.
+Do not place custom ROM/bootloader forks in this repository unless a future phase requires custom eFuse secure boot or partition signing.

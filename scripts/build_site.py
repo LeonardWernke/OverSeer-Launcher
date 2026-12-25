@@ -39,21 +39,22 @@ BUILDS = [
 
 # File, title and group in the Read tab
 DOCS = [
-    ("USER_MANUAL.md", "Manual", "Use it"),
-    ("APPS_AND_SLOTS.md", "Apps and signing", "Use it"),
+    ("docs/USER_MANUAL.md", "Manual", "Use it"),
+    ("docs/FEATURES.md", "All features", "Use it"),
+    ("docs/APPS_AND_SLOTS.md", "Apps and signing", "Use it"),
     ("docs/REMOTE_ACCESS.md", "Remote access", "Use it"),
     ("docs/APP_LINK.md", "Live screen for apps", "Use it"),
     ("docs/PRIVACY.md", "Privacy", "Trust it"),
-    ("SECURITY_MODEL.md", "Security model", "Trust it"),
-    ("KEY_PROVISIONING.md", "Update key", "Trust it"),
-    ("KNOWN_ISSUES.md", "Known issues", "Trust it"),
-    ("HARDWARE_COMPATIBILITY.md", "Boards and pins", "Look inside"),
-    ("PARTITION_LAYOUT.md", "Flash layout", "Look inside"),
-    ("BOOT_ARCHITECTURE.md", "Boot", "Look inside"),
-    ("ARCHITECTURE.md", "Architecture", "Look inside"),
-    ("BUILD_INSTRUCTIONS.md", "Building", "Look inside"),
-    ("CHANGELOG.md", "Changes", "Look inside"),
-    ("ROADMAP.md", "Roadmap", "Look inside"),
+    ("docs/SECURITY_MODEL.md", "Security model", "Trust it"),
+    ("docs/KEY_PROVISIONING.md", "Update key", "Trust it"),
+    ("docs/KNOWN_ISSUES.md", "Known issues", "Trust it"),
+    ("docs/HARDWARE_COMPATIBILITY.md", "Boards and pins", "Look inside"),
+    ("docs/PARTITION_LAYOUT.md", "Flash layout", "Look inside"),
+    ("docs/BOOT_ARCHITECTURE.md", "Boot", "Look inside"),
+    ("docs/ARCHITECTURE.md", "Architecture", "Look inside"),
+    ("docs/BUILD_INSTRUCTIONS.md", "Building", "Look inside"),
+    ("docs/CHANGELOG.md", "Changes", "Look inside"),
+    ("docs/ROADMAP.md", "Roadmap", "Look inside"),
 ]
 
 

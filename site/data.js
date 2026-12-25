@@ -1,4 +1,4 @@
-// Everything the tabs show. Facts come from README.md, USER_MANUAL.md and KNOWN_ISSUES.md: change them there first.
+// Everything the tabs show. Facts come from FEATURES.md, USER_MANUAL.md and KNOWN_ISSUES.md in docs/: change them there first.
 
 export const THEMES = [ // k_presets in firmware/ui/app_ui.c
   { name: "Dark", bg: "#0B0F14", sf: "#151C26", ac: "#22D3EE", tx: "#F1F5F9", mu: "#94A3B8", bd: "#2B3748", on: "#0B0F14" },
