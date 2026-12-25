@@ -106,7 +106,7 @@ Without the vault, saved passwords are readable in the board's memory, for anyon
 
 **Autostart** still works: the time runs on the passphrase screen, and a touch stops it. **Remote lock and erase** work only after the passphrase. The right passphrase also counts as a check-in for the self-destruct timer. If that timer runs out while the vault is locked and the board does not know the time, the board locks and erases nothing.
 
-**Lock now**, or **System > Lock the vault** on the web page, closes the vault again with a restart. **Auto** does the same after 10, 30 or 60 minutes without use; it is off at first. After that the web page is gone until somebody enters the passphrase at the board.
+**Lock now** closes the vault again with a restart. **Auto** does the same after 10, 30 or 60 minutes without use; it is off at first. After that the web page is gone until somebody enters the passphrase at the board.
 
 **Change passphrase** and **Turn vault off** are in the same place and ask for the passphrase. After turning it off, all passwords are readable again.
 

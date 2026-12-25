@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-/Na0eMFaRDSH8FCLp6dXcJW18MbnFsDHwRiqdYUa9rw='; style-src 'unsafe-inline'; img-src data:; connect-src wss: ws: https://api.launcherhub.net https://api.github.com https://gitlab.com https://archive.org https://registry.npmjs.org https://data.jsdelivr.com; base-uri 'none'; form-action 'none'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-eS6pXdpj894cpIi6b6R5c2NVvXMbauoVlpKVxFJIqEQ='; style-src 'unsafe-inline'; img-src data:; connect-src wss: ws: https://api.launcherhub.net https://api.github.com https://gitlab.com https://archive.org https://registry.npmjs.org https://data.jsdelivr.com; base-uri 'none'; form-action 'none'">
 <title>OverSeer</title>
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16' shape-rendering='crispEdges'%3E%3Crect width='16' height='16' fill='%230b0f14'/%3E%3Cpath fill='%23f1f5f9' d='M5 3h6v1H5zM3 4h2v1H3zm8 0h2v1h-2zM2 5h1v1H2zm11 0h1v1h-1zM1 6h1v1H1zm13 0h1v1h-1zM0 7h1v2H0zm15 0h1v2h-1zM1 9h1v1H1zm13 0h1v1h-1zM2 10h1v1H2zm11 0h1v1h-1zM3 11h2v1H3zm8 0h2v1h-2zM5 12h6v1H5z'/%3E%3Cpath fill='%2322d3ee' d='M6 5h4v1H6zM5 6h6v4H5zm1 4h4v1H6z'/%3E%3Crect x='7' y='7' width='2' height='2' fill='%230b0f14'/%3E%3Crect x='6' y='6' width='1' height='1' fill='%23f1f5f9'/%3E%3C/svg%3E">
 <style>
@@ -184,7 +184,7 @@ body.away #login,body.away #off{display:none!important}
 <div class="bs"><button class="b a" id="esave">Save</button><button class="b" id="eclose">Close</button></div></div>
 </section>
 <section id="t-wifi" hidden>
-<div class="c"><h2>Connection</h2><p class="big" id="wnow">-</p><p class="mu" id="winfo"></p><button class="b" id="wdisc">Disconnect</button></div>
+<div class="c"><h2>Connection</h2><p class="big" id="wnow">-</p><p class="mu" id="winfo"></p><button class="b" id="wdisc">Disconnect</button><p class="mu" id="wfix" hidden>This page needs this network. To change it, use the board itself or its hotspot.</p></div>
 <div class="c"><h2>Networks</h2><button class="b" id="wscan">Scan</button><div class="l" id="wlist"></div></div>
 <form class="c" id="wform"><h2>Join a network</h2>
 <label class="f"><span>Network name</span><input id="wssid" maxlength="32" required autocomplete="off"></label>
@@ -244,7 +244,7 @@ body.away #login,body.away #off{display:none!important}
 </section>
 <section id="t-system" hidden>
 <div class="c"><h2>Status</h2><div class="g" id="stat"></div>
-<div class="bs"><button class="b" id="vlock" hidden>Lock the vault</button><button class="b" id="reboot">Restart</button><button class="b" id="diag">Download report</button></div></div>
+<div class="bs"><button class="b" id="reboot">Restart</button><button class="b" id="diag">Download report</button></div><p class="mu" id="vfix" hidden>The secrets vault is on. Restart and lock only at the board: Wi-Fi then waits for the passphrase.</p></div>
 <div class="c" id="dcard"><h2>Lock and self-destruct</h2>
 <p id="dstat">-</p>
 <p class="mu" id="dnote" hidden>Erasing from here is off. Turn it on at the screen: Settings &gt; Advanced &gt; Lock, self-destruct.</p>
@@ -270,7 +270,7 @@ body.away #login,body.away #off{display:none!important}
 <details class="c"><summary>Backup and repair</summary>
 <p class="mu">The settings backup is kept on the board. Wi-Fi networks are not in the backup.</p>
 <div class="bs"><button class="b" id="bsave">Back up settings</button><button class="b" id="brest">Restore settings</button></div>
-<h3>Repair</h3><div class="bs"><button class="b" id="safe">Safe mode</button><button class="b" id="roll">Previous launcher</button><button class="b r" id="reset">Reset settings</button></div></details>
+<h3>Repair</h3><div class="bs"><button class="b" id="roll">Previous launcher</button><button class="b r" id="reset">Reset settings</button></div></details>
 </section>
 </div>
 </div>
@@ -385,10 +385,10 @@ function themeName(){const v=CP.map(i=>$(i).value)+"";$("cth").value=Object.keys
 $("cth").append(...Object.keys(THEMES).map(k=>new Option(k)),new Option("Own colors",""));$("cth").onchange=()=>{const v=THEMES[$("cth").value];if(v)CP.forEach((i,n)=>$(i).value=v[n])};CP.forEach(i=>$(i).oninput=themeName);
 function theme(t){const s=document.documentElement.style,on=[t.bg,t.surface],tx=readable(t.text,on,7),ac=readable(t.accent,on,4.5);for(const[k,v]of[["--bg",t.bg],["--sf",t.surface],["--ac",ac],["--tx",tx],["--mu",readable(mix(t.surface,tx,.65),on,4.5)],["--on",con(ac,"#0b0f14")>con(ac,"#ffffff")?"#0b0f14":"#ffffff"]])s.setProperty(k,v);const l=con(t.surface,"#000000")>con(t.surface,"#ffffff");s.colorScheme=l?"light":"dark";for(const[k,d,w]of[["--er","#f87171","#b91c1c"],["--ok","#4ade80","#15803d"],["--wa","#f59e0b","#b45309"]])s.setProperty(k,readable(l?w:d,on,4.5))}
 function fill(d){$("br").value=d.brightness;bright();$("bigm").checked=!!d.bigMode;$("auto").checked=!!d.repo.autoCheck;$("pmac").checked=!!d.privateMac;$("aclk").checked=!!d.autoClock;$("awf").checked=!!d.appWifi;$("abt").checked=!!d.appBt;$("seye").checked=!!d.startEye;$("aled").checked=!!d.appLed;show("aledl",d.rgb);show("awfl",d.swap);show("abtl",d.swap);$("kapp").checked=!!d.keepApps;$("aaut").value=d.autoStart||0;if(d.headless&&src=="list")source("file");$("amon").checked=!!d.appMon;$("anet").checked=d.appMon==2;$("atou").checked=!!d.appTouch;show("amonl",d.swap);$("cbg").value=d.theme.bg;$("csf").value=d.theme.surface;$("cac").value=d.theme.accent;$("ctx").value=d.theme.text;themeName();$("go").value=d.repo.owner;$("gr").value=d.repo.repo;$("gb").value=d.repo.branch;$("gc").value=d.repo.channel;filled=true}
-function stats(d){show("vlock",d.vault);const g=$("stat"),rows=[["Health",d.health],["Launcher","v"+d.version+" (build "+d.build+", "+d.commit+")"],["Launcher slot",d.otaUsedPct+"% of "+size(d.otaSizeBytes)],["Free memory",size(d.heap)+", lowest "+size(d.minHeap)],["Running for",span(d.uptime)],["Starts",d.bootCount+(d.fails?", "+d.fails+" failed":"")],["SD card",d.sdOk?"Ready":"Not found"],["Secrets vault",d.vault?"On, open"+(d.vaultIdle?"; locks after "+d.vaultIdle+" min without use":""):"Off"],["Unsigned apps",d.allowUnsigned?"On":"Off"]];g.replaceChildren(...rows.map(r=>{const e=el("div");e.append(el("small","",r[0]),r[1]);return e}))}
+function stats(d){show("reboot",!d.vault);show("vfix",d.vault);const g=$("stat"),rows=[["Health",d.health],["Launcher","v"+d.version+" (build "+d.build+", "+d.commit+")"],["Launcher slot",d.otaUsedPct+"% of "+size(d.otaSizeBytes)],["Free memory",size(d.heap)+", lowest "+size(d.minHeap)],["Running for",span(d.uptime)],["Starts",d.bootCount+(d.fails?", "+d.fails+" failed":"")],["SD card",d.sdOk?"Ready":"Not found"],["Secrets vault",d.vault?"On, open"+(d.vaultIdle?"; locks after "+d.vaultIdle+" min without use":""):"Off"],["Unsigned apps",d.allowUnsigned?"On":"Off"]];g.replaceChildren(...rows.map(r=>{const e=el("div");e.append(el("small","",r[0]),r[1]);return e}))}
 let blocked=false;async function poll(){const d=await api("/api/status");if(d.down)return;if(d.theme)theme(d.theme);if(d.locked){signOut("Your session ended. Enter the PIN again.");view();return}blocked=!!d.boardLocked;show("blk",blocked);show("secs",!blocked);show("tabs",!blocked);if(blocked){text("net","Locked");destruct(d.destruct);show("bfire",!!d.destruct.remote);show("edit",false);$("etext").value="";filled=false;last=null;return}last=d;document.body.classList.toggle("nos",!!d.headless);if(!filled)fill(d);
 text("net",d.wifiConnected?d.ip+" "+signal(d.rssi):"Hotspot");if(d.safeMode)text("net","Safe mode");syncPicks();
-text("wnow",d.wifiConnected?d.ssid:"Not connected");text("winfo",d.wifiConnected?"Address "+d.ip+"  Signal "+signal(d.rssi)+" "+d.rssi+" dBm":"You are using the board's hotspot.");show("wdisc",d.wifiConnected);
+text("wnow",d.wifiConnected?d.ssid:"Not connected");text("winfo",d.wifiConnected?"Address "+d.ip+"  Signal "+signal(d.rssi)+" "+d.rssi+" dBm":"You are using the board's hotspot.");show("wdisc",d.wifiConnected&&d.way==1);show("wform",d.way==1||!d.wifiConnected);show("wfix",d.way!=1&&d.wifiConnected);show("reset",d.way==1||!d.wifiConnected);
 text("pinfo",d.customPin?"You chose the PIN.":"The board makes a new random PIN at each start.");
 text("kinfo",d.hasPubkey?"A trusted key is set. A new key replaces it after you approve it "+atBoard("key yes")+".":"No trusted key. Updates install only "+atBoard("update")+", after a warning, and nobody checks who made them. To have them checked, send your key here, then approve it "+atBoard("key yes")+".");
 text("gmsg",d.gh.downloading?"Downloading "+d.gh.availTag:d.gh.updAvail?"Version "+d.gh.availTag+" is ready to install.":d.gh.status||"Not checked yet.");bar("gbar",d.gh.downloading?d.gh.dlPct:null);show("gupd",d.gh.updAvail&&!d.gh.downloading);
@@ -593,7 +593,6 @@ on("prsave",()=>set({privateMac:+$("pmac").checked,autoClock:+$("aclk").checked,
 on("asave",()=>set({autoStart:Math.min(60,Math.max(0,parseInt($("aaut").value)||0)),keepApps:+$("kapp").checked,appMon:$("anet").checked?2:+$("amon").checked,appTouch:+$("atou").checked}));
 on("clogs",async()=>{if(await ask("Clear logs?","Deletes the logs, update history and last report.",{ok:"Clear",danger:1}))await sys("clear_logs","Logs cleared")});
 async function sys(a,m){return act("/api/system",{action:a},m)}
-on("vlock",async()=>{if(await ask("Lock the vault?","The board restarts. Wi-Fi and this page stay off until somebody enters the passphrase "+atBoard("vault")+".",{ok:"Lock",danger:1}))await sys("vault_lock","Locking...")});
 on("reboot",async()=>{if(await ask("Restart the board?","",{ok:"Restart"}))await sys("reboot","Restarting...")});
 async function code(op,title,body,ok){const c=await ask(title,body,{value:"",label:"Code",type:"password",mode:"numeric",max:12,ok});if(!c)return;const j=await act("/api/destruct",{op,code:c});if(j.msg&&j.msg.startsWith("Auth required"))signOut("Please enter the PIN again.");else if(j.ok)await poll();return j}
 on("dchk",async()=>{if(owner){const j=await act("/api/destruct",{op:"checkin"});if(j.ok){await poll();return}owner=false}await code("checkin","Check in","Enter your code to reset the timer. This page asks only once until you sign out.","Check in")});
@@ -602,7 +601,6 @@ on("bopen",async()=>{const j=await code("unlock","Unlock the board","Enter the c
 on("dlock",async()=>{if(!await ask("Lock this board?","The screen and this page stop working until the code is entered, also after a restart.",{ok:"Lock",danger:1}))return;const j=await act("/api/destruct",{op:"lock"});if(j.msg&&j.msg.startsWith("Auth required"))signOut("Please enter the PIN again.");else await poll()});
 $("bfire").onclick=()=>$("dfire").onclick(new Event("x"));
 on("dfire",async()=>{const r=await ask("Erase this board?",(doff?"Afterwards it does not start any more, until someone flashes it over USB. ":"")+(dcard?"Erases settings, Wi-Fi, keys, the app and its data, and everything on the SD card, also photos and files of other apps.":"Erases settings, Wi-Fi, keys, the app and its data, and on the SD card the folders overseer, firmware and launcher with everything in them."),{value:"",label:"Code",type:"password",mode:"numeric",max:12,label2:"Type ERASE to confirm",ph2:"ERASE",ok:"Erase",danger:1});if(!r)return;if(r.b!=="ERASE"){toast("Type ERASE to confirm",true);return}const j=await act("/api/destruct",{op:"fire",code:r.a});if(j.msg&&j.msg.startsWith("Auth required"))signOut("Please enter the PIN again.");else if(j.ok)poll()});
-on("safe",async()=>{if(await ask("Restart in safe mode?","Wi-Fi and this page stay off until the next normal start.",{ok:"Restart",danger:1}))await sys("safe_mode")});
 on("roll",async()=>{if(await ask("Go back to the previous launcher?","This works only if the other slot still holds a launcher.",{ok:"Go back",danger:1}))await sys("rollback")});
 on("reset",async()=>{if(await ask("Reset all settings?","Saved networks, colors, PIN and access token are deleted. Unsigned apps are turned off.",{ok:"Reset",danger:1})){const j=await sys("defaults");if(j.ok)filled=false}});
 on("bsave",()=>sys("backup"));on("brest",async()=>{if(await ask("Restore the backup?","Current settings are replaced.",{ok:"Restore"})){const j=await sys("restore");if(j.ok){filled=false;poll()}}});

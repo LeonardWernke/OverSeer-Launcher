@@ -971,6 +971,7 @@ lv_obj_t *ui_frame(const char *title, rlp_view_t back_to, bool show_back,
  * ========================================================================= */
 static void on_sys_reboot(lv_event_t *e) {
     (void)e;
+    if (rlp_vault_on() && !ui_at_board()) return; /* Wi-Fi would wait for the passphrase */
     rlp_sys_safe_restart("ui");
 }
 

@@ -262,6 +262,7 @@ static void on_wifi_scan(lv_event_t *e) {
 
 static void on_wifi_join(lv_event_t *e) {
     (void)e;
+    if (!ui_at_board()) return;
     if (g_kb) lv_obj_add_flag(g_kb, LV_OBJ_FLAG_HIDDEN);
     if (!g_ta_a) return;
     const char *typed = lv_textarea_get_text(g_ta_a);
@@ -275,6 +276,7 @@ static void on_wifi_join(lv_event_t *e) {
 
 static void on_wifi_off(lv_event_t *e) {
     (void)e;
+    if (!ui_at_board()) return;
     rlp_net_disconnect();
     ui_show_toast("Disconnected");
     g_refresh_view = true;
@@ -293,6 +295,7 @@ static void on_wifi_ap_pick(lv_event_t *e) {
 }
 
 static void on_wifi_saved_pick(lv_event_t *e) {
+    if (!ui_at_board()) return;
     size_t idx = (size_t)(uintptr_t)lv_event_get_user_data(e);
     const rlp_config_t *cfg = rlp_cfg_get();
     if (idx < cfg->saved_net_count) {
@@ -303,6 +306,7 @@ static void on_wifi_saved_pick(lv_event_t *e) {
 }
 
 static void on_wifi_forget(lv_event_t *e) {
+    if (!ui_at_board()) return;
     if (!ui_confirm_tap(e, UI_DANGER_BG, UI_DANGER_FG, "Sure?", "Forgets saved network")) return;
     size_t idx = (size_t)(uintptr_t)lv_event_get_user_data(e);
     rlp_config_t *cfg = rlp_cfg_get();
@@ -419,9 +423,9 @@ static void set_web_mode(bool en, bool hotspot) {
     g_refresh_view = true;
 }
 
-static void on_web_off(lv_event_t *e)     { (void)e; set_web_mode(false, false); }
-static void on_web_wifi(lv_event_t *e)    { (void)e; set_web_mode(true, false); }
-static void on_web_hotspot(lv_event_t *e) { (void)e; set_web_mode(true, true); }
+static void on_web_off(lv_event_t *e)     { (void)e; if (ui_at_board()) set_web_mode(false, false); }
+static void on_web_wifi(lv_event_t *e)    { (void)e; if (ui_at_board()) set_web_mode(true, false); }
+static void on_web_hotspot(lv_event_t *e) { (void)e; if (ui_at_board()) set_web_mode(true, true); }
 
 void ui_render_web_access(void) {
     ui_palette_t p = ui_pal();
@@ -471,6 +475,7 @@ static void hs_saved_toast(void) {
 
 static void on_hs_save(lv_event_t *e) {
     (void)e;
+    if (!ui_at_board()) return;
     if (g_kb) lv_obj_add_flag(g_kb, LV_OBJ_FLAG_HIDDEN);
     if (!g_ta_a || !g_ta_b) return;
     esp_err_t err = rlp_net_hotspot_set(lv_textarea_get_text(g_ta_a),
@@ -487,6 +492,7 @@ static void on_hs_save(lv_event_t *e) {
 
 static void on_hs_new_pass(lv_event_t *e) {
     (void)e;
+    if (!ui_at_board()) return;
     if (g_kb) lv_obj_add_flag(g_kb, LV_OBJ_FLAG_HIDDEN);
     esp_err_t err = rlp_net_hotspot_set(NULL, "", -1);
     if (err == ESP_OK) {
@@ -499,6 +505,7 @@ static void on_hs_new_pass(lv_event_t *e) {
 
 static void on_hs_toggle_hide(lv_event_t *e) {
     (void)e;
+    if (!ui_at_board()) return;
     if (g_kb) lv_obj_add_flag(g_kb, LV_OBJ_FLAG_HIDDEN);
     rlp_ap_cfg_t c;
     rlp_net_hotspot_cfg(&c);
@@ -550,6 +557,7 @@ void ui_render_hotspot(void) {
  * ========================================================================= */
 static void on_priv_mac(lv_event_t *e) {
     (void)e;
+    if (!ui_at_board()) return;
     uint32_t v = rlp_pref_get(RLP_PREF_PRIVATE_MAC) ? 0U : 1U;
     rlp_pref_set(RLP_PREF_PRIVATE_MAC, v);
     rlp_net_privacy_changed();
@@ -1275,6 +1283,7 @@ static void on_adv_live(lv_event_t *e) {
     g_refresh_view = true;
 }
 static void on_adv_reset(lv_event_t *e) {
+    if (!ui_at_board()) return;
     if (!ui_confirm_tap(e, UI_DANGER_BG, UI_DANGER_FG, "Tap again", "Resets settings, PAT & PIN")) return;
     rlp_cfg_reset_defaults();
     rlp_sec_clear_github_token();

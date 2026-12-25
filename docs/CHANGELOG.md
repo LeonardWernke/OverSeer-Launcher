@@ -19,6 +19,7 @@
 - **One way of writing:** all texts of the board, the web page, the installer and the documents start with a capital and go on in lower case. Codes such as `PENDING_VERIFY` show as words; the logs keep them.
 
 ### Fixed
+- **The web page can no longer cut its own connection.** The board refuses changes to the way you use: its Wi-Fi, the hotspot, WireGuard or the relay. Over the hotspot you can still change the Wi-Fi. Web access off, safe mode, and lock or restart with the secrets vault on are only at the board. The same goes for these buttons on the live screen. A changed private address is used from the next restart on.
 - **Tapping the live screen on an iPhone:** the zoom, the magnifier and the text selection of Safari can no longer take a touch away. **Full screen** is hidden where the browser does not have it. Tested with the engine of Safari on a PC, not on an iPhone yet.
 - **Quicker answers of the web page:** the board waited for a receipt between the two parts of an answer.
 - Long names in text fields at the board showed their end instead of their start.
