@@ -1298,6 +1298,20 @@ static esp_err_t h_system(httpd_req_t *req) {
             vTaskDelay(pdMS_TO_TICKS(200));
             rlp_sys_safe_restart("vault locked"); /* It is locked after every start */
         }
+    } else if (strcmp(a, "terminate") == 0 && !cJSON_IsTrue(cJSON_GetObjectItem(root, "confirm"))) {
+        send_json(req, "{\"ok\":false,\"msg\":\"Confirm it first\"}", 400);
+    } else if (strcmp(a, "terminate") == 0) {
+        /* The only action that may cut the way of the visitor: it is asked for by name and confirmed. */
+        const way_in_t way = way_of(req);
+        send_json(req, "{\"ok\":true,\"msg\":\"Connection terminated\"}", 200);
+        memset(s_sessions, 0, sizeof(s_sessions));
+        vTaskDelay(pdMS_TO_TICKS(400)); /* The answer has to arrive first */
+        rlp_log_event(RLP_LOG_INFO, "web", "Connection terminated from the web page");
+        if (way == WAY_RELAY) rlp_relay_enable(false);
+        else if (way == WAY_TUNNEL) rlp_vpn_enable(false);
+        else if (way == WAY_HOTSPOT) rlp_pref_set(RLP_PREF_HOTSPOT, 0U); /* The service loop stops it */
+        else rlp_net_disconnect();
+        rlp_app_ui_request_refresh();
     } else if (strcmp(a, "reboot") == 0) {
         send_json(req, "{\"ok\":true,\"msg\":\"Rebooting\"}", 200);
         session_keep(find_valid_session(req, true));

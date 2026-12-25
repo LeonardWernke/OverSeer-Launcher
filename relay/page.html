@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-eS6pXdpj894cpIi6b6R5c2NVvXMbauoVlpKVxFJIqEQ='; style-src 'unsafe-inline'; img-src data:; connect-src wss: ws: https://api.launcherhub.net https://api.github.com https://gitlab.com https://archive.org https://registry.npmjs.org https://data.jsdelivr.com; base-uri 'none'; form-action 'none'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-B+pgAYB89Pfs4EJAabxgVmqdxQGgmlybqZcZQt2WHss='; style-src 'unsafe-inline'; img-src data:; connect-src wss: ws: https://api.launcherhub.net https://api.github.com https://gitlab.com https://archive.org https://registry.npmjs.org https://data.jsdelivr.com; base-uri 'none'; form-action 'none'">
 <title>OverSeer</title>
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16' shape-rendering='crispEdges'%3E%3Crect width='16' height='16' fill='%230b0f14'/%3E%3Cpath fill='%23f1f5f9' d='M5 3h6v1H5zM3 4h2v1H3zm8 0h2v1h-2zM2 5h1v1H2zm11 0h1v1h-1zM1 6h1v1H1zm13 0h1v1h-1zM0 7h1v2H0zm15 0h1v2h-1zM1 9h1v1H1zm13 0h1v1h-1zM2 10h1v1H2zm11 0h1v1h-1zM3 11h2v1H3zm8 0h2v1h-2zM5 12h6v1H5z'/%3E%3Cpath fill='%2322d3ee' d='M6 5h4v1H6zM5 6h6v4H5zm1 4h4v1H6z'/%3E%3Crect x='7' y='7' width='2' height='2' fill='%230b0f14'/%3E%3Crect x='6' y='6' width='1' height='1' fill='%23f1f5f9'/%3E%3C/svg%3E">
 <style>
@@ -184,7 +184,7 @@ body.away #login,body.away #off{display:none!important}
 <div class="bs"><button class="b a" id="esave">Save</button><button class="b" id="eclose">Close</button></div></div>
 </section>
 <section id="t-wifi" hidden>
-<div class="c"><h2>Connection</h2><p class="big" id="wnow">-</p><p class="mu" id="winfo"></p><button class="b" id="wdisc">Disconnect</button><p class="mu" id="wfix" hidden>This page needs this network. To change it, use the board itself or its hotspot.</p></div>
+<div class="c"><h2>Connection</h2><p class="big" id="wnow">-</p><p class="mu" id="winfo"></p><button class="b" id="wdisc">Disconnect</button><p class="mu" id="wfix" hidden>This page needs this network. To change it, use the board itself or its hotspot.</p><button class="b r" id="term">Terminate connection</button></div>
 <div class="c"><h2>Networks</h2><button class="b" id="wscan">Scan</button><div class="l" id="wlist"></div></div>
 <form class="c" id="wform"><h2>Join a network</h2>
 <label class="f"><span>Network name</span><input id="wssid" maxlength="32" required autocomplete="off"></label>
@@ -593,6 +593,8 @@ on("prsave",()=>set({privateMac:+$("pmac").checked,autoClock:+$("aclk").checked,
 on("asave",()=>set({autoStart:Math.min(60,Math.max(0,parseInt($("aaut").value)||0)),keepApps:+$("kapp").checked,appMon:$("anet").checked?2:+$("amon").checked,appTouch:+$("atou").checked}));
 on("clogs",async()=>{if(await ask("Clear logs?","Deletes the logs, update history and last report.",{ok:"Clear",danger:1}))await sys("clear_logs","Logs cleared")});
 async function sys(a,m){return act("/api/system",{action:a},m)}
+on("term",async()=>{const w=last?last.way:0,b=atBoard(w==1?"hotspot on":w==0?"join NAME":w==2?"vpn on":"relay on");
+if(await ask("Terminate this connection?",["The board leaves its Wi-Fi network. The relay and WireGuard stop too. It joins again after a restart, or when you join "+b+".","The board's hotspot goes off and stays off. Turn it on again "+b+".","WireGuard goes off and stays off. Turn it on again on this page over Wi-Fi or the hotspot.","The relay goes off and stays off. Turn it on again on this page over Wi-Fi or the hotspot."][w]+" Everybody is signed out.",{ok:"Terminate",danger:1})){const j=await api("/api/system",{action:"terminate",confirm:true});if(j.ok)signOut("Connection terminated.");else toast(j.msg||"That did not work",true)}});
 on("reboot",async()=>{if(await ask("Restart the board?","",{ok:"Restart"}))await sys("reboot","Restarting...")});
 async function code(op,title,body,ok){const c=await ask(title,body,{value:"",label:"Code",type:"password",mode:"numeric",max:12,ok});if(!c)return;const j=await act("/api/destruct",{op,code:c});if(j.msg&&j.msg.startsWith("Auth required"))signOut("Please enter the PIN again.");else if(j.ok)await poll();return j}
 on("dchk",async()=>{if(owner){const j=await act("/api/destruct",{op:"checkin"});if(j.ok){await poll();return}owner=false}await code("checkin","Check in","Enter your code to reset the timer. This page asks only once until you sign out.","Check in")});

@@ -186,7 +186,7 @@ dialog::backdrop{background:#000a}dialog .bs{justify-content:flex-end;margin-top
 </section>
 
 <section id="t-wifi" hidden>
-<div class="c"><h2>Connection</h2><p class="big" id="wnow">-</p><p class="mu" id="winfo"></p><button class="b" id="wdisc">Disconnect</button><p class="mu" id="wfix" hidden>This page needs this network. To change it, use the board itself or its hotspot.</p></div>
+<div class="c"><h2>Connection</h2><p class="big" id="wnow">-</p><p class="mu" id="winfo"></p><button class="b" id="wdisc">Disconnect</button><p class="mu" id="wfix" hidden>This page needs this network. To change it, use the board itself or its hotspot.</p><button class="b r" id="term">Terminate connection</button></div>
 <div class="c"><h2>Networks</h2><button class="b" id="wscan">Scan</button><div class="l" id="wlist"></div></div>
 <form class="c" id="wform"><h2>Join a network</h2>
 <label class="f"><span>Network name</span><input id="wssid" maxlength="32" required autocomplete="off"></label>
@@ -551,6 +551,8 @@ on("clogs",async()=>{if(await ask("Clear logs?","Deletes the logs, update histor
 
 /* ---- system ---- */
 async function sys(a,m){return act("/api/system",{action:a},m)}
+on("term",async()=>{const w=last?last.way:0,b=atBoard(w==1?"hotspot on":w==0?"join NAME":w==2?"vpn on":"relay on");
+if(await ask("Terminate this connection?",["The board leaves its Wi-Fi network. The relay and WireGuard stop too. It joins again after a restart, or when you join "+b+".","The board's hotspot goes off and stays off. Turn it on again "+b+".","WireGuard goes off and stays off. Turn it on again on this page over Wi-Fi or the hotspot.","The relay goes off and stays off. Turn it on again on this page over Wi-Fi or the hotspot."][w]+" Everybody is signed out.",{ok:"Terminate",danger:1})){const j=await api("/api/system",{action:"terminate",confirm:true});if(j.ok)signOut("Connection terminated.");else toast(j.msg||"That did not work",true)}});
 on("reboot",async()=>{if(await ask("Restart the board?","",{ok:"Restart"}))await sys("reboot","Restarting...")});
 async function code(op,title,body,ok){const c=await ask(title,body,{value:"",label:"Code",type:"password",mode:"numeric",max:12,ok});if(!c)return;const j=await act("/api/destruct",{op,code:c});if(j.msg&&j.msg.startsWith("Auth required"))signOut("Please enter the PIN again.");else if(j.ok)await poll();return j}
 on("dchk",async()=>{if(owner){const j=await act("/api/destruct",{op:"checkin"});if(j.ok){await poll();return}owner=false}await code("checkin","Check in","Enter your code to reset the timer. This page asks only once until you sign out.","Check in")});
