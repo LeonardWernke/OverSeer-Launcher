@@ -29,7 +29,8 @@ Without Wi-Fi at home, hold **BOOT** for 3 seconds, or type `hotspot on`. `hotsp
 | `scan`, `join NAME` | Wi-Fi. `join` asks for the password and does not show it |
 | `pin`, `pin set`, `pin random` | PIN of the web page |
 | `hotspot on`, `hotspot off`, `web on`, `web off` | The board's own network, the web page |
-| `vpn`, `vpn set`, `vpn on`, `vpn off`, `vpn forget` | [Access from outside](REMOTE_ACCESS.md) |
+| `vpn`, `vpn set`, `vpn on`, `vpn off`, `vpn forget` | [Access from outside](REMOTE_ACCESS.md) with WireGuard |
+| `relay`, `relay ADDRESS`, `relay on`, `relay off`, `relay forget` | [Access from outside](REMOTE_ACCESS.md#relay) over a relay. Shows the link, which is a key |
 | `card on`, `card off`, `card SCK MISO MOSI CS` | SD card, off at first |
 | `app`, `app start`, `app auto 10`, `app stay`, `app return` | The installed app, its autostart, and what RESET does |
 | `unsigned on`, `unsigned off`, `key`, `update` | Apps without a signature, the update key, launcher updates |

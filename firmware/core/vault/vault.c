@@ -51,7 +51,7 @@ typedef struct __attribute__((packed)) {
 } rec_t;
 
 static const uint8_t k_magic[4] = { 'O', 'S', 'V', '1' };
-static const char *const k_name[RLP_SECRET_COUNT + 1] = { "nets", "ap", "pat", "pin", "mac", "tls", "vpn", "files" };
+static const char *const k_name[RLP_SECRET_COUNT + 1] = { "nets", "ap", "pat", "pin", "mac", "tls", "vpn", "relay", "files" };
 
 static SemaphoreHandle_t        s_lock;
 static volatile bool            s_on;

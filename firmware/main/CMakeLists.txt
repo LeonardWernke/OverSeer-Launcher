@@ -68,6 +68,8 @@ idf_component_register(
         "../core/network_manager/network_manager.c"
         "../core/network_manager/vpn_logic.c"
         "../core/network_manager/vpn.c"
+        "../core/network_manager/relay_logic.c"
+        "../core/network_manager/relay.c"
         "../core/network_manager/peer_logic.c"
         "../core/network_manager/peer.c"
         "../core/github_manager/github_manager.c"
@@ -127,6 +129,7 @@ idf_component_register(
         bootloader_support
         spi_flash
         spiffs
+        tcp_transport
         lvgl
         wireguard
 )

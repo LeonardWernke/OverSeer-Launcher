@@ -4,6 +4,7 @@
 ### Added
 - **Boards without a screen:** two new builds for a plain ESP32 with 4 MB and an ESP32-S3 with 16 MB of flash. The web installer sets up Wi-Fi and PIN over the USB cable, then the web page does the rest. Every setting that needs a finger on the screen elsewhere has a command over USB. `headless` was tried on one board, `headless_s3` on none. See [Boards without a screen](HEADLESS.md).
 - **Access from outside with WireGuard, off by default:** the board joins your private network by itself, without a computer at home and without an open router port. **Wi-Fi > Access from outside** on the web page. Tested with a peer written for the test, not with a real server. See [Remote access](REMOTE_ACCESS.md#tunnel-in-the-board).
+- **Access from outside over a relay, off by default:** the board calls a relay of your own, and any browser reaches its whole web page there, without a router setting and without WireGuard. Board and browser encrypt everything with a key that the relay never gets. **Wi-Fi > Relay** on the web page, `relay` over USB. Tested on one `ESP32-2432S024R` with the relay in the same network. See [Remote access](REMOTE_ACCESS.md#relay).
 - **From one board to another:** **Settings > Other board** sends files to another OverSeer board, and shows and controls its screen. At home, or through the tunnel. The certificate of the other board is compared before the PIN is sent. Tested with a computer in the place of the other board. See [Remote access](REMOTE_ACCESS.md#from-one-board-to-another).
 - **One screen on the web page:** the **Screen** tab shows OverSeer, and the app while one runs with the monitor over USB. Before, these were two pictures below each other. New there: **Full screen** and **Save picture**. Tested in a browser with a pretended board.
 - **Update files for each kind of board:** a release can hold files for the ESP32-S3 and for boards without a screen. Older launchers ignore them. No release has them yet.
@@ -18,6 +19,7 @@
 - **One way of writing:** all texts of the board, the web page, the installer and the documents start with a capital and go on in lower case. Codes such as `PENDING_VERIFY` show as words; the logs keep them.
 
 ### Fixed
+- **Quicker answers of the web page:** the board waited for a receipt between the two parts of an answer.
 - Long names in text fields at the board showed their end instead of their start.
 - With large buttons, the second line of rows touched the edge.
 

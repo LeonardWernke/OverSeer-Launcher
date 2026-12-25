@@ -18,7 +18,7 @@
 | **Backup of all settings** | One encrypted file on the SD card, with Wi-Fi, keys, lock and vault. A code on paper opens it, also on another board. [How it works](USER_MANUAL.md#backup-of-the-settings) |
 | **Encrypted files** | With the vault on, encrypt single files on the SD card. Saved app data is encrypted by itself. A code on paper opens them on a PC. [How it works](USER_MANUAL.md#encrypted-files) |
 | **Privacy** | No account, no tracking, another hardware address in each Wi-Fi network. [What leaves the board](PRIVACY.md) |
-| **Remote access** | Reach the web page from outside through your own private network, without an open router port: with WireGuard in the board, or a bridge on a computer. [How](REMOTE_ACCESS.md) |
+| **Remote access** | Reach the web page from outside through your own private network, without an open router port: with WireGuard in the board, a relay that cannot read along, or a bridge on a computer. [How](REMOTE_ACCESS.md) |
 | **Other board** | Send files to another OverSeer board, and see and control its screen. New, [not tried with two boards yet](REMOTE_ACCESS.md#from-one-board-to-another) |
 | **Boards without a screen** | A version for a plain ESP32 or ESP32-S3, set up over USB and used from the browser. New, [tried on one board](HEADLESS.md) |
 | **Safe updates** | With your key approved, only signed launcher updates install. Without one, the board warns first. A bad one rolls back by itself |

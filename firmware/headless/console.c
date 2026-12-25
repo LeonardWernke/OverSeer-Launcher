@@ -24,8 +24,10 @@
 #include "headless.h"
 #include "logging_manager/logging_manager.h"
 #include "network_manager/network_manager.h"
+#include "network_manager/relay.h"
 #include "network_manager/vpn.h"
 #include "network_manager/vpn_logic.h"
+#include "mbedtls/platform_util.h"
 #include "rlp_version.h"
 #include "storage_manager/storage_manager.h"
 #include "system_manager/destruct.h"
@@ -199,6 +201,23 @@ static void cmd_vpn(char *arg) {
         say("@vpn_url https://%s/", v.ip);
         say("@vpn_peer %s", v.host);
     }
+    answer(true, NULL);
+}
+
+static void cmd_relay(char *arg) {
+    if (rlp_vault_locked()) return answer(false, "The vault is locked. Type: vault");
+    if (strcmp(arg, "on") == 0 || strcmp(arg, "off") == 0) {
+        return answer_err(rlp_relay_enable(arg[1] == 'n'), "Not set up. Type: relay ADDRESS");
+    }
+    if (strcmp(arg, "forget") == 0) return answer_err(rlp_relay_forget(), "Not saved");
+    if (arg[0]) {
+        const char *bad = rlp_relay_set(arg);
+        if (bad) return answer(false, bad);
+    }
+    say("@relay %s", rlp_relay_state_text(rlp_relay_state()));
+    char link[RLP_RELAY_LINK_MAX];
+    if (rlp_relay_link(link, NULL)) say("@relay_link %s", link);
+    mbedtls_platform_zeroize(link, sizeof(link));
     answer(true, NULL);
 }
 
@@ -394,6 +413,7 @@ static const struct {
     { "hotspot",  cmd_hotspot,  false, "hotspot on/off: a network of the board's own. Holding BOOT for 3 s does the same" },
     { "web",      cmd_web,      false, "web on/off: the web page" },
     { "vpn",      cmd_vpn,      false, "access from outside with WireGuard. vpn set, vpn on/off, vpn forget" },
+    { "relay",    cmd_relay,    false, "access from outside over a relay. relay ADDRESS, relay on/off, relay forget" },
     { "unsigned", cmd_unsigned, false, "unsigned on/off: allow apps without a signature" },
     { "key",      cmd_key,      false, "the update key. key yes, key no: a new key that was sent" },
     { "update",   cmd_update,   false, "looks for a new OverSeer. update install" },

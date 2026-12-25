@@ -33,6 +33,8 @@ esp_err_t rlp_sec_clear_web_pin(void);
 /* Settings of the tunnel, with its private key. data NULL: remove. */
 esp_err_t rlp_sec_set_vpn(const void *data, size_t len);
 bool      rlp_sec_get_vpn(void *out, size_t len);
+esp_err_t rlp_sec_set_relay(const void *data, size_t len); /* The same with a rlp_relay_cfg_t */
+bool      rlp_sec_get_relay(void *out, size_t len);
 /* Wrong web PINs in a row. Kept over a restart, so that a restart does not end the waiting time. */
 uint8_t   rlp_sec_get_pin_fails(void);
 void      rlp_sec_set_pin_fails(uint8_t n);

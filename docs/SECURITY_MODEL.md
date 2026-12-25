@@ -63,6 +63,11 @@
 5. **Deleted secrets and damaged settings:**
    - Forgetting a network, or changing the token, the PIN or the hotspot password, sets a mark. The next start overwrites deleted entries of NVS with zeros, also with the vault off.
    - If NVS cannot be opened but holds settings of OverSeer, nothing is erased. The start check fails and the board stays in Recovery without a network until **Erase settings** is tapped twice at the board. This also deletes the lock code, so it is no protection against somebody who holds the board.
+6. **Relay (off by default):**
+   - The link holds 256 random bits. The name of the room at the relay is made from them with HMAC-SHA256, so the relay cannot go back from the name to the key.
+   - Each visit gets two new AES-256 keys, one for each direction, from the secret and 16 random bytes of each side. The board proves that it has the secret before the browser sends anything. Messages are sealed with AES-256-GCM and numbered: a changed, repeated or missing one ends the visit.
+   - The requests end at the board's own web server, over a connection inside the chip. PIN, sessions and the count of wrong PINs are the same as at home. The same port from outside the chip still only points to HTTPS.
+   - **Not protected:** a relay can cut the connection, count bytes and hand out a changed page (open `relay/page.html` from your disk against that). There is no forward secrecy: with the link, a recording can be read later. The browser cannot tell a relay visitor's address to the board, so all visitors share one count of wrong PINs.
 
 ## Secrets vault
 Off by default. **Not tested on a board yet**; checked on the PC with the real mbedTLS and, for the cleaning of the settings area, with the NVS code of ESP-IDF.

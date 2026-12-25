@@ -155,7 +155,7 @@ The **Screen** tab shows what is on the board's screen, and you can use it with 
 
 ### From outside your home
 
-The board can join your private network with WireGuard, or a computer at home does it for the board. See [docs/REMOTE_ACCESS.md](REMOTE_ACCESS.md). Do not open a port in the router.
+The board can join your private network with WireGuard, call a relay of your own that any browser can reach, or a computer at home does it for the board. See [docs/REMOTE_ACCESS.md](REMOTE_ACCESS.md). Do not open a port in the router.
 
 ### Another board
 

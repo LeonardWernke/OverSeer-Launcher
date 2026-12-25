@@ -19,6 +19,7 @@
 #include "logging_manager/logging_manager.h"
 #include "mbedtls/platform_util.h"
 #include "network_manager/network_manager.h"
+#include "network_manager/relay_logic.h"
 #include "network_manager/vpn_logic.h"
 #include "nvs_flash.h"
 #include "storage_manager/storage_manager.h"
@@ -166,6 +167,8 @@ static esp_err_t erase_old_copies(uint32_t *left) {
             add_needle(s, b, len, 0);
         } else if (i == RLP_SECRET_VPN && len == sizeof(rlp_vpn_cfg_t)) {
             add_needle(s, ((const rlp_vpn_cfg_t *)b)->key, RLP_VPN_KEY_LEN, 0);
+        } else if (i == RLP_SECRET_RELAY && len == sizeof(rlp_relay_cfg_t)) {
+            add_needle(s, ((const rlp_relay_cfg_t *)b)->secret, sizeof(((const rlp_relay_cfg_t *)b)->secret), 0);
         } /* A PIN is too short: it would match by chance */
     }
     /* Whole settings of any version, which can hold passwords that are no longer in use */

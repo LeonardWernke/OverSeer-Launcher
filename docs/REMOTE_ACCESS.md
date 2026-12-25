@@ -1,10 +1,11 @@
 # Remote access
 
-Open the board's web page from anywhere, or connect two boards with each other. No way here puts the page on the public internet.
+Open the board's web page from anywhere, or connect two boards with each other. No way here puts the board's own page on the public internet.
 
 | Way | You need |
 | :--- | :--- |
 | [Tunnel in the board](#tunnel-in-the-board) | A WireGuard server: many routers have one, or a small rented server |
+| [Relay](#relay) | A small program on a server of your own, or a Cloudflare account. No router setting, and any browser can use it |
 | [Bridge on a computer](#bridge-on-a-computer) | A computer at home that stays on |
 | [From one board to another](#from-one-board-to-another) | Two boards with OverSeer that reach each other |
 
@@ -25,6 +26,25 @@ The board itself joins your private network with [WireGuard](https://www.wiregua
 - Only the network of the file goes through the tunnel. Downloads and updates still go straight to the internet.
 
 **State:** tested on one `ESP32-2432S024R` against a WireGuard peer written for the test: page, sign-in, files, off and on. Not tested with a real server, router or phone, and not for days.
+
+## Relay
+
+The board calls a relay on the internet and stays connected. Your browser calls the same relay. The relay only passes messages on: board and browser encrypt them with a key that the relay never gets. The whole web page works this way: apps, files, uploads, settings and the live screen.
+
+1. Start a relay, see [relay/README.md](../relay/README.md).
+2. On the board's web page, open **Wi-Fi > Relay**, enter the address of the relay and tap **Save**. On a board without a screen, `relay relay.example.org` over USB does the same.
+3. The page shows a link. Open it on your phone or laptop, wherever you are, and enter the PIN. Set your own PIN first: the random one changes with every restart.
+
+- **The link is a key.** Whoever has it can reach the sign-in of your board, and still needs the PIN. **Save** with the same address makes a new link and ends the old one.
+- The part of the link after `#` never goes to a server. The page removes it from the address bar, and keeps it only if you tick **Keep the link in this browser**.
+- **Trust in the page:** the relay cannot read the messages, but it also hands out the page. Somebody who takes over the relay could hand out a changed page that gives the key away. Use a relay of your own. To be safe from that too, open the file `relay/page.html` from your own disk and paste the link there.
+- Somebody who records everything and later gets the link can read the recording. **Save** makes a new key.
+- One browser at a time. The newest one wins, and the older page says so.
+- All visitors through the relay count as one device for wrong PINs.
+- `ws://` addresses work without a certificate, for a relay in the home network. The messages are encrypted anyway. Browsers then need the file `relay/page.html`, because a page without HTTPS cannot encrypt.
+- The key is kept like your Wi-Fi password: in flash, readable with a USB cable and by every app, unless the [secrets vault](SECURITY_MODEL.md#secrets-vault) is on.
+
+**State:** tested on one `ESP32-2432S024R` with the relay on a computer in the same network, without and with TLS: sign-in, all tabs, live screen, a file of 1.5 MB in both directions, a lost connection. A small request took about 0.05 s, a whole picture 0.3 s. Not tested over the real internet, with a phone, on Cloudflare, or for days.
 
 ## From one board to another
 
@@ -80,5 +100,5 @@ Any other VPN into your home works as well. If it uses its own host name, start 
 ## Limits
 
 - While an app runs, OverSeer does not, and the page has no connection. Someone has to press RESET on the board, so think twice before you tap **Start** from far away.
-- The link to the app's own web page in the "is running" box does not work through the bridge.
+- The link to the app's own web page in the "is running" box does not work through the bridge. The page of the relay does not show it.
 - During downloads from the internet the board switches its web page off for a while.

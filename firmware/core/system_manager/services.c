@@ -10,6 +10,7 @@
 #include "github_manager/github_manager.h"
 #include "network_manager/http_stream.h"
 #include "network_manager/network_manager.h"
+#include "network_manager/relay.h"
 #include "network_manager/vpn.h"
 #include "storage_manager/launcher_backup.h"
 #include "system_manager/destruct.h"
@@ -44,6 +45,8 @@ void rlp_services_tick(void) {
                     !rlp_http_wants_web_off();
     if (want_web && !rlp_web_is_running()) rlp_web_start();
     else if (!want_web && rlp_web_is_running()) rlp_web_stop();
+    rlp_web_relay_door(rlp_relay_is_on());
+    rlp_relay_tick();
 
     if ((++s_ticks & 1U) != 0U) return;
     rlp_destruct_status_t dst;

@@ -484,14 +484,19 @@ esp_err_t rlp_sec_clear_last_app_name(void) {
     return err;
 }
 
-esp_err_t rlp_sec_set_vpn(const void *data, size_t len) {
-    if (rlp_vault_on()) return data ? rlp_vault_set(RLP_SECRET_VPN, data, len) : rlp_vault_del(RLP_SECRET_VPN);
-    const esp_err_t err = rlp_plain_write(RLP_SECRET_VPN, data, len);
+static esp_err_t set_secret(rlp_secret_t id, const void *data, size_t len) {
+    if (rlp_vault_on()) return data ? rlp_vault_set(id, data, len) : rlp_vault_del(id);
+    const esp_err_t err = rlp_plain_write(id, data, len);
     if (err == ESP_OK) rlp_vault_scrub_later();
     return err;
 }
 
-bool rlp_sec_get_vpn(void *out, size_t len) {
+static bool get_secret(rlp_secret_t id, void *out, size_t len) {
     size_t n = len;
-    return (rlp_vault_on() ? rlp_vault_get(RLP_SECRET_VPN, out, &n) : rlp_plain_read(RLP_SECRET_VPN, out, &n)) == ESP_OK && n == len;
+    return (rlp_vault_on() ? rlp_vault_get(id, out, &n) : rlp_plain_read(id, out, &n)) == ESP_OK && n == len;
 }
+
+esp_err_t rlp_sec_set_vpn(const void *data, size_t len) { return set_secret(RLP_SECRET_VPN, data, len); }
+bool      rlp_sec_get_vpn(void *out, size_t len) { return get_secret(RLP_SECRET_VPN, out, len); }
+esp_err_t rlp_sec_set_relay(const void *data, size_t len) { return set_secret(RLP_SECRET_RELAY, data, len); }
+bool      rlp_sec_get_relay(void *out, size_t len) { return get_secret(RLP_SECRET_RELAY, out, len); }

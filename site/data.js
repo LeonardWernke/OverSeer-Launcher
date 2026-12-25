@@ -64,7 +64,7 @@ export const FEATURES = [
   { g: "Network", t: "Hotspot", s: "The board's own network, with your name and password.", state: "new", doc: "USER_MANUAL.md#web-access",
     d: ["Choose name and password, or hide it. A device joining it has not been tested yet."] },
   { g: "Network", t: "Remote access", s: "Reach the page from outside, without an open router port.", doc: "REMOTE_ACCESS.md", state: "part",
-    d: ["The board joins your private network itself with WireGuard, or a small bridge on a computer at home does it.", "The tunnel was tested with a peer written for the test, not with a real server yet."] },
+    d: ["The board joins your private network itself with WireGuard, or calls a relay of your own that any browser can reach. A small bridge on a computer at home works too.", "The relay cannot read what it passes on.", "The tunnel was tested with a peer written for the test, the relay only in the home network."] },
   { g: "Network", t: "Other board", s: "Send files to another board, see and control its screen.", state: "part", doc: "REMOTE_ACCESS.md#from-one-board-to-another",
     d: ["At home, or through the tunnel from anywhere. Compare the fingerprint once, then enter its PIN.", "Tested with a computer in the place of the other board, not with two boards yet."] },
   { g: "Network", t: "Boards without a screen", s: "A version for a plain ESP32, used from the browser.", state: "part", doc: "HEADLESS.md",

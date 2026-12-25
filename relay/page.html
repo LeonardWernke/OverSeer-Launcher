@@ -1,0 +1,712 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-9T69rb0HFSn+1EIJZkCbyIuUfXesAd6qVXLvD5zOoYI='; style-src 'unsafe-inline'; img-src data:; connect-src wss: ws: https://api.launcherhub.net https://api.github.com https://gitlab.com https://archive.org https://registry.npmjs.org https://data.jsdelivr.com; base-uri 'none'; form-action 'none'">
+<title>OverSeer</title>
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16' shape-rendering='crispEdges'%3E%3Crect width='16' height='16' fill='%230b0f14'/%3E%3Cpath fill='%23f1f5f9' d='M5 3h6v1H5zM3 4h2v1H3zm8 0h2v1h-2zM2 5h1v1H2zm11 0h1v1h-1zM1 6h1v1H1zm13 0h1v1h-1zM0 7h1v2H0zm15 0h1v2h-1zM1 9h1v1H1zm13 0h1v1h-1zM2 10h1v1H2zm11 0h1v1h-1zM3 11h2v1H3zm8 0h2v1h-2zM5 12h6v1H5z'/%3E%3Cpath fill='%2322d3ee' d='M6 5h4v1H6zM5 6h6v4H5zm1 4h4v1H6z'/%3E%3Crect x='7' y='7' width='2' height='2' fill='%230b0f14'/%3E%3Crect x='6' y='6' width='1' height='1' fill='%23f1f5f9'/%3E%3C/svg%3E">
+<style>
+:root{color-scheme:dark;--bg:#0b0f14;--sf:#151c26;--tx:#f1f5f9;--ac:#22d3ee;--on:#0b0f14;
+--mu:color-mix(in srgb,var(--tx) 65%,var(--sf));--bd:color-mix(in srgb,var(--tx) 18%,var(--sf));--ln:color-mix(in srgb,var(--tx) 55%,var(--sf));--wa:#f59e0b;
+--er:#f87171;--ok:#4ade80;--mono:ui-monospace,Consolas,Menlo,monospace}
+*{box-sizing:border-box}
+[hidden]{display:none!important}
+body{margin:0;background:var(--bg);color:var(--tx);font:15px/1.45 system-ui,sans-serif}
+button,input,select,textarea{font:inherit;color:inherit;border-radius:0}
+:focus-visible{outline:2px solid var(--ac);outline-offset:2px}
+.top{position:sticky;top:0;z-index:2;background:var(--sf);border-bottom:1px solid var(--bd)}
+.in{max-width:760px;margin:0 auto;padding:0 12px}
+.bar{display:flex;align-items:center;gap:10px;min-height:52px}
+h1{margin:0;font-size:18px;flex:none;display:flex;align-items:center;gap:6px;white-space:nowrap}
+#net{flex:1;font-size:13px;color:var(--mu);text-align:right;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+nav{display:flex;overflow-x:auto}
+.nos .sc,body:not(.nos) .hl{display:none!important}
+nav button{flex:1;min-width:64px;min-height:44px;padding:0 8px;background:none;border:0;border-bottom:3px solid transparent;color:var(--mu);font-weight:600;cursor:pointer}
+@media(max-width:480px){nav{margin:0 -12px}nav button{flex:1 1 auto;min-width:0;padding:0 2px;font-size:13px}}
+nav button[aria-selected=true]{color:var(--tx);border-color:var(--ac)}
+main.in{padding-top:14px;padding-bottom:80px}
+.c{position:relative;background:var(--sf);border:1px solid var(--bd);padding:14px;margin-bottom:12px}
+.c:before,.c:after{content:"+";position:absolute;font:12px/1 var(--mono);color:var(--ac);opacity:.7}
+.c:before{top:1px;left:3px}.c:after{bottom:1px;right:3px}
+h2,summary{margin:0 0 10px;font-size:16px;font-weight:600}
+h2:before,summary:before{content:"// ";font-family:var(--mono);color:var(--ac)}
+summary{margin:-14px;padding:14px;cursor:pointer;list-style:none}
+summary::-webkit-details-marker{display:none}
+summary:after{content:"[+]";float:right;font-family:var(--mono);color:var(--mu)}
+details[open]>summary{margin-bottom:-4px}details[open]>summary:after{content:"[-]"}
+h3{margin:16px 0 6px;font-size:14px}
+p{margin:0 0 10px}.mu{color:var(--mu);font-size:13px}.big{font-size:18px;font-weight:600;word-break:break-word}
+.er{color:var(--er)}.ok{color:var(--ok)}
+.note{border-left:3px solid var(--wa);background:var(--bg);padding:8px 10px;margin:0 0 10px;font-size:14px}
+.f{display:block;margin:0 0 10px}.f>span{display:block;font-size:13px;color:var(--mu);margin-bottom:3px}
+input:not([type=checkbox]):not([type=range]):not([type=color]),select,textarea{width:100%;min-height:44px;padding:8px 10px;background:var(--bg);border:1px solid var(--ln)}
+textarea{font:13px/1.5 var(--mono);min-height:260px;resize:vertical}
+#vconf{min-height:110px}
+input[type=range]{width:100%;height:32px;accent-color:var(--ac)}
+input[type=color]{width:100%;height:44px;padding:3px;background:var(--bg);border:1px solid var(--ln)}
+.k{display:flex;align-items:center;gap:10px;min-height:44px;cursor:pointer}
+.k input{width:22px;height:22px;margin:0;accent-color:var(--ac);flex:none}
+.bs{display:flex;flex-wrap:wrap;gap:8px}.bs+p{margin-top:10px}
+.b,.drop{position:relative}
+.b{display:inline-flex;align-items:center;justify-content:center;min-height:44px;padding:8px 16px;background:var(--bg);border:1px solid var(--ln);color:var(--tx);text-decoration:none;font-weight:600;cursor:pointer}
+.b:hover{border-color:var(--ac)}
+.a{background:var(--ac);border-color:var(--ac);color:var(--on)}
+.r{background:#991b1b;border-color:#991b1b;color:#fff}
+.b:disabled{background:none;border-color:var(--bd);color:var(--mu);opacity:.7;cursor:default}
+.sm{padding:4px 10px;font-size:14px}
+.seg{display:flex;margin-bottom:12px}.seg button{flex:1;min-height:44px;background:var(--bg);border:1px solid var(--ln);font-weight:600;cursor:pointer}
+.seg button+button{border-left:0}.seg [aria-selected=true]{background:var(--ac);color:var(--on);border-color:var(--ac)}
+.drop{display:block;border:1px dashed var(--mu);padding:18px 12px;text-align:center;cursor:pointer;margin-bottom:6px;word-break:break-word}
+.drop.on,.drop:hover{border-color:var(--ac)}.drop:focus-within{outline:2px solid var(--ac)}
+a{color:var(--ac)}.vh{position:absolute;left:0;top:0;width:1px!important;height:1px;min-height:0!important;padding:0!important;opacity:0;overflow:hidden}
+.pg{font:14px var(--mono);color:var(--ac);white-space:nowrap;overflow:hidden;margin:8px 0}
+.l{border-top:1px solid var(--bd);margin-top:12px}
+.dl{display:flex;gap:8px;align-items:center;padding:8px 0;border-bottom:1px solid var(--bd)}.dl>div{flex:1;min-width:0;overflow-wrap:anywhere}.dl p{margin:0}
+.i{display:flex;align-items:center;gap:8px;flex-wrap:wrap;padding:8px 0;border-bottom:1px solid var(--bd)}
+.n{flex:1 1 150px;min-width:0;word-break:break-word;text-align:left}
+button.n{background:none;border:0;padding:8px 0;cursor:pointer}button.n:hover{color:var(--ac)}
+.n small{display:block;color:var(--mu);font-size:13px}.n code{font-family:var(--mono);color:var(--ac)}
+.g{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:8px;margin-bottom:12px}
+.g>div{background:var(--bg);border:1px solid var(--bd);padding:8px 10px;word-break:break-word}
+.g small{display:block;color:var(--mu)}.g4{grid-template-columns:repeat(4,1fr)}
+.two{display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:0 12px}
+pre{margin:0 0 10px;font:13px/1.5 var(--mono);white-space:pre-wrap;word-break:break-word;background:var(--bg);border:1px solid var(--bd);padding:8px;max-height:320px;overflow:auto}
+.cr{font-family:var(--mono);font-size:14px;margin-bottom:10px;word-break:break-all}
+.cr button{background:none;border:0;min-height:44px;min-width:24px;padding:6px 2px;color:var(--ac);cursor:pointer}
+#login{max-width:360px;margin:0 auto;text-align:center}
+.eye{position:relative;overflow:hidden;user-select:none}
+.eye pre{position:absolute;inset:0;margin:0;padding:0;border:0;background:none;overflow:hidden;white-space:pre;font:700 4px/1 Consolas,Menlo,"DejaVu Sans Mono",monospace;color:var(--tx)}
+.eye pre:first-child{color:var(--mu);opacity:.38;font-weight:400}.eye pre:last-child{color:var(--ac)}
+#eye{width:min(100%,456px);aspect-ratio:456/220;margin:0 auto 14px;container-type:inline-size}
+#eye pre{font-size:calc(100cqw/45.6)}
+#mini{flex:none;width:17.5ch;height:28px;font:700 4px/1 Consolas,Menlo,"DejaVu Sans Mono",monospace}
+#login input{text-align:center;font-size:22px!important;letter-spacing:.3em}
+#off{background:#92400e;color:#fff;text-align:center;padding:6px 12px;font-size:14px}
+#toast{position:fixed;z-index:9;left:50%;bottom:18px;transform:translateX(-50%);max-width:92vw;background:var(--sf);border:1px solid var(--ac);padding:10px 16px}
+#toast.er{border-color:var(--er)}
+#cv,#ucv{display:block;width:100%;max-width:640px;height:auto;margin:0 auto 10px;image-rendering:pixelated;touch-action:none;border:1px solid var(--bd);background:#000}#cv.up,#ucv.up{max-width:360px}#cv.on,#ucv.on{cursor:pointer}
+dialog{width:min(92vw,420px);background:var(--sf);color:var(--tx);border:1px solid var(--ac);padding:18px}
+dialog::backdrop{background:#000a}dialog .bs{justify-content:flex-end;margin-top:14px}
+body.away #login,body.away #off{display:none!important}
+</style>
+</head>
+<body>
+<header class="top"><div class="in">
+<div class="bar"><h1><span id="mini" class="eye" aria-hidden="true" hidden><pre></pre><pre></pre><pre></pre></span>OverSeer</h1><span id="net"></span><button class="b sm" id="lock" hidden>Sign out</button></div>
+<nav id="tabs" role="tablist" hidden>
+<button role="tab" data-t="apps">Apps</button><button role="tab" data-t="search">Search</button><button role="tab" data-t="screen" class="sc">Screen</button><button role="tab" data-t="files">Files</button><button role="tab" data-t="wifi">Wi-Fi</button><button role="tab" data-t="settings">Settings</button><button role="tab" data-t="system">System</button>
+</nav></div>
+<div id="off" role="status" hidden>No answer from the board. Trying again...</div></header>
+<main class="in">
+<div class="c" id="rl"><p id="rlm" role="status"></p><form id="rlf" hidden><label class="f"><span>Link to the board</span><input id="rlk" type="password" autocomplete="off" spellcheck="false"></label>
+<label class="k"><input id="rlr" type="checkbox">Keep the link in this browser</label><button class="b a">Connect</button></form><button class="b" id="rlw" hidden>Another board</button></div>
+<div id="run" class="c" role="status" hidden><h2 id="rname"></h2><p id="rtext"></p><div class="bs"><a class="b a" id="rlink" target="_blank" rel="noopener noreferrer">Open the app's web page</a><a class="b" id="rlive" target="_blank" rel="noopener noreferrer">Live screen (OverSeer Link apps)</a><a class="b a" id="rnet" target="_blank" rel="noopener noreferrer" hidden>Show the screen over Wi-Fi</a><button class="b" id="rmon" hidden>Show the screen over USB</button></div>
+<p class="mu" id="rnett" hidden>Over Wi-Fi: the app must be in the same network as this device. If the address does not open, wait until the app is connected, or look up its new address in the router. Everybody who has the address can watch and end the app. The picture is encrypted.</p>
+<p class="mu" id="rnomon" hidden>This app was installed without the monitor, so its screen cannot be shown over USB. Turn on Settings &gt; Apps &gt; Monitor in new apps, then install the app again.</p>
+<h3>Back to OverSeer</h3><div class="bs"><a class="b" id="rback" target="_blank" rel="noopener noreferrer">Over Wi-Fi</a><button class="b" id="rusb" hidden>Over the USB cable</button><button class="b" id="rhide">Hide</button></div><p class="mu">The app must be in the same Wi-Fi. Its live screen and the way back over Wi-Fi exist only in apps built with OverSeer Link. With any other app, press RESET<span id="rusbt" hidden>, or use the cable if the board is plugged into this computer</span>. This page connects again by itself when OverSeer is back.</p></div>
+<div id="eye" class="eye" aria-hidden="true"><pre></pre><pre></pre><pre></pre></div>
+<form id="login" class="c" hidden>
+<label class="f"><span>PIN from the board: Settings &gt; Web access</span>
+<input id="pin" type="password" inputmode="numeric" maxlength="12" autocomplete="off" required></label>
+<p class="mu">A board without a screen tells it over USB: type pin in its console.</p>
+<button class="b a" id="unlock">Unlock</button>
+<p id="lmsg" class="er" role="alert"></p>
+</form>
+<div id="app" hidden>
+<p class="note" id="dwarn" role="alert" hidden></p>
+<div class="c" id="blk" hidden><h2>This board is locked</h2><p>Nothing can be used, here or at the screen, until the owner enters the code. A restart does not open it.</p>
+<div class="bs"><button class="b a" id="bopen">Unlock</button><button class="b r" id="bfire" hidden>Erase this board</button></div></div>
+<div id="secs">
+<section id="t-apps">
+<div class="c"><h2>Installed app</h2>
+<p id="aname" class="big">-</p>
+<p class="mu" id="aver"></p>
+<div id="abusy" hidden><div class="pg" id="abar"></div><p class="mu" id="atxt"></p></div>
+<p class="mu" id="amsg"></p>
+<div class="bs"><button class="b a" id="astart">Start</button><button class="b a" id="aupd" hidden>Update</button><button class="b" id="avers" hidden>Versions</button><button class="b" id="aremove">Remove</button><button class="b r" id="acancel" hidden>Cancel</button></div>
+<div id="adata" hidden><h3>App data and settings</h3><div class="bs"><button class="b sm" id="dsave">Save to the SD card</button><button class="b sm" id="drest">Restore</button><button class="b sm" id="dclr">Clear</button></div></div></div>
+<div class="c" id="upds" hidden><h2>Updates</h2><p id="updt"></p><button class="b a" id="updgo">Download the updates</button></div>
+<div class="c" id="dls" hidden><h2>Downloads</h2><div class="l" id="dll"></div></div>
+<div class="c"><h2>Install an app</h2>
+<p class="note" id="unsig" hidden>Unsigned apps are off. <span class="sc">Turn them on at the board: Settings &gt; Unsigned apps.</span><span class="hl">Turn them on over USB, in the console: unsigned on.</span> You can still save a download to the SD card.</p>
+<div class="seg" id="src" role="tablist"><button role="tab" data-s="list" class="sc">App list</button><button role="tab" data-s="file">File</button><button role="tab" data-s="url">Web address</button></div>
+<div id="s-list"><div id="cl"><div class="two"><label class="f"><span>Search</span><input id="cq" type="search" autocomplete="off"></label>
+<label class="f"><span>Order</span><select id="co"><option value="downloads">Popular<option value="date">New<option value="name">Name</select></label></div>
+<p class="mu" id="cmsg"></p><button class="b" id="cretry" hidden>Try again</button><div id="clist"></div>
+<p class="mu" id="cnote">The list comes from LauncherHub. Nobody checks these apps: install only what you trust.</p></div>
+<div id="cd" hidden><button class="b sm" id="cback">Back to the list</button><p class="big" id="cname" style="margin-top:12px"></p><p id="cabout"></p>
+<p class="mu"><span id="cby"></span> <a id="clink" target="_blank" rel="noopener noreferrer">Project page</a></p>
+<p class="note" id="cboard"></p>
+<label class="f"><span>Version</span><select id="cver"></select></label><p class="mu" id="cfit"></p>
+<label class="k"><input id="cstart" type="checkbox" checked>Start when installed</label>
+<div class="bs"><button class="b a" id="cgo">Install</button><button class="b" id="csd">Save to the SD card</button></div></div></div>
+<div id="s-own">
+<div id="s-file"><label class="drop" id="drop"><span id="dname">Choose a .bin file, or drop it here</span><input class="vh" id="ifile" type="file" accept=".bin"></label></div>
+<div id="s-url" hidden><label class="f"><span>Address</span><input id="iurl" type="url" placeholder="https://" autocomplete="off"></label>
+<label class="f"><span>Name (optional)</span><input id="iname" maxlength="63" autocomplete="off"></label>
+<label class="k"><input id="isave" type="checkbox">Only save to the SD card</label></div>
+<label class="k"><input id="istart" type="checkbox">Start when installed</label>
+<label class="k"><input id="iskip" type="checkbox">Skip data files (more room for the app)</label>
+<button class="b a" id="igo">Install</button></div>
+<div class="pg" id="ibar" hidden></div><p class="mu" id="imsg"></p></div>
+</section>
+<section id="t-search" hidden>
+<form class="c" id="qf"><h2>Search for files</h2>
+<label class="f"><span>What are you looking for? Or the address of a file</span><input id="qq" type="search" maxlength="100" autocomplete="off" placeholder="tetris, samsung tv remote, https://..."></label>
+<div class="two"><label class="f"><span>Type of file</span><select id="qk"><option value="">Everything useful<option value="app">Apps (.bin, .uf2, .elf)<option value="page">Web pages (.html)<option value="radio">Infrared and radio (.ir, .sub, .nfc)<option value="look">Pictures and fonts<option value="sound">Sounds<option value="script">Scripts (.js, .py, .lua)<option value="data">Data and text (.json, .csv, .txt)<option value="image">Disk images<option value="pack">Archives (.zip)<option value="code">Source code</select></label>
+<div><label class="k"><input id="qgh" type="checkbox" checked>GitHub</label><label class="k"><input id="qot" type="checkbox" checked>Other sites</label><label class="k sc"><input id="qhub" type="checkbox" checked>App list</label><label class="k"><input id="qsd" type="checkbox" checked>SD card of the board</label></div></div>
+<div class="bs"><button class="b a" id="qgo">Search</button><button class="b" type="button" id="qre" hidden>Read the card again</button></div>
+<p class="mu" id="qm" role="status"></p><button class="b sm" type="button" id="qdy" hidden style="margin-bottom:10px"></button>
+<p class="mu">Typing errors and similar words are found, too. Add ext:json for one ending, or -word to leave something out. What you type goes to GitHub and to the other sites (GitLab, Internet Archive, npm), unless you turn them off. Nobody checks these files: use only what you trust.</p></form>
+<div class="c" id="qrc" hidden><h2>Results</h2><div class="l" id="qr"></div><button class="b" id="qmore" hidden style="margin-top:12px">Show more</button></div>
+<div class="c" id="qpc" hidden><h2>More projects on GitHub</h2><div class="l" id="qp"></div></div>
+</section>
+<section id="t-screen" hidden>
+<div class="c" id="scard"><h2 id="sct">Screen of OverSeer</h2><p id="lvm" role="status">Waiting for the picture...</p>
+<canvas id="cv" width="320" height="240" tabindex="0" role="img" aria-label="Screen of OverSeer"></canvas><canvas id="ucv" width="320" height="240" role="img" aria-label="Screen of the running app" hidden></canvas>
+<div class="bs"><button class="b" id="sfull">Full screen</button><button class="b" id="sshot">Save picture</button><button class="b" id="uhome" hidden>End the app</button><select id="uway" hidden aria-label="Direction of the picture" style="width:auto"><option value="a">Direction: automatic<option value="w">Wide<option value="u">Upright</select><button class="b" id="ugo">Connect the USB cable</button><button class="b" id="ustop" hidden>Disconnect the cable</button></div>
+<p class="mu" id="lvh">Click or drag to tap. Click a text field, then type: Enter confirms, Escape goes back. Passwords and the self-destruct screens are not shown here.</p>
+<p class="mu">OverSeer comes over the network. An app has the board to itself, so its screen comes over the USB cable, if "Monitor in new apps" in Settings was on when you installed it. The page changes between the two by itself.</p><p class="mu" id="usn" hidden>This browser cannot use the cable: it needs a Chromium browser and the https address of this page. With scripts/app_screen.py on a computer, any browser works.</p></div>
+</section>
+<section id="t-files" hidden>
+<div class="c"><h2>SD card</h2><div class="cr" id="path"></div>
+<div class="bs"><label class="b a" id="upl">Upload<input class="vh" id="ufile" type="file"></label><button class="b" id="mkdir">New folder</button><button class="b" id="frefresh">Refresh</button></div>
+<div class="pg" id="ubar" hidden></div>
+<div class="l" id="flist"></div>
+<div class="bs" id="pager" style="margin-top:12px;align-items:center"><button class="b sm" id="fprev">Prev</button><span class="mu" id="fpos"></span><button class="b sm" id="fnext">Next</button></div></div>
+<div class="c" id="peer"><h2>Another board</h2>
+<p id="pst" role="status" class="mu">Send files to the SD card of another OverSeer.</p>
+<form id="phf" class="bs"><label class="f"><span>Its address</span><input id="phost" required maxlength="63" autocomplete="off" placeholder="192.168.1.20"></label><button class="b a">Connect</button></form>
+<form id="ppf" class="bs" hidden><label class="f"><span>Its PIN</span><input id="ppin" type="password" required inputmode="numeric" maxlength="12" autocomplete="off"></label><button class="b a">Sign in</button></form>
+<button class="b" id="pcan" hidden>Cancel</button><button class="b" id="pleave" hidden>Disconnect</button></div>
+<div class="c" id="edit" hidden><h2 id="ename">Edit</h2><label class="f"><span>Text, up to 32 KB</span><textarea id="etext" spellcheck="false"></textarea></label>
+<div class="bs"><button class="b a" id="esave">Save</button><button class="b" id="eclose">Close</button></div></div>
+</section>
+<section id="t-wifi" hidden>
+<div class="c"><h2>Connection</h2><p class="big" id="wnow">-</p><p class="mu" id="winfo"></p><button class="b" id="wdisc">Disconnect</button></div>
+<div class="c"><h2>Networks</h2><button class="b" id="wscan">Scan</button><div class="l" id="wlist"></div></div>
+<form class="c" id="wform"><h2>Join a network</h2>
+<label class="f"><span>Network name</span><input id="wssid" maxlength="32" required autocomplete="off"></label>
+<label class="f"><span>Password</span><input id="wpass" type="password" maxlength="64" autocomplete="off"></label>
+<button class="b a">Join</button></form>
+<div class="c"><h2>Saved networks</h2><div id="wsaved"></div></div>
+<form class="c" id="hsform"><h2>Hotspot</h2>
+<label class="f"><span>Name</span><input id="hsn" maxlength="32" required autocomplete="off"></label>
+<label class="f"><span>Password</span><input id="hsp" type="text" maxlength="63" required autocomplete="off"></label>
+<label class="k"><input id="hsh" type="checkbox">Hide the name</label>
+<p class="mu">Hidden names must be typed on each device.</p>
+<div class="bs"><button class="b a" id="hssave">Save</button><button class="b" type="button" id="hsnew">New password</button></div></form>
+<form class="c" id="vform"><h2>Access from outside</h2>
+<p class="mu">A WireGuard tunnel: use this page from anywhere, without an open port at home. Your router or a server makes the file.</p>
+<p id="vst" role="status"></p>
+<label class="f"><span>Text of the .conf file</span><textarea id="vconf" maxlength="1536" rows="4" required spellcheck="false" autocomplete="off"></textarea></label>
+<div class="bs"><button class="b a" id="vsave">Save</button><button class="b" type="button" id="von"></button><button class="b" type="button" id="vdel">Forget</button></div></form>
+<form class="c" id="oform"><h2>Relay</h2>
+<p class="mu">The other way from outside, without a router setting: the board calls a relay of your own, and so does your browser. The relay passes on what it cannot read. The PIN is still needed.</p>
+<p id="ost" role="status"></p>
+<label class="f"><span>Address of the relay</span><input id="ohost" maxlength="80" required placeholder="relay.example.org" spellcheck="false" autocomplete="off" autocapitalize="off"></label>
+<div class="bs"><button class="b a" id="osave">Save</button><button class="b" type="button" id="oon"></button><button class="b" type="button" id="olink">Show the link</button><button class="b" type="button" id="odel">Forget</button></div></form>
+</section>
+<section id="t-settings" hidden>
+<div class="c"><h2><span class="sc">Screen</span><span class="hl">Updates</span></h2>
+<label class="f sc"><span>Brightness: <b id="brv"></b></span><input id="br" type="range" min="25" max="255"></label>
+<label class="k sc"><input id="bigm" type="checkbox">Large buttons</label>
+<label class="k"><input id="auto" type="checkbox">Check for launcher updates</label>
+<div class="bs"><button class="b a" id="ssave">Save</button><button class="b sc" id="ssleep">Screen off</button></div></div>
+<div class="c"><h2>Colors</h2><label class="f"><span>Theme</span><select id="cth"></select></label><div class="g g4">
+<label class="mu">Background<input id="cbg" type="color"></label><label class="mu">Panels<input id="csf" type="color"></label><label class="mu">Accent<input id="cac" type="color"></label><label class="mu">Text<input id="ctx" type="color"></label></div>
+<button class="b a" id="csave">Save</button></div>
+<div class="c"><h2>Web access</h2>
+<p class="mu" id="pinfo"></p>
+<label class="f"><span>New PIN, 6 to 12 digits</span><input id="npin" type="password" inputmode="numeric" maxlength="12" autocomplete="off"></label>
+<div class="bs"><button class="b a" id="psave">Save PIN</button><button class="b" id="prand">Use a random PIN</button><button class="b" id="weboff">Turn off web access</button></div></div>
+<div class="c"><h2>Apps</h2>
+<label class="k"><input id="kapp" type="checkbox">Keep apps on card</label>
+<p class="mu">Save installed apps to /firmware on the SD card so you can switch back later.</p>
+<div id="amonl"><label class="k"><input id="amon" type="checkbox">Monitor in new apps</label>
+<p class="mu">Adds a small program to each app you install from now on. It shows the screen of the app over USB, and holding BOOT for 4 seconds ends the app. New, tried with few apps: if an app does not start, turn this off and install it again.</p>
+<label class="k"><input id="anet" type="checkbox">Also over the Wi-Fi of the app</label>
+<p class="mu">Works with many apps made with Arduino that join your Wi-Fi. Others get the monitor over USB only. The link is on the page after Start. The picture is encrypted.</p>
+<label class="k"><input id="atou" type="checkbox">Touch in the browser</label>
+<p class="mu">For new apps with the monitor. Whoever sees the picture can then use the app, too. New: does not work with every app.</p></div>
+<label class="f"><span>After power-on, start the app by itself after this many seconds (0: never, up to 60)</span><input id="aaut" type="number" min="0" max="60" inputmode="numeric"></label>
+<button class="b a" id="asave">Save</button></div>
+<div class="c"><h2>Privacy</h2>
+<label class="k"><input id="pmac" type="checkbox">Private Wi-Fi address</label>
+<p class="mu">Another hardware address in each network. The router may give the board a new IP address.</p>
+<label class="k" id="awfl"><input id="awf" type="checkbox">New apps may use Wi-Fi</label>
+<label class="k" id="abtl"><input id="abt" type="checkbox">New apps may use Bluetooth</label>
+<label class="k" id="aledl"><input id="aled" type="checkbox">Apps may use the colored light</label>
+<label class="k sc"><input id="seye" type="checkbox">Start animation after power-on and RESET</label>
+<label class="k"><input id="aclk" type="checkbox">Clock from the internet</label>
+<div class="bs"><button class="b a" id="prsave">Save</button><button class="b" id="clogs">Clear logs</button></div></div>
+</section>
+<section id="t-system" hidden>
+<div class="c"><h2>Status</h2><div class="g" id="stat"></div>
+<div class="bs"><button class="b" id="vlock" hidden>Lock the vault</button><button class="b" id="reboot">Restart</button><button class="b" id="diag">Download report</button></div></div>
+<div class="c" id="dcard"><h2>Lock and self-destruct</h2>
+<p id="dstat">-</p>
+<p class="mu" id="dnote" hidden>Erasing from here is off. Turn it on at the screen: Settings &gt; Advanced &gt; Lock, self-destruct.</p>
+<div class="bs"><button class="b a" id="dlock" hidden>Lock this board</button><button class="b" id="dopen" hidden>Unlock the screen</button><button class="b" id="dchk" hidden>Check in</button><button class="b r" id="dfire" hidden>Erase this board</button></div></div>
+<div class="c"><h2>Launcher update</h2><p id="gmsg"></p><div class="pg" id="gbar" hidden></div>
+<div class="bs"><button class="b a" id="gupd" hidden>Update now</button><button class="b" id="gcheck">Check now</button><button class="b" id="grel">Show releases</button></div>
+<div id="glist"></div>
+<h3>Update key</h3><p class="mu" id="kinfo"></p>
+<label class="b">Send a key (.pem)<input class="vh" id="kfile" type="file" accept=".pem"></label></div>
+<details class="c"><summary>Update source</summary>
+<div class="two"><label class="f"><span>GitHub owner</span><input id="go"></label><label class="f"><span>Repository</span><input id="gr"></label>
+<label class="f"><span>Branch</span><input id="gb"></label><label class="f"><span>Channel</span><select id="gc"><option value="stable">Stable<option value="beta">Beta<option value="dev">Dev</select></label></div>
+<label class="f"><span>Access token (only for private repositories)</span><input id="gt" type="password" autocomplete="off"></label>
+<div class="bs"><button class="b a" id="gsave">Save</button><button class="b" id="gclr">Delete token</button></div></details>
+<details class="c" id="logs"><summary>Log</summary><pre id="log" tabindex="0" aria-label="Log"></pre><button class="b" id="lref">Refresh</button></details>
+<details class="c" id="nvs"><summary>App settings (NVS)</summary>
+<p class="mu">Values that apps keep in the board's flash. A wrong value can break an app.</p>
+<label class="k" id="nshl" hidden><input id="nsh" type="checkbox">Show the shared area: settings of apps that have no area of their own</label>
+<label class="f"><span>App area</span><select id="nns"></select></label><div id="nlist"></div>
+<h3>Set a value</h3><div class="two"><label class="f"><span>Key</span><input id="nkey" maxlength="15" autocomplete="off"></label>
+<label class="f"><span>Type</span><select id="ntype"><option>str<option>u8<option>i8<option>u16<option>i16<option>u32<option>i32</select></label></div>
+<label class="f"><span>Value</span><input id="nval" autocomplete="off"></label><button class="b a" id="nset">Set</button></details>
+<details class="c"><summary>Backup and repair</summary>
+<p class="mu">The settings backup is kept on the board. Wi-Fi networks are not in the backup.</p>
+<div class="bs"><button class="b" id="bsave">Back up settings</button><button class="b" id="brest">Restore settings</button></div>
+<h3>Repair</h3><div class="bs"><button class="b" id="safe">Safe mode</button><button class="b" id="roll">Previous launcher</button><button class="b r" id="reset">Reset settings</button></div></details>
+</section>
+</div>
+</div>
+</main>
+<div id="toast" role="status" hidden></div>
+<dialog id="dlg"><form method="dialog"><h2 id="dt"></h2><p id="dx"></p>
+<label class="f" id="df1" hidden><span id="dl1"></span><input id="di" maxlength="100" autocomplete="off"></label>
+<label class="f" id="df2" hidden><span id="dl2"></span><input id="di2" maxlength="100" autocomplete="off"></label>
+<div class="bs"><button class="b" type="button" id="dno">Cancel</button><button class="b a" id="dok" value="1">OK</button></div></form></dialog>
+<script>
+/* The other side of firmware/core/network_manager/relay.c: gives the page a fetch() that goes through the relay.
+   scripts/build_web_page.py puts it before the script of the board's page and makes relay/page.html. */
+"use strict";
+const RELAY=(()=>{
+const PART=4000,WINDOW=49152,CREDIT=8192,te=new TextEncoder(),td=new TextDecoder();
+let ws=null,room="",at="",secret=null,tx=null,rx=null,txNo=0,rxNo=0,ours=null,chain=Promise.resolve(),job=null,id=0,ready=[],flying=0,room4=[],stopped=true,again=1,timer=0,say=()=>{};
+const hex=b=>[...new Uint8Array(b)].map(x=>x.toString(16).padStart(2,"0")).join("");
+async function mac(what,a,b){const m=new Uint8Array(40);m.set(te.encode(what));if(a)m.set(a,8);if(b)m.set(b,24);const k=await crypto.subtle.importKey("raw",secret,{name:"HMAC",hash:"SHA-256"},false,["sign"]);return new Uint8Array(await crypto.subtle.sign("HMAC",k,m))}
+const aes=(k,use)=>crypto.subtle.importKey("raw",k,"AES-GCM",false,[use]);
+const iv=n=>{const b=new Uint8Array(12);new DataView(b.buffer).setUint32(0,n,true);return b};
+/* "https://relay.example.org/#k=..." or only the part after it, on a page of the relay itself */
+function parse(link){link=String(link).trim();const m=/#?k=([\w-]{43})$/.exec(link);if(!m)return null;let base=link.slice(0,m.index);if(!base&&typeof location!="undefined"&&/^http/.test(location.protocol))base=location.origin;const h=/^(https?|wss?):\/\/([a-z0-9.-]+(?::\d+)?)\/?/i.exec(base)||(/^[a-z0-9.-]+(?::\d+)?\/?$/i.test(base)&&["","https",base.replace(/\/$/,"")]);if(!h)return null;
+const raw=atob(m[1].replace(/-/g,"+").replace(/_/g,"/")+"=");return{at:(/^(http|ws)$/i.test(h[1])?"ws://":"wss://")+h[2],secret:Uint8Array.from(raw,c=>c.charCodeAt(0))}}
+function broken(why){tx=rx=null;flying=0;const j=job;job=null;if(j)j.fail(Object.assign(Error(why),{again:true}));room4.splice(0).forEach(f=>f())}
+function hello(){clearTimeout(timer);broken("New visit");ours=crypto.getRandomValues(new Uint8Array(16));const m=new Uint8Array(17);m[0]=72;m.set(ours,1);ws.send(m);timer=setTimeout(()=>{if(ws&&!tx)hello()},4000)}
+function open(){if(stopped)return;clearTimeout(timer);say("Calling the relay...");const w=ws=new WebSocket(at+"/v1/page/"+room);w.binaryType="arraybuffer";
+w.onmessage=e=>{chain=chain.then(()=>ws==w?take(e.data):0).catch(()=>{if(ws==w)hello()})};
+w.onclose=e=>{if(ws!=w)return;ws=null;broken("The connection broke");if(e.code==4001){stopped=true;say("This board is open on another page. Connect again to use it here.",true);return}say("The relay does not answer. Trying again...");again=Math.min(again*2,30);timer=setTimeout(open,again*1000)}}
+async function take(d){if(typeof d=="string"){if(d=="none"){broken("The board is offline");say("The board is not connected to the relay now. Waiting...")}else if(d=="board"){say("The board is there. Checking the key...");hello()}return}
+const b=new Uint8Array(d);if(b.length==33&&b[0]==72){if(tx||!ours)return;const mine=ours,t=b.slice(1,17),proof=await mac("reply",mine,t);if(mine!=ours||b.slice(17).some((x,i)=>x!=proof[i]))return;const[p,q]=[await mac("page",ours,t),await mac("board",ours,t)];const a=await aes(p,"encrypt"),c=await aes(q,"decrypt");txNo=rxNo=0;tx=a;rx=c;again=1;clearTimeout(timer);say("");ready.splice(0).forEach(f=>f());return}
+if(b.length==1){if(b[0]==88&&tx)hello();return}
+if(!rx)return;const m=new Uint8Array(await crypto.subtle.decrypt({name:"AES-GCM",iv:iv(rxNo++)},rx,b));
+if(m[0]==75){flying=Math.max(0,flying-CREDIT);room4.splice(0).forEach(f=>f());return}
+if(!job||m[1]!=job.id)return;if(m[0]==68)job.got(m.subarray(2));else if(m[0]==69)job.end()}
+let sending=Promise.resolve();
+/* One after the other: the number of a message is part of its encryption */
+function put(kind,n,bytes){const p=sending.then(async()=>{if(!tx||!ws)throw Error("Not connected");const m=new Uint8Array(2+bytes.length);m[0]=kind.charCodeAt(0);m[1]=n;m.set(bytes,2);const k=tx,no=txNo++,c=await crypto.subtle.encrypt({name:"AES-GCM",iv:iv(no)},k,m);if(k!=tx||!ws)throw Error("The connection broke");ws.send(c);flying+=m.length});sending=p.catch(()=>{});return p}
+/* Collects an HTTP answer. done(head,body) as soon as it is complete. */
+function reader(done,fail){let buf=new Uint8Array(0),head=null,parts=[],have=0,need=-1,over=false;const finish=()=>{over=true;const o=new Uint8Array(have);let i=0;for(const p of parts){o.set(p,i);i+=p.length}done(head,o)};
+const line=()=>{for(let i=0;i+1<buf.length;i++)if(buf[i]==13&&buf[i+1]==10){const s=td.decode(buf.subarray(0,i));buf=buf.slice(i+2);return s}return null};
+const body=p=>{parts.push(p);have+=p.length};let chunk=-1;
+return{add(d){if(over)return;const n=new Uint8Array(buf.length+d.length);n.set(buf);n.set(d,buf.length);buf=n;
+while(!head||!head.end){const s=line();if(s==null)return;if(!head){const m=/^HTTP\/1\.\d (\d+)/.exec(s);if(!m){over=true;fail(Error("Bad answer"));return}head={status:+m[1],h:new Headers(),end:false}}else if(s=="")head.end=true;else{const i=s.indexOf(":");if(i>0)try{head.h.append(s.slice(0,i).trim(),s.slice(i+1).trim())}catch(e){}}}
+if(/chunked/i.test(head.h.get("transfer-encoding")||"")){for(;;){if(chunk<0){const s=line();if(s==null)return;if(s=="")continue;chunk=parseInt(s,16);if(!(chunk>=0)){over=true;fail(Error("Bad answer"));return}if(!chunk)return finish()}
+const t=Math.min(chunk,buf.length);if(t){body(buf.slice(0,t));buf=buf.slice(t);chunk-=t}if(chunk)return;chunk=-1}}
+if(need<0)need=+(head.h.get("content-length")||0);if(buf.length){body(buf.slice(0,need-have));buf=new Uint8Array(0)}if(have>=need)finish()},
+end(){if(!over){over=true;fail(Error("The answer broke off"))}}}}
+const online=sig=>tx?Promise.resolve():new Promise((ok,no)=>{if(stopped)no(Error("Offline"));ready.push(ok);if(sig)sig.addEventListener("abort",()=>no(Error("Offline")),{once:true})});
+/* A picture or a list is simply asked for again when the line broke. Never an order: the board may have it already. */
+async function request(url,o={}){try{return await once(url,o)}catch(e){if((o.method||"GET")!="GET"||!e.again||(o.signal&&o.signal.aborted))throw e;return once(url,o)}}
+async function once(url,o){const sig=o.signal,body=o.body==null?null:o.body instanceof Blob?o.body:new Blob([o.body]);await online(sig);if(sig&&sig.aborted)throw Error("Stopped");
+id=id%255+1;const n=id;const answer=new Promise((ok,no)=>{const r=reader((h,b)=>{if(job==j)job=null;ok(new Response(h.status==204||h.status==304?null:b,{status:h.status,headers:h.h}))},e=>{if(job==j)job=null;no(e)}),j={id:n,got:r.add,end:r.end,fail:no};job=j;if(sig)sig.addEventListener("abort",()=>{if(job==j)job=null;no(Error("Stopped"));room4.splice(0).forEach(f=>f())},{once:true})});answer.catch(()=>{});
+let head=(o.method||"GET")+" "+url+" HTTP/1.1\r\nHost: board\r\n";for(const[k,v]of Object.entries(o.headers||{}))head+=k+": "+String(v).replace(/[\r\n]/g,"")+"\r\n";if(body||o.method=="POST")head+="Content-Length: "+(body?body.size:0)+"\r\n";
+await put("D",n,te.encode(head+"\r\n"));
+for(let i=0;body&&i<body.size;){while(flying>WINDOW&&job&&job.id==n)await new Promise(f=>room4.push(f));if(!job||job.id!=n)break;const p=new Uint8Array(await body.slice(i,i+PART).arrayBuffer());await put("D",n,p);i+=p.length;if(o.progress)o.progress(Math.max(0,i-flying),body.size)}
+return answer}
+/* The part of XMLHttpRequest that the page uses for uploads */
+class XHR{constructor(){this.h={};this.upload={};this.status=0;this.responseText=""}open(m,u){this.m=m;this.u=u}setRequestHeader(k,v){this.h[k]=v}send(b){request(this.u,{method:this.m,headers:this.h,body:b,progress:(l,t)=>this.upload.onprogress&&this.upload.onprogress({loaded:l,total:t})}).then(async r=>{this.status=r.status;this.responseText=await r.text();this.onload()},()=>this.onerror())}}
+return{parse,fetch:request,XHR,reader,async connect(link,tell){const p=parse(link);if(!p)return false;say=tell;at=p.at;secret=p.secret;room=hex((await mac("room")).slice(0,16));stopped=false;again=1;if(ws){const w=ws;ws=null;w.close()}broken("New link");open();return true},stop(){stopped=true;clearTimeout(timer);if(ws){const w=ws;ws=null;w.close()}broken("Stopped")}}})();
+if(typeof module!="undefined")module.exports=RELAY;
+/* The first card of the page: takes the link and shows the state. The main script starts below it and waits. */
+"use strict";
+(()=>{const $=i=>document.getElementById(i),store=()=>{try{return localStorage}catch(e){return null}},KEY="overseer-link";
+let link=/^#k=[\w-]{43}$/.test(location.hash)?location.hash:"";
+/* The key leaves the address bar, so that it does not end up in the history or in a screenshot */
+if(link)history.replaceState(null,"",location.pathname);let kept="";try{kept=(store()&&store().getItem(KEY))||""}catch(e){}
+const tell=(m,end)=>{document.body.classList.toggle("away",!!m);$("rlm").textContent=m;$("rl").hidden=!m;$("rlf").hidden=!end&&!!link;$("rlw").hidden=!link||!!end};
+async function go(l){link=l;$("rlk").value="";if(await RELAY.connect(l,tell))return;link="";tell("This link is not complete. Copy it again from the board's page.",true)}
+$("rlf").onsubmit=e=>{e.preventDefault();const l=$("rlk").value||link;try{const s=store();if(s)if($("rlr").checked)s.setItem(KEY,/^#/.test(l)?location.origin+"/"+l:l);else s.removeItem(KEY)}catch(e){}go(l)};
+$("rlw").onclick=()=>{RELAY.stop();link="";tell("Another board? Paste its link.",true);try{store().removeItem(KEY)}catch(e){}};
+if(link||kept){$("rlr").checked=!!kept;go(link||kept)}else tell("Paste the link from the page of your board: Wi-Fi > Relay.",true)})();
+
+"use strict";
+const $=i=>document.getElementById(i),ss=sessionStorage,ROOT="/sdcard",PAGE=20;
+let tab="apps",src="list",dir=ROOT,first=0,total=0,names=[],editing="",last=null,filled=false,working=false,relTimer=0,wasBusy=false,drawEye=()=>{};
+function el(t,c,x){const e=document.createElement(t);if(c)e.className=c;if(x!=null)e.textContent=x;return e}
+function btn(x,f,c){const b=el("button","b sm"+(c||""),x);b.type="button";b.onclick=f;return b}
+function show(i,on){$(i).hidden=!on}
+function text(i,x){if($(i).textContent!==x)$(i).textContent=x}
+function bar(i,p){show(i,p!=null);if(p==null)return;p=Math.max(0,Math.min(100,Math.round(p)));const n=Math.round(p*.24);text(i,"["+"#".repeat(n)+"-".repeat(24-n)+"] "+p+"%")}
+function size(b){return b<1024?b+" B":b<1048576?Math.round(b/1024)+" KB":(b/1048576).toFixed(1)+" MB"}
+function signal(r){const n=r>-55?4:r>-65?3:r>-75?2:1;return"["+"#".repeat(n)+"-".repeat(4-n)+"]"}
+function span(s){const d=Math.floor(s/86400),h=Math.floor(s/3600)%24,m=Math.floor(s/60)%60;return(d?d+" d ":"")+(d||h?h+" h ":"")+m+" min"}
+function dleft(m){const d=Math.floor(m/1440),h=Math.floor(m/60)%24,x=m%60;return(d?d+" d "+h+" h":h?h+" h "+x+" min":x+" min")+" left"}
+function mmss(s){s=Math.max(0,s|0);return String(Math.floor(s/60)).padStart(2,"0")+":"+String(s%60).padStart(2,"0")}
+let tt;function toast(m,bad){const t=$("toast");t.textContent=m;t.className=bad?"er":"";t.hidden=false;clearTimeout(tt);tt=setTimeout(()=>t.hidden=true,bad?6000:3500)}
+function ask(title,body,o={}){const d=$("dlg"),i=$("di"),i2=$("di2"),has1=o.value!=null,has2=o.label2!=null;$("dt").textContent=title;$("dx").textContent=body||"";show("df1",has1);text("dl1",o.label||"Name");i.required=has1;i.type=o.type||"text";i.inputMode=o.mode||"";i.maxLength=o.max||100;i.placeholder=o.ph||"";i.value=o.value||"";show("df2",has2);text("dl2",o.label2||"");i2.required=has2;i2.placeholder=o.ph2||"";i2.value="";$("dok").textContent=o.ok||"OK";$("dok").className="b "+(o.danger?"r":"a");d.returnValue="";d.showModal();if(has1)i.select();return new Promise(r=>d.onclose=()=>{const a=i.value.trim(),b=i2.value.trim();i.value="";i2.value="";r(d.returnValue?(has2?{a,b}:has1?a:true):null)})}
+let chain=Promise.resolve();
+function queue(f){const p=chain.then(f);chain=p.catch(()=>{});return p}
+function auth(post){const h={},t=ss.getItem("rt"),c=ss.getItem("rc");if(t)h["X-RLP-Token"]=t;if(post&&c)h["X-RLP-CSRF"]=c;return h}
+let run=0;
+function raw(u,o){return queue(async()=>{let r;if(o.limit)o.signal=AbortSignal.timeout(o.limit);try{r=await RELAY.fetch(u,o)}catch(e){if(run)run=2;show("off",!run);throw e}show("off",false);if(run==2){run=0;show("run",false);if(usb)usb.close()}if(r.status==401&&u!="/api/auth"&&u!="/api/destruct")signOut("Please enter the PIN again.");return r})}
+async function api(u,b){const o={headers:auth(b!=null),limit:20000};if(b!=null){o.method="POST";o.headers["Content-Type"]="application/json";o.body=JSON.stringify(b)}try{const r=await raw(u,o);return await r.json()}catch(e){return{ok:false,down:true,msg:"No answer from the board"}}}
+async function act(u,b,good){const j=await api(u,b);toast(j.ok?(good||j.msg||"Done"):(j.msg||"That did not work"),!j.ok);return j}
+async function busy(b,f){b.disabled=true;try{return await f()}finally{b.disabled=false}}
+function on(i,f){$(i).onclick=e=>{e.preventDefault();busy($(i),f)}}
+function send(url,file,barId){return queue(()=>new Promise(done=>{working=true;const x=new RELAY.XHR();x.open("POST",url);const h=auth(true);for(const k in h)x.setRequestHeader(k,h[k]);bar(barId,0);x.upload.onprogress=e=>bar(barId,e.loaded*100/(e.total||1));const end=j=>{working=false;bar(barId,null);done(j)};x.onload=()=>{let j={};try{j=JSON.parse(x.responseText)}catch(e){}if(x.status==401)signOut("Please enter the PIN again.");end({ok:!!j.ok,msg:j.msg||(j.ok?"Done":"Upload failed")})};x.onerror=()=>end({ok:false,msg:"The connection broke during the upload"});x.send(file)}))}
+async function save(url,name){try{const r=await raw(url,{headers:auth()});if(!r.ok)throw 0;const a=el("a");a.href=URL.createObjectURL(await r.blob());a.download=name;a.click();setTimeout(()=>URL.revokeObjectURL(a.href),60000)}catch(e){toast("Download failed",true)}}
+function view(){const inside=!!ss.getItem("rt");show("login",!inside);show("app",inside);show("tabs",inside);show("lock",inside);show("eye",!inside);show("mini",inside);if(!inside)$("net").textContent="";drawEye(0)}
+function signOut(m){if(!ss.getItem("rt"))return;ss.removeItem("rt");ss.removeItem("rc");filled=false;last=null;show("edit",false);$("etext").value="";text("lmsg",m||"");view()}
+$("login").onsubmit=e=>{e.preventDefault();busy($("unlock"),async()=>{text("lmsg","");const j=await api("/api/auth",{pin:$("pin").value.trim()});$("pin").value="";if(!j.ok){text("lmsg",j.msg||"That did not work");$("pin").focus();return}ss.setItem("rt",j.token);ss.setItem("rc",j.csrf);view();await poll();go(tab)})};
+on("lock",async()=>{await api("/api/logout",{});signOut()});
+const atBoard=c=>last&&last.headless?"over USB, in the console: "+c:"at the board";
+function go(t){if(!$("t-"+t)||t=="screen"&&last&&last.headless)t="apps";tab=t;history.replaceState(null,"","#"+t);document.querySelectorAll("#tabs button").forEach(b=>{const s=b.dataset.t==t;b.setAttribute("aria-selected",s);b.tabIndex=s?0:-1;show("t-"+b.dataset.t,s)});if(!ss.getItem("rt"))return;if(t=="apps"&&last)app();if(t=="files"){files();peer()}if(t=="wifi")wifi();if(t=="system"&&$("logs").open)logs()}
+document.querySelectorAll("#tabs button").forEach(b=>{const s=$("t-"+b.dataset.t);b.id="b-"+b.dataset.t;b.setAttribute("aria-controls",s.id);s.setAttribute("role","tabpanel");s.setAttribute("aria-labelledby",b.id);b.onclick=()=>{go(b.dataset.t);scrollTo(0,0)}});
+document.querySelectorAll("[role=tablist]").forEach(l=>l.onkeydown=e=>{const a=[...l.children].filter(x=>x.offsetParent),i=a.indexOf(e.target),n={ArrowRight:i+1,ArrowLeft:i-1,Home:0,End:-1}[e.key];if(i<0||n==null)return;e.preventDefault();const b=a.at(n%a.length);b.click();b.focus()});
+const THEMES={Dark:["#0b0f14","#151c26","#22d3ee","#f1f5f9"],Light:["#f1f5f9","#ffffff","#0369a1","#0f172a"],Amber:["#120d06","#20180b","#f59e0b","#fef3c7"],"High contrast":["#000000","#0a0a0a","#ffff00","#ffffff"]},CP=["cbg","csf","cac","ctx"];
+const rgb=c=>[1,3,5].map(i=>parseInt(c.slice(i,i+2),16)),mix=(a,b,p)=>{const y=rgb(b);return"#"+rgb(a).map((v,i)=>Math.round(v+(y[i]-v)*p).toString(16).padStart(2,"0")).join("")};
+const lum=c=>rgb(c).reduce((s,v,i)=>s+(v<11?v/3295:((v/255+.055)/1.055)**2.4)*[.2126,.7152,.0722][i],.05),con=(a,b)=>{const x=lum(a),y=lum(b);return x>y?x/y:y/x};
+function readable(c,to,min){const w=x=>Math.min(...to.map(b=>con(x,b))),end=w("#ffffff")>w("#000000")?"#ffffff":"#000000";let r=c;for(let p=.1;p<=1&&w(r)<min;p+=.1)r=mix(c,end,p);return r}
+function themeName(){const v=CP.map(i=>$(i).value)+"";$("cth").value=Object.keys(THEMES).find(k=>THEMES[k]+""==v)||""}
+$("cth").append(...Object.keys(THEMES).map(k=>new Option(k)),new Option("Own colors",""));$("cth").onchange=()=>{const v=THEMES[$("cth").value];if(v)CP.forEach((i,n)=>$(i).value=v[n])};CP.forEach(i=>$(i).oninput=themeName);
+function theme(t){const s=document.documentElement.style,on=[t.bg,t.surface],tx=readable(t.text,on,7),ac=readable(t.accent,on,4.5);for(const[k,v]of[["--bg",t.bg],["--sf",t.surface],["--ac",ac],["--tx",tx],["--mu",readable(mix(t.surface,tx,.65),on,4.5)],["--on",con(ac,"#0b0f14")>con(ac,"#ffffff")?"#0b0f14":"#ffffff"]])s.setProperty(k,v);const l=con(t.surface,"#000000")>con(t.surface,"#ffffff");s.colorScheme=l?"light":"dark";for(const[k,d,w]of[["--er","#f87171","#b91c1c"],["--ok","#4ade80","#15803d"],["--wa","#f59e0b","#b45309"]])s.setProperty(k,readable(l?w:d,on,4.5))}
+function fill(d){$("br").value=d.brightness;bright();$("bigm").checked=!!d.bigMode;$("auto").checked=!!d.repo.autoCheck;$("pmac").checked=!!d.privateMac;$("aclk").checked=!!d.autoClock;$("awf").checked=!!d.appWifi;$("abt").checked=!!d.appBt;$("seye").checked=!!d.startEye;$("aled").checked=!!d.appLed;show("aledl",d.rgb);show("awfl",d.swap);show("abtl",d.swap);$("kapp").checked=!!d.keepApps;$("aaut").value=d.autoStart||0;if(d.headless&&src=="list")source("file");$("amon").checked=!!d.appMon;$("anet").checked=d.appMon==2;$("atou").checked=!!d.appTouch;show("amonl",d.swap);$("cbg").value=d.theme.bg;$("csf").value=d.theme.surface;$("cac").value=d.theme.accent;$("ctx").value=d.theme.text;themeName();$("go").value=d.repo.owner;$("gr").value=d.repo.repo;$("gb").value=d.repo.branch;$("gc").value=d.repo.channel;filled=true}
+function stats(d){show("vlock",d.vault);const g=$("stat"),rows=[["Health",d.health],["Launcher","v"+d.version+" (build "+d.build+", "+d.commit+")"],["Launcher slot",d.otaUsedPct+"% of "+size(d.otaSizeBytes)],["Free memory",size(d.heap)+", lowest "+size(d.minHeap)],["Running for",span(d.uptime)],["Starts",d.bootCount+(d.fails?", "+d.fails+" failed":"")],["SD card",d.sdOk?"Ready":"Not found"],["Secrets vault",d.vault?"On, open"+(d.vaultIdle?"; locks after "+d.vaultIdle+" min without use":""):"Off"],["Unsigned apps",d.allowUnsigned?"On":"Off"]];g.replaceChildren(...rows.map(r=>{const e=el("div");e.append(el("small","",r[0]),r[1]);return e}))}
+let blocked=false;async function poll(){const d=await api("/api/status");if(d.down)return;if(d.theme)theme(d.theme);if(d.locked){signOut("Your session ended. Enter the PIN again.");view();return}blocked=!!d.boardLocked;show("blk",blocked);show("secs",!blocked);show("tabs",!blocked);if(blocked){text("net","Locked");destruct(d.destruct);show("bfire",!!d.destruct.remote);show("edit",false);$("etext").value="";filled=false;last=null;return}last=d;document.body.classList.toggle("nos",!!d.headless);if(!filled)fill(d);
+text("net",d.wifiConnected?d.ip+" "+signal(d.rssi):"Hotspot");if(d.safeMode)text("net","Safe mode");syncPicks();
+text("wnow",d.wifiConnected?d.ssid:"Not connected");text("winfo",d.wifiConnected?"Address "+d.ip+"  Signal "+signal(d.rssi)+" "+d.rssi+" dBm":"You are using the board's hotspot.");show("wdisc",d.wifiConnected);
+text("pinfo",d.customPin?"You chose the PIN.":"The board makes a new random PIN at each start.");
+text("kinfo",d.hasPubkey?"A trusted key is set. A new key replaces it after you approve it "+atBoard("key yes")+".":"No trusted key. Updates install only "+atBoard("update")+", after a warning, and nobody checks who made them. To have them checked, send your key here, then approve it "+atBoard("key yes")+".");
+text("gmsg",d.gh.downloading?"Downloading "+d.gh.availTag:d.gh.updAvail?"Version "+d.gh.availTag+" is ready to install.":d.gh.status||"Not checked yet.");bar("gbar",d.gh.downloading?d.gh.dlPct:null);show("gupd",d.gh.updAvail&&!d.gh.downloading);
+destruct(d.destruct);if(tab=="system")stats(d);if(tab=="apps")await app()}
+let dcard=false,doff=false,owner=false;function destruct(x){owner=!!(x&&x.owner);show("dopen",!!(x&&x.code&&x.screenLocked));dcard=!!(x&&x.card);doff=!!(x&&x.disable);const w=!!(x&&(x.warn||x.grace));show("dwarn",w);if(w)text("dwarn",x.grace?(x.deadLock?"The board locks in ":"Self-destruct countdown: ")+mmss(x.graceS)+". Check in now.":"Check in due: "+dleft(x.leftMin)+".");
+if(!x||!x.code){text("dstat","Off. Set a code at the screen: Settings > Advanced > Lock, self-destruct.");show("dcard",!(last&&last.headless));show("dnote",false);show("dlock",false);show("dchk",false);show("dfire",false);return}
+show("dcard",true);text("dstat",(x.screenLocked?"The screen is locked. ":"")+(x.grace?(x.deadLock?"Locking in ":"Erasing in ")+mmss(x.graceS)+". Check in now.":x.days>0?"On. Dead man's switch: "+x.days+(x.days==1?" day":" days")+" ("+dleft(x.leftMin)+").":"On. Dead man's switch: Off.")+(x.decoy?" Red herring is on.":"")+(x.days>0&&x.deadLock?" When the time is up, the board locks.":"")+(x.lockStart?" It locks at every start.":"")+(x.lockSleep?" The screen locks when it goes dark.":"")+(x.disable?" After erasing, it needs a USB flash to start again.":"")+(x.card?" The whole SD card is erased, too.":""));
+show("dnote",!x.remote);show("dlock",true);show("dchk",true);show("dfire",!!x.remote)}
+const DLT="Added to the downloads. They start 10 seconds after the last one you add. Then this page is offline until they are done. The board shows the progress.";let dlk="";function downloads(l){l=l||[];show("dls",l.length>0);const k=JSON.stringify(l);if(k==dlk)return;dlk=k;const act2=(a,id)=>async()=>{await act("/api/app/action",{action:a,id});await app()};
+$("dll").replaceChildren(...l.map(d=>{const r=el("div","dl"),t=el("div");t.append(el("b","",d.name),el("p","mu",d.state==1?d.pct+" %":d.msg));r.append(t);
+if(d.state==3){const b=el("button","b sm","Try again");b.onclick=act2("dl_retry",d.id);r.append(b)}
+const x=el("button","b sm",d.state<2?"Cancel":"Hide");x.onclick=act2("dl_cancel",d.id);r.append(x);return r}))}
+on("updgo",async()=>{await act("/api/app/action",{action:"upd_all"});text("imsg",DLT);await app()});
+async function app(){const a=await api("/api/app/status");if(a.down||a.busy==null)return;const job=a.busy?a:a.data.busy?a.data:null;
+text("aname",a.appName||"No app installed");show("abusy",!!job);if(job){bar("abar",job.pct);text("atxt",(a.busy&&a.name?a.name+": ":"")+(job.msg||"Working")+(a.busy&&a.totalKb?" ("+a.doneKb+" / "+a.totalKb+" KB)":""))}
+text("amsg",job?"":wasBusy||!a.doneOk?a.msg||"":"");if(wasBusy&&!a.busy)toast(a.msg||"Finished",!a.doneOk);wasBusy=a.busy;
+downloads(a.dl);show("upds",a.upd>0);if(a.upd>0)text("updt",(a.upd==1?"One app":a.upd+" apps")+" on the SD card "+(a.upd==1?"has":"have")+" a newer version: "+a.updNames);inst=a;show("astart",!!a.appName&&!job);show("aremove",!!a.appName&&!job);show("adata",!!a.appName&&!job&&a.hasData);$("dsave").disabled=!a.sd;$("drest").disabled=!a.saved;fresh(!!job);show("acancel",a.busy);
+if(src=="list"&&!turn)list();show("unsig",!a.allowUnsigned);unsigned=!!a.allowUnsigned;gate(!!job)}
+let unsigned=true,jobOn=false;function gate(job){jobOn=job;fit();$("igo").disabled=job||working||(!unsigned&&!(src=="url"&&$("isave").checked))}
+on("astart",async()=>{const n=inst.appName,stay=inst.resetStay,mon=!!inst.mon,net=inst.net||"",p=mon&&!net&&!usb?await usbPort():null,j=await act("/api/app/action",{action:"start"},"Starting "+n);if(!j.ok)return;run=1;if(p||usb){go("screen");if(p)usbGo(p,1);setTimeout(()=>$("scard").scrollIntoView(),100)}["rlink","rlive","rback"].forEach(i=>show(i,false));text("rname",n+" is running");text("rtext","OverSeer is paused. To come back, press RESET on the board"+(stay?", then hold BOOT while the light is green.":"."));$("rlink").href="http://"+location.hostname+"/";$("rlive").href="http://"+location.hostname+":8088/";$("rback").href="http://"+location.hostname+":8088/#home";const cable=!!navigator.serial&&!stay;show("rusb",cable);show("rusbt",cable);show("rmon",mon&&!!navigator.serial&&!p&&!usb);if(net)$("rnet").href="http://"+location.hostname+":"+inst.netPort+"/#key="+net;show("rnomon",!mon&&inst.swap);show("run",true)});
+on("rusb",async()=>{let p;try{p=await navigator.serial.requestPort()}catch(e){return}try{await p.open({baudRate:115200});await p.setSignals({dataTerminalReady:false,requestToSend:true});await new Promise(r=>setTimeout(r,150));await p.setSignals({dataTerminalReady:false,requestToSend:false});toast("RESET sent. OverSeer is back in about 10 seconds.")}catch(e){toast("The port is in use or did not answer. Press RESET on the board.",true)}finally{try{await p.close()}catch(e){}}});
+on("rhide",()=>show("run",false));on("rmon",()=>{go("screen");$("scard").scrollIntoView();$("ugo").click()});
+on("aremove",async()=>{if(await ask("Remove the app?","The app, its data and its settings are deleted from the board.",{ok:"Remove",danger:1})){await act("/api/app/action",{action:"remove"});await app()}});
+on("acancel",()=>act("/api/app/action",{action:"cancel"}));
+on("dsave",async()=>{await act("/api/app/action",{action:"data_save"});await app()});
+on("drest",async()=>{if(await ask("Restore the saved data?","It replaces the data and settings the app has now.",{ok:"Restore"})){await act("/api/app/action",{action:"data_restore"});await app()}});
+on("dclr",async()=>{if(await ask("Clear the app data?","The app stays, but loses its files and settings.",{ok:"Clear",danger:1})){await act("/api/app/action",{action:"data_clear"});await app()}});
+let inst=null,upd={};
+const isLatest=v=>!!v&&str(v.version)=="latest"&&!day(v);
+function fresh(job){const n=inst.appName,a=!n?null:inst.fid?{fid:inst.fid,name:n}:apps.find(x=>x.name==n),key=a?a.fid+inst.version+inst.date:"";
+if(key!=upd.key){upd={key,a};if(a)newest(upd)}const v=upd.v,rol=isLatest(v),newer=v&&!rol&&(!inst.date||day(v)>inst.date);
+const base=!n?"":inst.fid?"Version "+(inst.version||"?")+(inst.date?" of "+inst.date:""):"Version not known";
+const tail=!a?". Not from the app list: no update check.":v?rol?". No version date: cannot check for updates.":newer?(inst.fid?". Version ":". Newest is ")+(str(v.version)||"?")+(day(v)?" of "+day(v):"")+(inst.fid?" is ready.":"."):". Up to date.":upd.bad?". The update check failed.":". Checking for updates...";
+text("aver",base+tail);const ab=!!v&&!job&&(newer||rol);
+show("aupd",ab);text("aupd",rol?"Reinstall":inst.fid?"Update":"Install the newest");$("aupd").className="b"+(newer?" a":"");$("aupd").disabled=!unsigned||working||!ab||ver(v).big;show("avers",!!a&&!job)}
+async function newest(u){try{const l=await builds(u.a);u.v=l.reduce((m,v)=>!m||day(v)>day(m)?v:m,null);u.bad=!u.v}catch(e){u.bad=true}if(u==upd&&inst)fresh(jobOn)}
+on("aupd",async()=>{const v=upd.v;if(await ask("Install version "+(str(v.version)||"?")+"?",inst.fid?"The app keeps its settings if it can still read them.":"This replaces the installed app.",{ok:"Install"}))await fetchApp(upd.a,v,ver(v).bare?2:0,"Download started")});
+on("avers",()=>{source("list");detail(upd.a);$("cd").scrollIntoView()});
+document.querySelectorAll("#src button").forEach(b=>b.onclick=()=>source(b.dataset.s));
+function source(s){if(s=="list"&&last&&last.headless)s="file";src=s;document.querySelectorAll("#src button").forEach(b=>{b.setAttribute("aria-selected",b.dataset.s==s);b.tabIndex=b.dataset.s==s?0:-1});show("s-list",s=="list");show("s-own",s!="list");show("s-file",s=="file");show("s-url",s=="url");if(s=="list"&&!apps.length&&ss.getItem("rt"))list();text("igo",s=="url"&&$("isave").checked?"Save":"Install");gate(false)}
+$("isave").onchange=()=>{const s=$("isave").checked;$("istart").disabled=$("iskip").disabled=s;source("url")};
+const HUB="https://api.launcherhub.net/firmwares",space=()=>last&&last.space||0x290000,room=()=>inst&&inst.space||space(),INFO={"CFW13edcc0231e33f85279015119109b":["Security test tools for Wi-Fi, Bluetooth and networks. Only for tests you have permission for.","7h30th3r0n3/Evil-M5Project"],"CFW162a50ca4a3bc7d0dce6e5ecd443b":["Tool collection for many boards: Wi-Fi, Bluetooth, files and small utilities.","lshaf/unigeek","2432s028","2432w328r","","","UniGeek"],"CFW175d3533778f3a75c6a344b648193":["Art display with its own Wi-Fi page. You control it from your phone.",""],"CFW277d2ed1aff59c89fd5437fef8b91":["Security test tools for Wi-Fi, Bluetooth, radio and infrared. Only for tests you have permission for.","BruceDevices/firmware","2432S028","2432W328R-or-S024R","","","Bruce"],"CFW2984b68137f64d7b408bdcfb8861a":["Live weather radar.","Coreymillia/NEXRAD-CYD-LiveRadar"],"CFW2ae67761b3538708d0604d1fa82a9":["Animated fish tank made of text. Tap to feed the fish. Can show the time.","POWER-PILL/ASCII-Aquarium"],"CFW2c908b3865283b8d2dc4c3c75ef78":["Tool collection for Wi-Fi, Bluetooth, files and more, for boards with two USB ports.","lshaf/unigeek"],"CFW31e0d3aebcddd8b077acb0bcf1819":["Shows jokes from a collection of over 5,000.","Coreymillia/esp32-2432s028-Joke-Insult-Desktop-Scroller"],"CFW348224873393d8e5b56be068819f8":["Statistics from your Pi-hole ad blocker. Needs a Pi-hole at home.","Coreymillia/CYD-ESP32-Pi-hole-Monitor"],"CFW3946e9b3c41348daadcc9888c58f3":["Collection of Wi-Fi and Bluetooth tools with a touch menu.","JimGat/CYM"],"CFW39b1321b6f23fb285886087ec76af":["Shows devices in your network from Pi.Alert. Needs Pi.Alert at home.","Coreymillia/CYD-ESP32-Pi-Alert-Monitor"],"CFW44c1e48b0a55f510b827000c3790f":["Classic screensavers from XScreenSaver.","Coreymillia/341-Xscreensaver-Esp32-24232028-"],"CFW4cbf497c4e5e71993c6e84f0f4a29":["Live scores: NFL, NBA, MLB, NHL and college games.","Coreymillia/ESPN-CYD-ESP32-Live-Scoreboard"],"CFW4f96f19e82b41711feb551888a80d":["Weather now and forecast, with a drawn character.","konsumer/weathergrrl"],"CFW5749f798bad632c52792bc1ac8e76":["Watches Wi-Fi traffic and shows live statistics, in the style of a small monster.","ATOMNFT/CYD-WiFi-Hash-Monster-Port-Flasher"],"CFW61a7faa10a8016f54b1f765d0f3be":["Shows two-step login codes, like an authenticator app on a phone.","AllanOricil/esp32-mfa-authenticator"],"CFW748092b060dcd8a8a83abc8841aa9":["The original Launcher by bmorcelli, for the 2.2 inch board.","bmorcelli/Launcher"],"CFW75e7402bb1818a6875d0042175012":["Wi-Fi and Bluetooth scanner with a weather radar.","Coreymillia/CYDSentinel"],"CFW88f31b22647fd7be9f4b191a186e0":["Wi-Fi and Bluetooth security test tools, for boards with two USB ports.","justcallmekoko/ESP32Marauder"],"CFW9206957cd90a0809b14f7669d27f1":["Shows a new picture from an ESP32 camera every 10 seconds. Needs the camera.","Coreymillia/CYD-ESP32-CAM"],"CFW94e6523ada7d0c6f11c75ed88b1ef":["Media remote over Bluetooth: play, pause, skip and volume.","gahingwoo/cyd-stream-deck"],"CFW96f775cbec69c7246d026d8baa77c":["Falling green code, about 100 effects.","Coreymillia/Matrix-Engine-101-Code-Rain-Effects-ESP32-2432S028"],"CFWa15c243a7b00559b7eef7e6ed1b53":["The original Launcher by bmorcelli, for boards with two USB ports.","bmorcelli/Launcher"],"CFWb32250b86ce6f7c3caddb9c6da75f":["Shows aircraft near you on a radar screen.","Coreymillia/Flight-CYD-ESP32-Radar"],"CFWb55cd0ea1d59757afa684c6d941dd":["Small operating system with its own desktop and apps, for version 3 of the 2.8 inch board.","TactilityProject/Tactility"],"CFWc13e8899361d4dfb9c296d57fa5c5":["Test version of Bruce. Security test tools for Wi-Fi, Bluetooth, radio and infrared.","BruceDevices/firmware"],"CFWc29574f616b9e6da58b7add4de19d":["Wi-Fi and Bluetooth security test tools. Only for tests you have permission for.","justcallmekoko/ESP32Marauder","cyd_2432S028.bin","cyd_2432S024_guition.bin","","","Marauder"],"CFWcdbe97ab5c7034f8e81837ffd4a00":["Shows recent earthquakes from the USGS service. It has no sensor.","Coreymillia/CYD-Live-USGS-Earthquake-Tracker"],"CFWd2bbe20435124cbf2520385774266":["Shows articles from Wikipedia.",""],"CFWd7f13c8ad838918d9af1752fa8701":["Small operating system with its own desktop, settings and apps.","TactilityProject/Tactility","2432s028r","2432s024r","","","Tactility"],"CFWdbdca57257744705cbb90113b404b":["Solo Bitcoin miner with live statistics. For fun: a win is very unlikely.","Fr4nkFletcher/NerdMiner_v2-Cheap-Yellow-Display"],"CFWdd6cd26c512de6416868fc09902de":["The original Launcher by bmorcelli. Loads apps from SD card, web page or app list.","bmorcelli/Launcher","2432S028","2432S024R","","","Launcher"],"CFWe1c3bdbef74c09b015c3bef4314a4":["Live flight radar with aircraft shapes, weather effects and a web page.","Eiswolf-BG/eiswolfs-flightradar-CYD"],"CFWe482feff0994774d1449e0c3f3c96":["Top stories from Hacker News.","Coreymillia/Hacker-News-Top-Stories-CYD"],"OScydguard":["Warns about Wi-Fi deauth attacks and Bluetooth jamming near you. Only listens.","netvader/cyd-guard","","","https://github.com/netvader/cyd-guard/releases/latest/download/cyd-guard-firmware.bin","netvader","CYD Guard"],"OShangbc":["Plays Game Boy and NES games from the SD card. Bring your own games.","hackatnight/HAN-CYD-GBC","","","https://raw.githubusercontent.com/hackatnight/HAN-CYD-GBC/HEAD/docs/firmware/HAN-CYD-GBC-2432S024R.bin","hackatnight","H@N Game Boy"],"OSsquachwatch":["Finds cameras, trackers and smart glasses near you. Only listens. With a small creature.","skizzophrenic/SquachWatch-CYD","","","https://github.com/skizzophrenic/SquachWatch-CYD/releases/latest/download/rlphantom-r-firmware.bin","skizzophrenic","SquachWatch"]};
+let apps=[],pick=null,vers=[],turn=0,picksOn=false;
+function syncPicks(){const can=!!(last&&last.swap);if(can==picksOn)return;picksOn=can;const s=$("co");if(can){s.prepend(new Option("Picks","picks"));s.value="picks";if(turn)list()}else{const o=s.querySelector('option[value="picks"]');if(o)o.remove()}}
+const picksList=()=>Object.entries(INFO).filter(([,v])=>v[4]||v[2]).map(([fid,v])=>({fid,name:v[6],author:v[5]||""})).sort((a,b)=>(INFO[a.fid][4]?0:1)-(INFO[b.fid][4]?0:1)||a.name.toLowerCase().localeCompare(b.name.toLowerCase()));
+async function hub(q){const r=await fetch(HUB+q,{signal:AbortSignal.timeout(20000),referrerPolicy:"no-referrer",credentials:"omit"});if(!r.ok)throw 0;return r.json()}
+const str=x=>typeof x=="string"?x:"",num=x=>x>0?+x:0,about=a=>INFO[a.fid]?INFO[a.fid][0]:"No description yet.";
+async function list(){const t=++turn,co=$("co").value;text("cnote",co=="picks"?"Builds for this board, not checked":"The list comes from LauncherHub. Nobody checks these apps: install only what you trust.");if(co=="picks"){show("cretry",false);apps=picksList();draw();return}
+text("cmsg","Loading...");show("cretry",false);try{let got=[],all=1;for(let n=1;got.length<all&&n<6;n++){const j=await hub("?category="+encodeURIComponent(last&&last.catalog||"CYD")+"&order_by="+co+"&page="+n);if(!Array.isArray(j.items)||!j.items.length)break;got=got.concat(j.items);all=j.total}
+if(t!=turn)return;apps=got.filter(a=>str(a.fid)&&str(a.name));draw()}catch(e){if(t==turn){text("cmsg","The list did not load. This device needs an internet connection.");show("cretry",true)}}}
+const day=v=>str(v.published_at).slice(0,10);
+async function builds(a){const i=INFO[a.fid]||[];if(i[4])return[{version:"latest",published_at:"",file:i[4],Fs:0,as:0,ss:0,fs:0,fs2:0}];const j=await hub("?fid="+encodeURIComponent(a.fid));return(j.versions||[]).filter(v=>/^https:\/\//.test(str(v.file))&&v.file.length<230).map(v=>{const n=v.file.lastIndexOf("/")+1;return i[2]&&last&&last.swap?{...v,file:v.file.slice(0,n)+v.file.slice(n).replace(i[2],i[3])}:v})}
+function draw(){const q=$("cq").value.trim().toLowerCase(),l=apps.filter(a=>(a.name+" "+str(a.author)+" "+about(a)).toLowerCase().includes(q));text("cmsg",l.length+(l.length==1?" app":" apps"));
+$("clist").replaceChildren(...l.map(a=>{const r=el("div","i"),n=el("button","n");n.append(el("b","",a.name),el("small","",about(a)));if(str(a.author))n.append(el("small","","by "+a.author));n.onclick=()=>detail(a);r.append(n);return r}))}
+async function detail(a){pick=a;vers=[];show("cl",false);show("cd",true);text("cname",a.name);text("cabout",about(a));text("cby",str(a.author)?"by "+a.author:"");const g=INFO[a.fid]&&INFO[a.fid][1];show("clink",!!g);if(g)$("clink").href="https://github.com/"+g;$("cver").replaceChildren(new Option("Loading..."));fit();$("cback").focus();
+try{const j=await builds(a);if(pick!=a)return;vers=j;$("cver").replaceChildren(...vers.map((v,i)=>new Option((str(v.version)||"Version")+(day(v)?"  "+day(v):"")+(inst&&inst.fid==a.fid&&inst.version==str(v.version).slice(0,23)&&inst.date==day(v)?"  (installed)":""),i)))}catch(e){if(pick==a)toast("The versions did not load",true)}
+if(!vers.length&&pick==a)$("cver").replaceChildren(new Option("No version found"));if(pick==a)fit()}
+function ver(v=vers[$("cver").value]){if(!v)return null;const app=num(v.as)||num(v.Fs),data=num(v.ss)+num(v.fs)+num(v.fs2),f=v.file.split("/").pop();return{url:v.file,bytes:num(v.Fs),big:app>room(),bare:app<=room()&&app+data>room(),large:app+data>space(),...(pick&&INFO[pick.fid]&&INFO[pick.fid][4]==v.file?{mine:true,other:false}:forBoard(f))}}
+function forBoard(f){const w=(last&&last.words||[]).filter(x=>x),u=f.toUpperCase(),mine=w.some(x=>u.includes(x));return{mine,other:w.length>0&&!mine&&/S024R|S024_GUITION|W328R|S028|S022|S024C|S032|S035|1USB|2-?USB/.test(u)}}
+function fit(){const v=ver(),stop=jobOn||working||!v;$("cgo").disabled=stop||v.big||!unsigned;$("csd").disabled=stop;const ft=!v?"":v.big?"Too big for this board.":v.bare?"Installs without its data files: the app may not save settings.":v.large?"Fits. Uses the SD card, so it starts about 10 seconds later.":"Fits.";text("cfit",!v?"":(v.bytes>0?size(v.bytes)+". ":"")+ft);
+show("cboard",!!v&&!v.mine);if(v)text("cboard",v.other?"Made for another board model. The picture should work, but touch probably does not.":"The file does not say which board it is for. Touch may not work.")}
+const get=(flags,good)=>fetchApp(pick,vers[$("cver").value],flags,good);
+async function fetchApp(a,v,flags,good){if(!a||!v)return;const j=await act("/api/app/url",{url:v.file,name:a.name.slice(0,63),flags,fid:a.fid,version:str(v.version),date:day(v)},good);if(j.ok)text("imsg",flags&4?DLT:"This page goes offline during the download. The board shows the progress.");if(j.ok&&flags&4)app()}
+$("cq").oninput=draw;$("co").onchange=list;$("cretry").onclick=list;$("cver").onchange=fit;$("cback").onclick=()=>{pick=null;show("cd",false);show("cl",true)};
+on("cgo",async()=>{await get(($("cstart").checked?1:0)|(ver().bare?2:0),"Download started");fit()});on("csd",async()=>{await get(4,"Added");fit()});
+let chosen=null;function choose(f){chosen=f||null;text("dname",f?f.name+"  ("+size(f.size)+")":"Choose a .bin file, or drop it here");text("imsg","")}
+$("ifile").onchange=()=>choose($("ifile").files[0]);
+["dragover","dragleave","drop"].forEach(n=>$("drop").addEventListener(n,e=>{e.preventDefault();$("drop").classList.toggle("on",n=="dragover");if(n=="drop")choose(e.dataTransfer.files[0])}));
+$("igo").onclick=async()=>{const fl=($("istart").checked?1:0)|($("iskip").checked?2:0),b=$("igo");if(src=="url"){const u=$("iurl").value.trim(),s=$("isave").checked;if(!/^https:\/\//.test(u)){toast("The address must start with https://",true);return}
+b.disabled=true;const n=$("iname").value.trim()||decodeURIComponent(u.split(/[?#]/)[0].split("/").pop()||"").slice(0,63)||"app";const j=await act("/api/app/url",{url:u,name:n,flags:s?4:fl},s?"Added":"Download started");text("imsg",j.ok?s?DLT:"This page goes offline during the download. The board shows the progress.":"");gate(false);if(s)app();return}
+if(!chosen){toast("Choose a file first",true);return}
+b.disabled=true;text("imsg","Keep this page open.");const j=await send("/api/app/push?name="+encodeURIComponent(chosen.name)+"&flags="+fl,chosen,"ibar");text("imsg",j.msg);toast(j.msg,!j.ok);if(j.ok){$("ifile").value="";choose(null);text("imsg",j.msg)}gate(false);poll()};
+const KINDS={app:"bin uf2 elf hex",image:"img fat spiffs littlefs",radio:"ir sub nfc rfid",look:"vlw bdf ttf otf fnt fon bmp jpg jpeg png gif svg ico raw rgb565",sound:"mp3 wav ogg flac aac mid mod rtttl",script:"js py mpy lua be wasm bas",page:"html htm css",data:"csv json txt md ini cfg conf yaml yml xml log pdf gcode pem crt cer sig",pack:"zip gz tar",code:"ino c h cpp hpp"};
+const KIND_NAME={app:"App",image:"Disk image",radio:"Infrared or radio",look:"Picture or font",sound:"Sound",script:"Script",page:"Web page",data:"Data",pack:"Archive",code:"Source code"};
+const KIND_USE={app:1,radio:.8,look:.6,sound:.6,script:.6,page:.6,image:.4,data:.3,pack:.3,code:0};
+const EXT_KIND={};for(const k in KINDS)for(const e of KINDS[k].split(" "))EXT_KIND[e]=k;
+const ext=n=>{const i=n.lastIndexOf(".");return i>0?n.slice(i+1).toLowerCase():""};
+const kindOf=n=>EXT_KIND[ext(n)]||"";
+function urlName(u){let n="";try{const x=new URL(u);n=x.pathname.split("/").pop();try{n=decodeURIComponent(n)}catch(e){}if(!kindOf(n))n=(n||x.hostname)+".html"}catch(e){}return n}
+const SAME=[["ir","infrared","remote"],["wifi","wireless","wlan"],["bt","ble","bluetooth"],["game","games","arcade"],["pic","image","picture","photo"],["sound","audio","music"],["bin","firmware","app"],["html","web","webpage"],["clock","time"],["emulator","emu"],["cyd","2432s028","2432s024","yellow"],["font","fonts"]];
+const STOP=new Set("a an and for from in of on or the to with".split(" "));
+function words(s){return String(s||"").normalize("NFKD").replace(/[\u0300-\u036f]/g,"").replace(/([a-z])([A-Z])/g,"$1 $2").toLowerCase().replace(/wi-fi/g,"wifi").split(/[^\p{L}\p{N}]+/u).filter(w=>w&&!STOP.has(w)).map(w=>w.length>3&&/[^s]s$/.test(w)?w.slice(0,-1):w)}
+function typos(a,b,max){if(Math.abs(a.length-b.length)>max)return max+1;let p2=[],p=Array.from({length:b.length+1},(_,i)=>i);for(let i=1;i<=a.length;i++){const c=[i];let low=i;for(let j=1;j<=b.length;j++){c[j]=Math.min(p[j]+1,c[j-1]+1,p[j-1]+(a[i-1]!=b[j-1]));if(i>1&&j>1&&a[i-1]==b[j-2]&&a[i-2]==b[j-1])c[j]=Math.min(c[j],p2[j-2]+1);low=Math.min(low,c[j])}if(low>max)return max+1;p2=p;p=c}return p[b.length]}
+function near(q,w){if(q==w)return 1;if(q.length>1&&w.startsWith(q))return.5+.3*q.length/w.length;if(q.length>3&&w.includes(q))return.4;const max=q.length>7?2:q.length>3?1:0;if(max&&q[0]==w[0]&&!/^\d+$/.test(q)){const d=typos(q,w,max);if(d<=max)return.45-.12*(d-1)}return 0}
+function parseQuery(s){const q={words:[],not:[],ext:[],plain:""},rest=[];for(const t of String(s||"").trim().split(/\s+/)){const m=/^(?:ext|type):\.?([\w,.]+)$/i.exec(t);if(m)q.ext.push(...m[1].toLowerCase().split(",").map(x=>x.replace(/^\./,"")).filter(Boolean));else if(/^-./.test(t))q.not.push(...words(t));else if(t)rest.push(t)}
+q.plain=rest.join(" ");q.words=[...new Set(words(q.plain))];return q}
+function rank(items,q){const W=[3,1.5,1],K=1.2,B=.75,docs=items.map(it=>{const f=[words(it.name),words(it.topic),words(it.text)],tf=new Map();f.forEach((l,i)=>l.forEach(w=>tf.set(w,(tf.get(w)||0)+W[i])));return{it,tf,len:f[0].length*W[0]+f[1].length*W[1]+f[2].length*W[2]}});
+const ok=docs.filter(d=>!q.not.some(w=>d.tf.has(w))&&(!q.ext.length||q.ext.includes(ext(d.it.name))));const boost=d=>d.it.boost||0,name=(a,b)=>a.it.name<b.it.name?-1:a.it.name>b.it.name?1:0;
+if(!q.words.length)return ok.sort((a,b)=>boost(b)-boost(a)||name(a,b)).map(d=>d.it);
+const N=docs.length,avg=docs.reduce((s,d)=>s+d.len,0)/N||1,all=new Set();docs.forEach(d=>d.tf.forEach((_,w)=>all.add(w)));
+const terms=q.words.map(w=>{const hit=new Map(),put=(v,s)=>{if(s>(hit.get(v)||0))hit.set(v,s)},alt=SAME.filter(g=>g.includes(w)).flat();const known=all.has(w);for(const v of all){const n=near(w,v);if(!known||n>=.5)put(v,n);if(v!=w&&alt.includes(v))put(v,.6)}
+let df=0;docs.forEach(d=>{for(const v of hit.keys())if(d.tf.has(v)){df++;break}});return{hit,idf:Math.log(1+(N-df+.5)/(df+.5))}});
+const joined=q.words.join(" ");ok.forEach(d=>{let s=0,found=0;for(const t of terms){let tf=0,best=0;for(const[v,n]of d.tf){const h=t.hit.get(v);if(h){tf=Math.max(tf,n*h);best=Math.max(best,h)}}if(tf){found++;s+=t.idf*best*tf*(K+1)/(tf+K*(1-B+B*d.len/avg))}}
+s*=(found/terms.length)**2;if(words(d.it.name).join(" ").includes(joined))s*=1.3;d.found=found;d.s=s*(1+.5*boost(d))});
+const need=terms.length>2?terms.length-1:terms.length;let r=ok.filter(d=>d.found>=need);if(!r.length)r=ok.filter(d=>d.found);
+return r.sort((a,b)=>b.s-a.s||name(a,b)).map(d=>d.it)}
+function guess(items,q){const n=new Map();for(const it of items)for(const w of words(it.name+" "+(it.topic||"")+" "+(it.text||"")))n.set(w,(n.get(w)||0)+1);let any=false;const out=q.words.map(w=>{if(n.has(w)||w.length<4||/^\d+$/.test(w))return w;let best=w,top=0;for(const[v,c]of n){if(v[0]!=w[0]||v.length<4)continue;const max=w.length>7?2:1,d=typos(w,v,max);if(d<=max&&10-d*4+Math.min(3,c)>top){top=10-d*4+Math.min(3,c);best=v}}if(best!=w)any=true;return best});return any?out.join(" "):""}
+function cardName(n){const i=n.lastIndexOf("."),e=n.slice(i),s=n.slice(0,i).replace(/[^\x20-\x7e]|[\/\\:*?"<>|]/g,"_").replace(/^[. ]+/,"").slice(0,76-e.length);return(s||"file")+e}
+const GH="https://api.github.com",LOOK=4,ENOUGH=8,/* Collections: the files are named after what somebody looks for, the project is not */LIB={radio:"flipper irdb",look:"esp32 icons",sound:"rtttl"},JUNK=/(^|\/)(node_modules|\.[^/]+|tests?|vendor|third_party|build\/CMakeFiles)\/|(^|\/)(package(-lock)?|tsconfig|library|composer|platformio)\.(json|ini)$|(^|\/)go\.mod$|(^|\/)(readme|license|changelog|requirements|cmakelists|code_of_conduct|contributing)[^/]*$/i;
+let found=[],shownN=30,qTurn=0,card=null,cardCut=false,ghSeen={};
+const gh=(p,slim)=>net(GH+p,slim,"GitHub",{Accept:"application/vnd.github+json"});
+async function net(p,slim=x=>x,who,headers){const k="gh"+p,old=ghSeen[p]||(()=>{try{return JSON.parse(ss.getItem(k))}catch(e){}})();if(old&&Date.now()-old.t<36e5)return old.d;const r=await fetch(p,{signal:AbortSignal.timeout(20000),referrerPolicy:"no-referrer",credentials:"omit",headers});if(r.status==403||r.status==429){const t=+r.headers.get("X-RateLimit-Reset")*1e3-Date.now();throw Error(who+" allows no more requests for now. Try again in "+(t>0?Math.ceil(t/6e4):1)+" min.")}if(!r.ok)throw Error(who+" did not answer ("+r.status+").");const d=slim(await r.json()),v=ghSeen[p]={t:Date.now(),d};try{const x=JSON.stringify(v);if(x.length<3e5)ss.setItem(k,x)}catch(e){}return d}
+const slimRepos=j=>(j.items||[]).filter(r=>/^[\w.-]+\/[\w.-]+$/.test(str(r.full_name))&&str(r.default_branch)).map(({name,full_name,description,topics,default_branch,stargazers_count})=>({name,full_name,description,topics,default_branch,stargazers_count}));
+const slimTree=j=>(j.tree||[]).filter(f=>f.type=="blob"&&kindOf(str(f.path))&&!JUNK.test(f.path)).map(f=>[f.path,f.size]);
+const slimRel=j=>(Array.isArray(j)?j:[]).map(v=>({tag:str(v.tag_name),files:(v.assets||[]).filter(f=>kindOf(str(f.name))).map(f=>[f.name,str(f.browser_download_url),f.size])}));
+function item(name,url,bytes,more){const k=kindOf(name);let boost=KIND_USE[k]||0;if(k=="app"){const b=forBoard(name);boost=bytes>0&&bytes<16384?0:b.mine?1.4:b.other?.2:.9}return{name,url,bytes:num(bytes),kind:k,topic:"",text:"",boost,...more}}
+async function inside(r,k){const base="/repos/"+r.full_name.split("/").map(encodeURIComponent).join("/"),topic=[r.name,...(r.topics||[])].join(" "),from=r.full_name,out=[],about=str(r.description);
+const[tree,rel]=await Promise.allSettled([gh(base+"/git/trees/"+encodeURIComponent(r.default_branch)+"?recursive=1",slimTree),!k||k=="app"||k=="image"||k=="pack"?gh(base+"/releases?per_page=2",slimRel):[]]);if(tree.status=="rejected"&&(rel.status=="rejected"||!rel.value.length))throw tree.reason;
+for(const v of rel.value||[])for(const[n,u,b]of v.files)out.push(item(n,u,b,{topic,text:about+" "+v.tag,from:from+", version "+v.tag}));
+for(const[p,b]of tree.value||[])out.push(item(p.split("/").pop(),"https://raw.githubusercontent.com/"+from+"/"+(r.default_branch+"/"+p).split("/").map(encodeURIComponent).join("/"),b,{topic,text:about+" "+p,from:from+"/"+p}));
+return out.filter(f=>/^https:\/\//.test(f.url))}
+const enc=p=>p.split("/").map(encodeURIComponent).join("/"),all=async(l,f)=>{const r=await Promise.allSettled(l.map(f));if(l.length&&r.every(x=>x.status=="rejected"))throw r[0].reason;return r.flatMap(x=>x.value||[])};
+async function fromLab(what,k){const A="https://gitlab.com/api/v4/projects",l=await net(A+"?simple=true&per_page="+LOOK+"&order_by=star_count&search="+encodeURIComponent(what),j=>j.map(r=>({id:r.id,name:str(r.name),path:str(r.path_with_namespace),text:str(r.description),topics:r.topics||[],branch:str(r.default_branch)})).filter(r=>r.branch),"GitLab");
+return all(l,async r=>{const more={topic:[r.name,...r.topics].join(" "),text:r.text},t=await net(A+"/"+r.id+"/repository/tree?recursive=true&per_page=100",j=>slimTree({tree:j}),"GitLab"),out=t.map(([p])=>item(p.split("/").pop(),"https://gitlab.com/"+enc(r.path)+"/-/raw/"+enc(r.branch+"/"+p),0,{...more,text:r.text+" "+p,from:"GitLab, "+r.path+"/"+p}));
+if(!k||k=="app"||k=="image"||k=="pack")for(const[u,v]of await net(A+"/"+r.id+"/releases?per_page=2",j=>j.flatMap(v=>((v.assets||{}).links||[]).map(f=>[str(f.direct_asset_url)||str(f.url),str(v.tag_name)])),"GitLab").catch(()=>[])){const n=urlName(u);if(kindOf(n))out.push(item(n,u,0,{...more,from:"GitLab, "+r.path+", version "+v}))}return out})}
+async function fromArchive(what,k){const A="https://archive.org/",w=words(what).join(" AND ");if(!w)return[];const l=await net(A+"advancedsearch.php?output=json&rows="+LOOK+"&fl[]=identifier&fl[]=title&fl[]=subject&sort[]=downloads+desc&q="+encodeURIComponent("title:("+w+") AND mediatype:("+(k=="sound"?"audio":k=="look"?"image OR software":"software OR data")+")"),j=>j.response.docs.map(d=>({id:str(d.identifier),title:str(d.title),topic:[].concat(d.subject||[]).join(" ")})),"Internet Archive");
+return all(l,async d=>(await net(A+"metadata/"+encodeURIComponent(d.id)+"/files",j=>(j.result||[]).filter(f=>f.source=="original"&&kindOf(str(f.name))&&!JUNK.test(f.name)&&!f.name.startsWith(d.id+"_")).slice(0,200).map(f=>[f.name,+f.size]),"Internet Archive")).map(([p,b])=>item(p.split("/").pop(),A+"download/"+encodeURIComponent(d.id)+"/"+enc(p),b,{topic:d.title+" "+d.topic,text:p,from:"Internet Archive, "+d.id+"/"+p})))}
+async function fromNpm(what,k){if(k&&!["page","script","look","data"].includes(k))return[];const l=await net("https://registry.npmjs.org/-/v1/search?size="+LOOK+"&text="+encodeURIComponent(what),j=>j.objects.map(({package:p})=>({id:p.name+"@"+p.version,topic:(p.keywords||[]).join(" "),text:str(p.description)})),"npm");
+return all(l,async d=>(await net("https://data.jsdelivr.com/v1/packages/npm/"+d.id+"?structure=flat",j=>j.files.map(f=>[f.name.slice(1),f.size]).filter(([n])=>{const x=kindOf(n);return x&&(x==k||!k&&x!="data"&&x!="code")&&!JUNK.test(n)}).slice(0,60),"npm")).map(([p,b])=>{const f=item(p.split("/").pop(),"https://cdn.jsdelivr.net/npm/"+d.id+"/"+enc(p),b,{topic:d.id+" "+d.topic,text:d.text+" "+p,from:"npm, "+d.id+"/"+p});f.boost*=.6;return f}))}
+async function fromHub(){if(last&&last.headless)return[];let l=apps;if(!l.length||$("co").value=="picks"){const j=await hub("?category="+encodeURIComponent(last&&last.catalog||"CYD")+"&order_by=downloads&page=1");l=[...picksList(),...(Array.isArray(j.items)?j.items:[]).filter(a=>str(a.fid)&&str(a.name))]}const seen=new Set();return l.filter(a=>!seen.has(a.fid)&&seen.add(a.fid)).map(a=>({name:a.name,topic:"app firmware bin "+str(a.author),text:about(a),kind:"app",boost:1.2,app:a,from:"App list"+(str(a.author)?", by "+a.author:"")}))}
+async function fromCard(){if(card)return card;let r;try{r=await raw("/api/fs/index",{headers:auth(),limit:40000})}catch(e){throw Error("The board did not answer.")}if(!r.ok)throw Error((await r.json().catch(()=>({}))).msg||"Cannot read the card.");const out=[],l=(await r.text()).split("\n");let d=ROOT;l.pop();cardCut=l.pop()!=".";for(const n of l)if(n[0]=="/")d=n;else{const k=kindOf(n),p=d+"/"+n;out.push({name:n,topic:d.slice(ROOT.length+1),text:k,kind:k,boost:.8,path:p,dir:d,from:"SD card, "+p.slice(ROOT.length)})}return card=out}
+async function search(){const t=++qTurn,q=parseQuery($("qq").value),k=$("qk").value,ks=new Set(q.ext.map(e=>EXT_KIND[e])),kk=k||(ks.size==1?[...ks][0]:""),sel=q.words.length||q.ext.length,at=$("qq").value.trim();if(/^https?:\/\/\S+$/i.test(at)){show("qdy",false);show("qpc",false);found=[];const n=/^https:/i.test(at)&&urlName(at);if(n)found=[item(n,at,0,{from:new URL(at).hostname})];results();text("qm",n?"The board downloads this address itself. A page that needs a sign-in does not work.":"The address must start with https://");return}if(!sel){text("qm","Type a word first.");$("qq").focus();return}
+const err=[];let repos=[],files=[],open=0,looked=0;shownN=30;const fits=f=>k?f.kind==k:q.ext.length||f.path||f.kind!="code";
+const show2=end=>{if(t!=qTurn)return;found=rank(files.filter(fits),q);results();const rest=repos.slice(looked);show("qpc",rest.length>0);if(end)projects(rest,t);text("qm",(open?"Searching... ":"")+found.length+(found.length==1?" file":" files")+(err.length?". "+[...new Set(err)].join(" "):""))};
+const part=async f=>{let good=true;open++;try{const l=await f();files=files.concat(l)}catch(e){good=false;err.push(e.name=="Error"?e.message:"One source did not answer. This device needs an internet connection.")}open--;show2();return good};
+found=[];show("qdy",false);show("qpc",false);$("qp").replaceChildren();results();text("qm","Searching...");const jobs=[];
+if($("qhub").checked&&(!k||k=="app"))jobs.push(part(fromHub));if($("qsd").checked)jobs.push(part(async()=>{const l=await fromCard();if(cardCut)err.push("The card has too many files: some are missing here.");return l}));
+if($("qot").checked){const w=q.plain.trim(),e=q.ext.join(" "),what=(w||e).slice(0,100),esp=w&&(kk=="app"||kk=="image")&&!/esp|cyd|m5stack|arduino/i.test(w)?" esp32":"";jobs.push(part(()=>fromLab(what+(kk=="page"&&w&&!/html|css/i.test(w)?" html":esp),kk)),part(()=>fromArchive(what+esp,kk)),part(()=>fromNpm(what,kk)))}
+if($("qgh").checked)jobs.push(part(async()=>{const own=q.words.some(w=>/^(esp|esp32|cyd|m5stack|arduino|flipper)/.test(w)),extra=own?"":kk=="radio"?" flipper":!kk||kk=="app"||kk=="image"?" esp32":"",what=q.plain.trim()||q.ext.join(" ");
+const j=await gh("/search/repositories?per_page=20&q="+encodeURIComponent((what+extra+" in:name,description,topics").slice(0,200)),slimRepos);repos=j;
+if(t!=qTurn)return[];repos=rank(repos.map(r=>({name:r.name,topic:(r.topics||[]).join(" "),text:str(r.description),boost:Math.min(1,Math.log10(1+num(r.stargazers_count))/4),r})),{...q,ext:[]}).map(x=>x.r);
+if(repos.length<LOOK&&LIB[k]){const l=await gh("/search/repositories?per_page=3&sort=stars&q="+encodeURIComponent(LIB[k]),slimRepos);repos=repos.concat(l.filter(r=>!repos.some(o=>o.full_name==r.full_name)))}
+while(t==qTurn&&looked<repos.length&&looked<LOOK*2&&(!looked||rank(files.filter(fits),q).length<ENOUGH)){const l=repos.slice(looked,looked+LOOK);looked+=l.length;if(!(await Promise.all(l.map(r=>part(()=>inside(r,kk))))).every(Boolean))break}return[]}));
+await Promise.all(jobs);if(t!=qTurn)return;show2(true);show("qre",!!card);const g=found.length<ENOUGH?guess([...files,...apps],q):"";show("qdy",!!g);text("qdy","Search for: "+g);$("qdy").onclick=()=>{$("qq").value=g+q.ext.map(e=>" ext:"+e).join("");$("qf").requestSubmit()}}
+function projects(l,t){$("qp").replaceChildren(...l.map(r=>{const e=el("div","i"),n=el("div","n",r.full_name);n.append(el("small","",str(r.description).slice(0,140)));const b=btn("Look inside",()=>busy(b,async()=>{try{const more=await inside(r,$("qk").value);if(t!=qTurn)return;const k=$("qk").value,q=parseQuery($("qq").value),own=more.filter(f=>(k?f.kind==k:f.kind!="code")&&(!q.ext.length||q.ext.includes(ext(f.name)))).sort((a,b)=>b.boost-a.boost);
+found=own.concat(found.filter(f=>!own.some(o=>o.url==f.url)));shownN=30;results();e.remove();toast(own.length+(own.length==1?" file":" files")+" found");$("qrc").scrollIntoView()}catch(x){toast(x.name=="Error"?x.message:"GitHub did not answer",true)}}));e.append(n,b);return e}))}
+function results(){show("qrc",found.length>0);show("qmore",found.length>shownN);$("qr").replaceChildren(...found.slice(0,shownN).map(f=>{const r=el("div","i"),n=el("div","n"),d=el("div","bs");n.append(el("b","",f.name),el("small","",[KIND_NAME[f.kind]||"File",f.bytes?size(f.bytes):"",f.from].filter(Boolean).join("  -  ")));
+if(f.app){n.append(el("small","",f.text));d.append(btn("Open",()=>{go("apps");source("list");detail(f.app);$("cd").scrollIntoView()}," a"))}
+else if(f.path)d.append(btn("Show folder",()=>{dir=f.dir;first=0;go("files")}),btn("Download",()=>save("/api/fs/get?path="+encodeURIComponent(f.path),f.name)));
+else{const bin=ext(f.name)=="bin",long=f.url.length>255;if(bin){const b=forBoard(f.name);if(b.other)n.append(el("small","er","Made for another board model"));else if(f.bytes>room())n.append(el("small","er","Probably too big to install"));d.append(btn("Install",()=>take(f,true)," a"))}
+d.append(btn("To the SD card",()=>take(f,false)));if(long)d.querySelectorAll("button").forEach(b=>{b.disabled=true;b.title="The address is too long for the board"});const a=el("a","b sm","Open");a.href=f.url;a.target="_blank";a.rel="noopener noreferrer";d.append(a)}
+r.append(n,d);return r}))}
+async function take(f,now){const bin=ext(f.name)=="bin";if(now){if(!unsigned){toast("First turn on Unsigned apps "+atBoard("unsigned on"),true);return}if(!await ask("Install "+f.name+"?","From "+f.from+". Nobody has checked this file. It replaces the installed app.",{ok:"Install"}))return}
+const name=cardName(f.name),j=await act("/api/app/url",bin?{url:f.url,name:name.replace(/\.bin$/i,"").slice(0,63),flags:now?0:4}:{url:f.url,file:name},now?"Download started":"Added. It goes to "+(bin?"/firmware":"/downloads"));if(j.ok){text("qm",now?"This page goes offline during the download. The board shows the progress.":DLT);if(!now)card=null}}
+$("qf").onsubmit=e=>{e.preventDefault();busy($("qgo"),search)};on("qre",()=>{card=null;return search()});on("qmore",()=>{shownN+=30;results()});
+function crumbs(){const p=$("path"),parts=dir.split("/").slice(1);p.replaceChildren();let at="";parts.forEach((n,i)=>{at+="/"+n;const to=at;p.append("/");if(i==parts.length-1)p.append(el("b","",i?n:"SD card"));else{const b=el("button","",i?n:"SD card");b.onclick=()=>open(to);p.append(b)}})}
+function open(p){dir=p;first=0;files()}
+async function files(){crumbs();const j=await api("/api/fs/list?path="+encodeURIComponent(dir)+"&first="+first),l=$("flist");if(!j.ok){names=[];l.replaceChildren(el("p","mu",j.msg||"Cannot read the card"));show("pager",false);return}
+total=j.total;if(!j.entries.length&&first){first=Math.max(0,first-PAGE);return files()}names=j.entries.map(e=>e.name);
+l.replaceChildren(...j.entries.map(e=>{const p=dir+"/"+e.name,r=el("div","i"),n=el("button","n");n.append(el("code","",e.dir?"[/] ":"[=] "),e.name,el("small","",e.dir?"Folder":size(e.size)));n.title=e.dir?"Open":"Download";n.onclick=()=>e.dir?open(p):save("/api/fs/get?path="+encodeURIComponent(p),e.name);const d=el("div","bs");
+if(!e.dir&&e.size<=32768)d.append(btn("Edit",()=>edit(p,e.name)));if(!e.dir&&pr.state=="ready")d.append(btn("Send",async()=>{await peerDo({send:p});$("peer").scrollIntoView()}));
+d.append(btn("Rename",async()=>{const v=await ask("Rename","",{value:e.name,ok:"Rename"});if(!v||v==e.name)return;if(bad(v))return;await act("/api/fs/op",{op:"rename",path:p,to:dir+"/"+v});files()}),btn("Delete",async()=>{if(!await ask("Delete "+e.name+"?",e.dir?"The folder and everything in it are deleted.":"The file is deleted from the card.",{ok:"Delete",danger:1}))return;const q=await act("/api/fs/op",{op:"delete",path:p});if(q.ok)await settle();files()}));if(!e.dir){const x=/\.enc$/i.test(e.name);d.append(btn(x?"Decrypt":"Encrypt",async()=>{if(!await ask((x?"Decrypt ":"Encrypt ")+e.name+"?",x?"The file is readable again, and the .enc file is deleted.":"Only this board, or the code of its key, opens it again. The readable file is overwritten and deleted.",{ok:x?"Decrypt":"Encrypt"}))return;const q=await act("/api/fs/op",{op:x?"decrypt":"encrypt",path:p});if(q.ok)await settle();files()}))}r.append(n,d);return r}));
+if(!j.entries.length)l.append(el("p","mu","This folder is empty."));show("pager",total>PAGE);text("fpos",(first+1)+" - "+Math.min(first+PAGE,total)+" of "+total);$("fprev").disabled=!first;$("fnext").disabled=first+PAGE>=total}
+function bad(v){if(/[\/\\:*?"<>|]/.test(v)||v=="."||v==".."){toast("The name has characters that are not allowed",true);return true}return false}
+async function settle(){for(let i=0;i<1200;i++){const a=await api("/api/app/status");if(!a.fm||!a.fm.busy){if(a.fm&&a.fm.msg)toast(a.fm.msg);return}await new Promise(r=>setTimeout(r,500))}}
+on("frefresh",files);$("fprev").onclick=()=>{first=Math.max(0,first-PAGE);files()};$("fnext").onclick=()=>{first+=PAGE;files()};
+on("mkdir",async()=>{const v=await ask("New folder","",{value:"",ok:"Create"});if(!v||bad(v))return;await act("/api/fs/op",{op:"mkdir",path:dir+"/"+v});files()});
+$("ufile").onchange=async()=>{const f=$("ufile").files[0];$("ufile").value="";if(!f)return;if(names.includes(f.name)&&!await ask("Replace "+f.name+"?","A file with this name is already here.",{ok:"Replace",danger:1}))return;const j=await send("/api/fs/put?path="+encodeURIComponent(dir+"/"+f.name),f,"ubar");toast(j.msg,!j.ok);files()};
+async function edit(p,n){try{const r=await raw("/api/fs/get?path="+encodeURIComponent(p),{headers:auth()});if(!r.ok)throw 0;$("etext").value=await r.text()}catch(e){toast("Cannot open the file",true);return}editing=p;text("ename",n);show("edit",true);$("edit").scrollIntoView();$("etext").focus({preventScroll:true})}
+on("esave",async()=>{let j;try{const r=await raw("/api/fs/save?path="+encodeURIComponent(editing),{method:"POST",headers:auth(true),body:$("etext").value});j=await r.json()}catch(e){j={msg:"No answer from the board"}}toast(j.msg||"Save failed",!j.ok);if(j.ok)files()});
+$("eclose").onclick=()=>show("edit",false);
+let pr={state:"idle"},prT=0;
+async function peer(){clearTimeout(prT);const j=await api("/api/peer");if(j.down||!j.ok)return;const was=pr.state,s=j.state;pr=j;const off=s=="idle"||s=="failed";
+show("phf",off);show("ppf",s=="pin");show("pcan",s=="sending");show("pleave",!off);if(off&&!$("phost").value)$("phost").value=j.host;
+text("pst",s=="looking"||s=="signin"?"Connecting to "+j.host+"...":s=="pin"?(j.msg?j.msg+" ":"")+(j.known?"The same board as last time.":"Before you type the PIN, compare this with the Web access page of the other board: "+j.fp):s=="ready"?(j.msg||"Connected to "+j.host+".")+" Send a file with the button in its row.":s=="sending"?"Sending: "+(j.total?Math.floor(j.done*100/j.total):0)+"%":s=="screen"?"The board shows the screen of "+j.host+".":j.msg||"Send files to the SD card of another OverSeer.");
+if(s=="pin"&&was!=s)$("ppin").focus();if((was=="ready")!=(s=="ready")&&tab=="files")files();if(["looking","signin","sending","screen"].includes(s))prT=setTimeout(peer,700)}
+async function peerDo(b){const j=await api("/api/peer",b);if(!j.ok)toast(j.msg||"That did not work",true);await peer()}
+$("phf").onsubmit=e=>{e.preventDefault();peerDo({host:$("phost").value})};
+$("ppf").onsubmit=e=>{e.preventDefault();const p=$("ppin").value;$("ppin").value="";peerDo({pin:p})};
+$("pcan").onclick=()=>peerDo({cancel:true});$("pleave").onclick=()=>peerDo({leave:true});
+async function wifi(){const j=await api("/api/wifi");if(j.down)return;const pick=a=>{$("wssid").value=a;$("wpass").value="";$("wpass").focus()};
+$("wlist").replaceChildren(...(j.aps||[]).filter(a=>a.ssid).map(a=>{const r=el("div","i"),n=el("div","n",a.ssid);n.append(el("small","",signal(a.rssi)+" "+a.rssi+" dBm"+(a.open?", no password":"")));r.append(n,btn("Choose",()=>pick(a.ssid)));return r}));
+if(!$("wlist").firstChild)$("wlist").append(el("p","mu","Tap Scan to look for networks."));
+$("wsaved").replaceChildren(...(j.saved||[]).map(s=>{const r=el("div","i");r.append(el("div","n",s),btn("Forget",async()=>{if(await ask("Forget "+s+"?","The saved password is deleted.",{ok:"Forget",danger:1})){await act("/api/wifi/forget",{ssid:s},"Forgotten");wifi()}}));return r}));
+if(!$("wsaved").firstChild)$("wsaved").append(el("p","mu","None"));const v=j.vpn;vpn=v.on;text("vst",v.set?v.text+". Address in the tunnel: https://"+v.ip+"/ Other end: "+v.host:"Not set up");text("von",v.on?"Turn off":"Turn on");show("von",v.set);show("vdel",v.set);
+const o=j.relay;relay=o;text("ost",o.set?o.text+". Relay: "+o.host:"Not set up");text("oon",o.on?"Turn off":"Turn on");["oon","olink","odel"].forEach(i=>show(i,o.set));hotspot()}
+let relay={};async function setRelay(b){const j=await act("/api/relay",b);if(j.ok&&b.host)oLink(j.link);wifi()}
+const oLink=l=>ask("Link to this board","Open it from anywhere. It is as good as a key: send it to nobody. The PIN is asked too.",{ok:"Close",label:"Link",value:l,max:200});
+$("oform").onsubmit=async e=>{e.preventDefault();if(relay.set&&!await ask("Save a new address?","The board makes a new link. The old one stops working.",{ok:"Save"}))return;busy($("osave"),()=>setRelay({host:$("ohost").value}))};
+on("oon",()=>setRelay({on:!relay.on}));
+on("olink",async()=>{const j=await api("/api/relay",{link:true});if(j.ok)oLink(j.link);else toast(j.msg||"That did not work",true)});
+on("odel",async()=>{if(await ask("Forget the relay?","The link stops working for good.",{ok:"Forget",danger:1}))await setRelay({forget:true})});
+let vpn;async function setVpn(b){const j=await act("/api/vpn",b);if(j.ok)$("vconf").value="";wifi()}
+$("vform").onsubmit=e=>{e.preventDefault();busy($("vsave"),()=>setVpn({conf:$("vconf").value}))};
+on("von",()=>setVpn({on:!vpn}));
+on("vdel",async()=>{if(await ask("Forget the tunnel?","The board deletes its key. You need the file to set it up again.",{ok:"Forget",danger:1}))await setVpn({forget:true})});
+async function hotspot(){const j=await api("/api/hotspot");if(j.down||!j.ok)return;$("hsn").value=j.name||"";$("hsp").value=j.pass||"";$("hsh").checked=!!j.hidden}
+$("hsform").onsubmit=e=>{e.preventDefault();busy($("hssave"),async()=>{const j=await act("/api/hotspot",{name:$("hsn").value,pass:$("hsp").value,hidden:$("hsh").checked});if(j.ok)hotspot()})};
+on("hsnew",async()=>{if(!await ask("New hotspot password?","If the hotspot is on, join it again with the new password.",{ok:"New password"}))return;const j=await act("/api/hotspot",{pass:""});if(j.ok)hotspot()});
+on("wscan",async()=>{const j=await act("/api/wifi/scan",{},"Scanning...");if(j.ok){await new Promise(r=>setTimeout(r,3500));await wifi()}});
+$("wform").onsubmit=async e=>{e.preventDefault();if(last&&last.wifiConnected&&!await ask("Join "+$("wssid").value+"?","The board leaves its current network. This page may stop working; the board shows the new address.",{ok:"Join"}))return;const j=await act("/api/wifi/connect",{ssid:$("wssid").value,password:$("wpass").value},"Joining...");if(j.ok)$("wpass").value=""};
+on("wdisc",async()=>{if(await ask("Disconnect from Wi-Fi?","This page stops working until the board is online again.",{ok:"Disconnect",danger:1}))await act("/api/wifi/disconnect",{},"Disconnected")});
+function bright(){text("brv",Math.round($("br").value*100/255)+"%")}$("br").oninput=bright;
+async function set(b,m){const j=await act("/api/settings",b,m||"Saved");if(j.ok){filled=false;poll()}return j}
+on("ssave",()=>set({brightness:+$("br").value,bigMode:+$("bigm").checked,autoCheck:+$("auto").checked}));
+on("ssleep",()=>act("/api/settings",{discrete:1},"Screen off. Touch it to wake it."));
+on("csave",()=>set({themeBg:$("cbg").value,themeSurface:$("csf").value,themeAccent:$("cac").value,themeText:$("ctx").value}));
+on("psave",async()=>{const v=$("npin").value.trim();if(!/^\d{6,12}$/.test(v)){toast("The PIN needs 6 to 12 digits",true);return}const j=await act("/api/settings",{webPin:v});if(j.ok){$("npin").value="";signOut("PIN changed. Enter the new PIN.")}});
+on("prand",async()=>{const j=await act("/api/settings",{clearWebPin:1});if(j.ok)signOut("The board shows the new PIN.")});
+on("weboff",async()=>{if(await ask("Turn off web access?","You can turn it on again only "+atBoard("web on")+".",{ok:"Turn off",danger:1}))await act("/api/settings",{webUi:0},"Web access is off")});
+on("prsave",()=>set({privateMac:+$("pmac").checked,autoClock:+$("aclk").checked,appWifi:+$("awf").checked,appBt:+$("abt").checked,startEye:+$("seye").checked,appLed:+$("aled").checked}));
+on("asave",()=>set({autoStart:Math.min(60,Math.max(0,parseInt($("aaut").value)||0)),keepApps:+$("kapp").checked,appMon:$("anet").checked?2:+$("amon").checked,appTouch:+$("atou").checked}));
+on("clogs",async()=>{if(await ask("Clear logs?","Deletes the logs, update history and last report.",{ok:"Clear",danger:1}))await sys("clear_logs","Logs cleared")});
+async function sys(a,m){return act("/api/system",{action:a},m)}
+on("vlock",async()=>{if(await ask("Lock the vault?","The board restarts. Wi-Fi and this page stay off until somebody enters the passphrase "+atBoard("vault")+".",{ok:"Lock",danger:1}))await sys("vault_lock","Locking...")});
+on("reboot",async()=>{if(await ask("Restart the board?","",{ok:"Restart"}))await sys("reboot","Restarting...")});
+async function code(op,title,body,ok){const c=await ask(title,body,{value:"",label:"Code",type:"password",mode:"numeric",max:12,ok});if(!c)return;const j=await act("/api/destruct",{op,code:c});if(j.msg&&j.msg.startsWith("Auth required"))signOut("Please enter the PIN again.");else if(j.ok)await poll();return j}
+on("dchk",async()=>{if(owner){const j=await act("/api/destruct",{op:"checkin"});if(j.ok){await poll();return}owner=false}await code("checkin","Check in","Enter your code to reset the timer. This page asks only once until you sign out.","Check in")});
+on("dopen",()=>code("unlock","Unlock the screen","Enter the code of the owner.","Unlock"));
+on("bopen",async()=>{const j=await code("unlock","Unlock the board","Enter the code of the owner.","Unlock");if(j&&j.ok)go(tab)});
+on("dlock",async()=>{if(!await ask("Lock this board?","The screen and this page stop working until the code is entered, also after a restart.",{ok:"Lock",danger:1}))return;const j=await act("/api/destruct",{op:"lock"});if(j.msg&&j.msg.startsWith("Auth required"))signOut("Please enter the PIN again.");else await poll()});
+$("bfire").onclick=()=>$("dfire").onclick(new Event("x"));
+on("dfire",async()=>{const r=await ask("Erase this board?",(doff?"Afterwards it does not start any more, until someone flashes it over USB. ":"")+(dcard?"Erases settings, Wi-Fi, keys, the app and its data, and everything on the SD card, also photos and files of other apps.":"Erases settings, Wi-Fi, keys, the app and its data, and on the SD card the folders overseer, firmware and launcher with everything in them."),{value:"",label:"Code",type:"password",mode:"numeric",max:12,label2:"Type ERASE to confirm",ph2:"ERASE",ok:"Erase",danger:1});if(!r)return;if(r.b!=="ERASE"){toast("Type ERASE to confirm",true);return}const j=await act("/api/destruct",{op:"fire",code:r.a});if(j.msg&&j.msg.startsWith("Auth required"))signOut("Please enter the PIN again.");else if(j.ok)poll()});
+on("safe",async()=>{if(await ask("Restart in safe mode?","Wi-Fi and this page stay off until the next normal start.",{ok:"Restart",danger:1}))await sys("safe_mode")});
+on("roll",async()=>{if(await ask("Go back to the previous launcher?","This works only if the other slot still holds a launcher.",{ok:"Go back",danger:1}))await sys("rollback")});
+on("reset",async()=>{if(await ask("Reset all settings?","Saved networks, colors, PIN and access token are deleted. Unsigned apps are turned off.",{ok:"Reset",danger:1})){const j=await sys("defaults");if(j.ok)filled=false}});
+on("bsave",()=>sys("backup"));on("brest",async()=>{if(await ask("Restore the backup?","Current settings are replaced.",{ok:"Restore"})){const j=await sys("restore");if(j.ok){filled=false;poll()}}});
+on("diag",()=>save("/api/diag","overseer_diag.txt"));
+on("gcheck",async()=>{await act("/api/gh/action",{action:"check"});setTimeout(poll,2500)});
+on("gupd",async()=>{const a=await api("/api/app/status");if(await ask("Update the launcher?","The board restarts when the update is ready."+(a.appName?" The update needs the space of "+a.appName+". "+(a.sd?"It is kept on the SD card and installed again afterwards.":"There is no SD card to keep it on: it will be removed."):""),{ok:"Update"}))await act("/api/gh/action",{action:"update_now"});poll()});
+on("grel",async()=>{const j=await act("/api/gh/action",{action:"releases"});clearTimeout(relTimer);if(j.ok)relTimer=setTimeout(rels,3000)});
+async function rels(){const j=await api("/api/gh/releases");$("glist").replaceChildren(...(j.releases||[]).map(r=>{const e=el("div","i"),n=el("div","n",r.tag);n.append(el("small","",size(r.size)+(r.pre?", test version":"")+(r.hasSig?", signed":", not signed")));e.append(n);return e}));if(!$("glist").firstChild)$("glist").append(el("p","mu","No releases found."))}
+$("kfile").onchange=async()=>{const f=$("kfile").files[0];$("kfile").value="";if(!f)return;const t=await f.text();if(!/BEGIN PUBLIC KEY/.test(t)){toast("This is not a public key. Never send a private key.",true);return}const j=await queueKey(f);toast(j.ok?"Key sent. Compare "+(j.fingerprint||"")+" and approve it "+atBoard("key yes")+".":j.msg||"Key rejected",!j.ok)};
+async function queueKey(f){try{const r=await raw("/api/pubkey",{method:"POST",headers:auth(true),body:f});return await r.json()}catch(e){return{msg:"No answer from the board"}}}
+on("gsave",async()=>{const b={repoOwner:$("go").value.trim(),repoName:$("gr").value.trim(),repoBranch:$("gb").value.trim(),channel:$("gc").value};if($("gt").value)b.pat=$("gt").value;const j=await set(b);if(j.ok)$("gt").value=""});
+on("gclr",()=>sys("clear_pat","Token deleted"));
+async function logs(){const j=await api("/api/logs"),l=$("log");if(j.down)return;l.textContent=(j.logs||[]).join("\n");l.scrollTop=l.scrollHeight}
+$("logs").ontoggle=()=>{if($("logs").open)logs()};on("lref",logs);
+$("nvs").ontoggle=()=>{if($("nvs").open)spaces()};
+async function spaces(){const j=await api("/api/nvs"+($("nsh").checked?"?shared=1":"")),s=$("nns"),was=s.value;if(!j.ok){toast(j.msg||"Cannot read",true);return}show("nshl",j.own||$("nsh").checked);s.replaceChildren(...j.namespaces.map(n=>{const o=el("option","",n);o.value=n;return o}));if(j.namespaces.includes(was))s.value=was;keys()}
+async function keys(){const ns=$("nns").value,l=$("nlist");$("nset").disabled=!ns;if(!ns){l.replaceChildren(el("p","mu","No app has saved values yet."));return}const j=await api("/api/nvs?ns="+encodeURIComponent(ns)+($("nsh").checked?"&shared=1":""));if(!j.ok){toast(j.msg||"Cannot read",true);return}
+l.replaceChildren(...j.entries.map(e=>{const r=el("div","i"),n=el("div","n",e.key);n.append(el("small","",e.type+": "+e.value));const d=el("div","bs");if(!/blob|other|64/.test(e.type)&&e.value!="(long)")d.append(btn("Edit",()=>{$("nkey").value=e.key;$("ntype").value=e.type;$("nval").value=e.value;$("nval").focus()}));d.append(btn("Delete",async()=>{if(await ask("Delete "+e.key+"?","The app loses this value.",{ok:"Delete",danger:1})){await act("/api/nvs",{ns,key:e.key,op:"del",shared:$("nsh").checked},"Deleted");keys()}}));r.append(n,d);return r}))}
+$("nns").onchange=keys;$("nsh").onchange=spaces;
+on("nset",async()=>{const t=$("ntype").value,v=$("nval").value.trim(),k=$("nkey").value.trim();if(!k){toast("Enter a key",true);return}if(t!="str"){const m=2**+t.slice(1),lo=t[0]=="i"?-m/2:0,hi=t[0]=="i"?m/2-1:m-1;if(!/^-?\d+$/.test(v)||+v<lo||+v>hi){toast(t+" needs a number from "+lo+" to "+hi,true);return}}await act("/api/nvs",{ns:$("nns").value,key:k,op:"set",shared:$("nsh").checked,type:t,value:t=="str"?$("nval").value:v},"Set");keys()});
+$("dno").onclick=()=>$("dlg").close("");
+(function(){const W=76,H=22,L=[...$("eye").children],ML=[...$("mini").children],still=matchMedia("(prefers-reduced-motion:reduce)"),RAMP=" .:-=+*#%@",IRIS="?*#%&$8MW",rnd=Math.random;
+let x=0,y=0,vx=0,vy=0,tx=0,ty=0,jx=0,jy=0,p=3,open=1,seen=-9e3,look=0,blink=2500,shut=-1e3,hit=-1e3,was=0;
+function aim(e){const tgt=L[0].offsetParent?$("eye"):ML[0].offsetParent?$("mini"):null;if(!tgt)return;const r=tgt.getBoundingClientRect(),a=e.clientX-r.left-r.width/2,b=e.clientY-r.top-r.height/2,d=Math.hypot(a,b)||1,k=Math.min(1,d/320)/d;tx=a*k;ty=b*k;seen=performance.now();if(still.matches){x=tx;y=ty;draw(0)}}
+addEventListener("pointermove",aim,{passive:true});addEventListener("pointerdown",e=>{aim(e);hit=shut=performance.now()},{passive:true});
+function step(t){requestAnimationFrame(step);if(still.matches||document.hidden||t-was<33)return;const dt=Math.min(.05,(t-was)/1e3);was=t;
+if(t-seen>5e3&&t>look){tx=rnd()<.35?0:rnd()*1.7-.85;ty=rnd()<.35?0:rnd()*1.2-.6;look=t+900+rnd()*2600}if(rnd()<.03){jx=rnd()*.06-.03;jy=rnd()*.06-.03}
+vx+=((tx+jx-x)*95-vx*13)*dt;vy+=((ty+jy-y)*95-vy*13)*dt;x+=vx*dt;y+=vy*dt;
+if(t>blink){shut=t;blink=t+2500+rnd()*4500}const s=(t-shut)/110;open=s<1?1-s:s<2.4?(s-1)/1.4:1;
+p+=((t-hit<500?1.7:t-seen<1500?2.5+Math.hypot(tx,ty):3.2+Math.sin(t/900)*.25)-p)*.14;draw(t)}
+function draw(t){paint(t,W,H,L,1);paint(t,17,7,ML,0)}
+function paint(t,w,h,ly,b){if(!ly[0].offsetParent)return;
+const sx=b?.6:42/(w-1),sy=b?1:16/(h-1),cx=(w-1)/2,cy=b?10.2:(h-1)/2,oy=b?0:-1.1,lt=b?1:sy*.65,o=["","",""],ink=Math.max(0,1-(t-hit)/450)*(t?1:0);
+for(let r=0;r<h;r++){for(let c=0;c<w;c++){const X=(c-cx)*sx,Y=(r-cy)*sy+oy,a=X/20,q=1-a*a;let n=0,ch=" ";
+const up=q>0?(-8.8*Math.pow(q,.72)*open+(1-open)*3+y*1.1):1,lo=q>0?6.6*Math.pow(q,.85)*(.45+.55*open)+y*.6:0;
+if(q>0&&Y>up&&Y<lo){const dx=(X-x*9)/(1-.22*Math.abs(x)),dy=(Y-y*3.6)/(1-.18*Math.abs(y)),d=Math.hypot(dx,dy),e=Math.min(Y-up,lo-Y);
+if(Math.hypot(dx+2.3,dy+2.5)<1.25){n=1;ch="@"}else if(d<p)ch=d>p-.5?".":" ";
+else if(d<7.4){n=2;const g=Math.atan2(dy,dx),f=.5+.25*Math.sin(g*19+d*.9)+.2*Math.sin(g*7-d*1.7),z=d>6.6?.95:.25+f*.6+(d-p<.9?.2:0);ch=IRIS[Math.max(0,Math.min(8,z*(e<1.2?5:9)|0))]}
+else{n=1;const z=(1-Math.abs(a)*.75)*Math.min(1,e/2.4)*(d<8.3?.35:1);ch=RAMP[Math.max(1,Math.min(9,z*9.5+Math.sin(c*7.3+r*3.1)|0))]}}
+else if(q>0&&(Math.abs(Y-up)<.8*lt||Math.abs(Y-lo)<(b?.55:.65)*lt)){n=1;ch=Y<up?"#":"="}
+else if(b){const z=Math.sin(X*.3+2*Math.sin(Y*.8)+t/4e3)*Math.sin(Y*1.15-X*.09+t/7e3)+.35*Math.sin(c*12.9+r*78.2);ch=z>.42?"-=+?*#%"[Math.min(6,(z-.42)*9|0)]:" "}
+if(ink&&rnd()<ink*.22){n=rnd()*3|0;ch=IRIS[rnd()*9|0]}
+for(let i=0;i<3;i++)o[i]+=i==n?ch:" "}for(let i=0;i<3;i++)o[i]+="\n"}o.forEach((s,i)=>ly[i].textContent=s)}
+drawEye=draw;draw(0);requestAnimationFrame(step)})();
+const LVO="Click the picture to use the board.",LVV="View only. The board can allow more: Settings > Advanced > Web: Live screen.";
+let lvT="",usT="",lvOk=false,usApp=false;function scr(){const app=!!usb&&usb.view.good>0&&(!lvOk||!usb.quiet());if(app!=usApp){usApp=app;if(document.fullscreenElement)document.exitFullscreen();text("sct",app?"Screen of the running app":"Screen of OverSeer");for(const i of["ucv","uhome","uway"])show(i,app);for(const i of["cv","lvh"])show(i,!app);if(app){lvQ=[];lvDown=null}}text("lvm",app||usbOn&&!lvOk?usT:lvT)}
+const lvS=t=>{lvT=t;scr()},usS=t=>{usT=t;scr()},cvOn=()=>$(usApp?"ucv":"cv");
+on("sfull",()=>cvOn().requestFullscreen&&cvOn().requestFullscreen());on("sshot",()=>{const a=el("a");a.href=cvOn().toDataURL();a.download=usApp?"app.png":"overseer.png";a.click()});
+let lvAll=true,lvQ=[],lvDown=null,lvMode=0,lvWake=()=>{};
+function lvPush(...v){if(lvMode!=2)return;const n=lvQ.length;if(v[0]==1&&n>1&&lvQ[n-1][0]==1&&lvQ[n-2][0]==1)lvQ[n-1]=v;else if(n<200||v[0]==0)lvQ.push(v);lvWake()}
+const lvAt=e=>monAt($("cv"),e);
+$("cv").onpointerdown=e=>{if(e.button||lvMode!=2)return;$("cv").setPointerCapture(e.pointerId);lvDown=lvAt(e);lvPush(1,...lvDown)};
+$("cv").onpointermove=e=>{if(!lvDown)return;const p=lvAt(e);if(p[0]!=lvDown[0]||p[1]!=lvDown[1]){lvDown=p;lvPush(1,...p)}};
+$("cv").onpointerup=$("cv").onpointercancel=()=>{if(!lvDown)return;lvPush(0,...lvDown);lvDown=null};
+setInterval(()=>{if(lvDown)lvPush(1,...lvDown)},1000);
+$("cv").onkeydown=e=>{if(e.ctrlKey||e.metaKey||e.altKey||lvMode!=2)return;const k={Enter:13,Backspace:8,Escape:27}[e.key]||(e.key.length==1?e.key.charCodeAt(0):0);if(k!=8&&k!=13&&k!=27&&(k<32||k>126))return;e.preventDefault();lvPush(2,k)};
+function lvDraw(b){const v=new DataView(b),c=$("cv"),st=v.getUint8(0),w=v.getUint16(2,true),h=v.getUint16(4,true),g=c.getContext("2d");lvMode=v.getUint8(1);c.classList.toggle("on",lvMode==2);
+if(!w||!h||w>1024||h>1024)throw 0;if(c.width!=w||c.height!=h){c.width=w;c.height=h;c.classList.toggle("up",h>w);if(!lvAll){lvAll=true;return 1}}
+if(st){lvAll=true;g.fillStyle="#000";g.fillRect(0,0,w,h);lvS(st==1?"The screen is dark."+(lvMode==2?" Click the picture to wake it up.":""):st==2?"Hidden: a password or the self-destruct screen is open.":"The board is busy. Trying again...");return 0}
+lvS(lvMode==2?LVO:LVV);lvAll=false;let i=8,n=0;while(i<b.byteLength){const y=v.getUint8(i)*8,l=v.getUint8(i+1),end=i+4+v.getUint16(i+2,true);if(end>b.byteLength||!l||l>8)throw 0;i+=4;const m=g.createImageData(w,l),d=m.data;let o=0;
+while(i<end){const k=v.getUint8(i++),same=k<128,cnt=same?k+1:k-127;for(let j=0;j<cnt;j++){const p=v.getUint16(same?i:i+j*2);d[o++]=(p>>11)*255/31;d[o++]=(p>>5&63)*255/63;d[o++]=(p&31)*255/31;d[o++]=255}i+=same?2:cnt*2}
+if(i!=end||o!=d.length)throw 0;g.putImageData(m,0,y);n++}return n}
+async function live(){if(tab!="screen"||document.hidden||working||blocked||!ss.getItem("rt")){lvAll=true;lvQ=[];lvDown=null;return 300}
+if(lvQ.length){const j=await api("/api/input",{e:lvQ.splice(0,24)});if(j.down)lvQ=[];if(lvQ.length)return 0}
+try{const r=await raw("/api/screen"+(lvAll?"?all=1":""),{headers:auth(),limit:10000});lvOk=r.ok;if(!r.ok){lvMode=0;lvAll=true;lvS((await r.json()).msg||"No picture");return 2000}if(usb&&run!=1&&usb.quiet()){if(!usb.view.good)toast("OverSeer is running, not an app. Its screen is here already.");usb.close()}return lvDraw(await r.arrayBuffer())?20:150}
+catch(e){lvAll=true;lvOk=false;usbAgain();lvS("No picture. If an app runs on the board, connect the USB cable to see it, or press RESET there to come back.");return 1000}}
+(async function lv(){const ms=await live();if(ms&&!lvQ.length)await new Promise(r=>{lvWake=r;setTimeout(r,ms)});lvWake=()=>{};setTimeout(lv,0)})();
+const MON_BAUD=921600;
+class MonReader{constructor(row,state){this.touch=false;this.b=new Uint8Array(0);this.row=row;this.state=state;this.good=0}
+push(d){const b=new Uint8Array(this.b.length+d.length);b.set(this.b);b.set(d,this.b.length);let i=0;for(;;){while(i<b.length&&!(b[i]==0xA5&&(i+1==b.length||b[i+1]==0x5A)))i++;if(b.length-i<8)break;const t=b[i+2],n=b[i+4]|b[i+5]<<8;if((t!=82&&t!=83)||n>1000||!n){i++;continue}if(b.length-i<n+8)break;
+let x=0,y=0;for(let k=i+2;k<i+6+n;k++){x=(x+b[k])%255;y=(y+x)%255}if(x!=b[i+6+n]||y!=b[i+7+n]){i++;continue}
+const p=b.subarray(i+6,i+6+n);this.good++;if(t==83){if(n>=4){this.touch=!!p[4];this.state({version:p[0],wide:!!p[2],busy:!!p[3],touch:this.touch})}}else{const r=monRow(b[i+3],p);if(r)this.row(r)}i+=n+8}this.b=b.slice(i)}}
+function monRow(y,p){const wide=!!(p[0]&1),w=wide?320:240,h=wide?240:320,px=new Uint8ClampedArray(w*4);y|=(p[0]&2)<<7;let i=1,o=0;if(y>=h)return null;while(i<p.length){const k=p[i++],same=k<128,n=same?k+1:k-127;if(o+n*4>px.length||i+(same?2:n*2)>p.length)return null;for(let j=0;j<n;j++){const a=same?i:i+j*2,c=p[a]<<8|p[a+1];px[o++]=(c>>11)*255/31;px[o++]=(c>>5&63)*255/63;px[o++]=(c&31)*255/31;px[o++]=255}i+=same?2:n*2}return o==px.length?{y,w,h,px}:null}
+function monView(cv,say){const g=cv.getContext("2d");let w=0;return new MonReader(r=>{if(r.w!=w){w=cv.width=r.w;cv.height=r.h;cv.classList.toggle("up",r.h>r.w)}g.putImageData(new ImageData(r.px,r.w,1),0,r.y)},s=>{cv.classList.toggle("on",s.touch);say(s.busy?"The app keeps the display busy: the picture comes slowly.":s.touch?"Live. Tap the picture to use the app.":"Live.")})}
+const monFinger=(x,y,down)=>{const v=x|y<<9|down<<18;return[116,128|v&127,128|v>>7&127,128|v>>14]};
+function monAt(cv,e){const r=cv.getBoundingClientRect(),W=cv.clientWidth,H=cv.clientHeight,s=Math.min(W/cv.width,H/cv.height),f=(v,o,len,m)=>Math.max(0,Math.min(m-1,Math.floor((v-o-(len-m*s)/2)/s)));return[f(e.clientX,r.left+cv.clientLeft,W,cv.width),f(e.clientY,r.top+cv.clientTop,H,cv.height)]}
+function monTouch(cv,link){let at=null,id=null,timer,busy=false,q=[],free=0;const pos=e=>monAt(cv,e);
+const run=async()=>{if(busy)return;busy=true;while(q.length){const n=q[0];if(n[0]!=1){const w=free-performance.now();if(w>0)await monWait(w)}q.shift();const l=link();if(!l){q=[];break}try{await l.send(monFinger(n[1],n[2],n[0]?1:0))}catch(e){}if(n[0]!=1)free=performance.now()+(n[0]?100:60)}busy=false};
+const push=k=>{const l=q[q.length-1];if(k==1&&l&&l[0]==1)q.pop();q.push([k,...at]);run()};
+const up=e=>{if(!at||e&&e.pointerId!=id)return;clearInterval(timer);push(0);at=null};
+cv.addEventListener("pointerdown",e=>{const l=link();if(e.button||at||!l||!l.view.touch)return;e.preventDefault();id=e.pointerId;cv.setPointerCapture(id);at=pos(e);push(2);timer=setInterval(()=>push(1),400)});
+cv.addEventListener("pointermove",e=>{if(!at||e.pointerId!=id)return;const p=pos(e);if(p[0]!=at[0]||p[1]!=at[1]){at=p;push(1)}});
+cv.addEventListener("pointerup",up);cv.addEventListener("pointercancel",up)}
+const monWait=ms=>new Promise(r=>setTimeout(r,ms));
+async function monOpen(port,view,ended,say=()=>{}){await port.open({baudRate:MON_BAUD,bufferSize:65536});let on=true,wr,rd,timer,seen=view.good,heard=0,called=performance.now(),tries=0;
+const send=c=>wr.write(typeof c=="string"?new TextEncoder().encode(c):Uint8Array.from(c)).catch(()=>{}),call=async()=>{called=performance.now();await port.setSignals({break:true});await monWait(200);await port.setSignals({break:false});await monWait(20);await send("kf")};
+const quiet=()=>view.good==seen&&performance.now()-heard>2500;
+const close=async()=>{if(!on)return;on=false;clearInterval(timer);try{await rd.cancel()}catch(e){}};
+try{wr=port.writable.getWriter();await call()}catch(e){try{wr&&wr.releaseLock();await port.close()}catch(x){}throw e}
+timer=setInterval(()=>{const now=performance.now();if(view.good!=seen){seen=view.good;heard=now;tries=0}if(now-Math.max(heard,called)>2500){if(++tries==5)say("No answer. Is the app running? It answers only if it was installed with the monitor on. Still trying...");else if(tries==1)say("Waiting for the app...");call().catch(()=>{})}else send("k")},1000);
+(async()=>{let why="";while(on){if(!port.readable){why="The cable was unplugged, or the port failed.";break}rd=port.readable.getReader();try{while(on){const{value,done}=await rd.read();if(done)break;view.push(value)}}catch(e){await monWait(20)}try{rd.releaseLock()}catch(e){}}
+on=false;clearInterval(timer);try{wr.releaseLock();await port.close()}catch(e){}ended(why)})();
+return{send,close,quiet,view}}
+let usb=null;monTouch($("ucv"),()=>usb);function usbShown(on){show("ugo",!on);show("ustop",on);$("ucv").classList.remove("on")}
+async function usbPort(){if(!navigator.serial)return null;const l=(await navigator.serial.getPorts()).filter(p=>[0x1A86,0x10C4].includes(p.getInfo().usbVendorId));if(l.length==1)return l[0];if(ss.getItem("nousb"))return null;try{return await navigator.serial.requestPort({filters:[{usbVendorId:0x1A86},{usbVendorId:0x10C4}]})}catch(e){ss.setItem("nousb","1");return null}}
+let usbOn=false;async function usbGo(p,own){if(usbOn)return;usbOn=true;usS("Waiting for the app...");usbShown(true);const say=usS,end=w=>{usb=null;usbOn=false;usbShown(false);usS(w);if(w&&own)toast(w,true)};try{usb=await monOpen(p,monView($("ucv"),say),end,say);await usb.send($("uway").value)}catch(e){end("The port did not open. Another program or browser tab uses it.")}}
+let usbTry=0,usbOff=false;async function usbAgain(){if(usbOn||usbOff||!navigator.serial||Date.now()-usbTry<10000)return;usbTry=Date.now();const l=(await navigator.serial.getPorts()).filter(p=>[0x1A86,0x10C4].includes(p.getInfo().usbVendorId));if(l.length==1)usbGo(l[0])}
+on("ugo",async()=>{let p;usbOff=false;try{p=await navigator.serial.requestPort()}catch(e){return}ss.removeItem("nousb");usbGo(p,1)});
+$("ustop").onclick=()=>{usbOff=true;if(usb)usb.close()};$("uway").onchange=()=>usb&&usb.send($("uway").value);
+$("uhome").onclick=async()=>{if(await ask("End the app?","The board goes back to OverSeer.",{ok:"End the app"})&&usb){await usb.send("x");setTimeout(()=>usb&&usb.close(),500)}};
+if(!navigator.serial){show("ugo",false);show("usn",true)}
+source("list");view();go(location.hash.slice(1)||"apps");
+(async function loop(){if(!document.hidden&&!working)await poll();setTimeout(loop,3000)})();
+if(!ss.getItem("rt"))$("pin").focus();
+</script>
+</body>
+</html>

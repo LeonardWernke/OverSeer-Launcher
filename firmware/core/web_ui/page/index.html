@@ -167,7 +167,7 @@ dialog::backdrop{background:#000a}dialog .bs{justify-content:flex-end;margin-top
 <canvas id="cv" width="320" height="240" tabindex="0" role="img" aria-label="Screen of OverSeer"></canvas><canvas id="ucv" width="320" height="240" role="img" aria-label="Screen of the running app" hidden></canvas>
 <div class="bs"><button class="b" id="sfull">Full screen</button><button class="b" id="sshot">Save picture</button><button class="b" id="uhome" hidden>End the app</button><select id="uway" hidden aria-label="Direction of the picture" style="width:auto"><option value="a">Direction: automatic<option value="w">Wide<option value="u">Upright</select><button class="b" id="ugo">Connect the USB cable</button><button class="b" id="ustop" hidden>Disconnect the cable</button></div>
 <p class="mu" id="lvh">Click or drag to tap. Click a text field, then type: Enter confirms, Escape goes back. Passwords and the self-destruct screens are not shown here.</p>
-<p class="mu">OverSeer comes over the network. An app has the board to itself, so its screen comes over the USB cable, if it was installed with "Monitor in new apps" on (Settings). The page changes between the two by itself.</p><p class="mu" id="usn" hidden>This browser cannot use the cable: it needs a Chromium browser and the https address of this page. With scripts/app_screen.py on a computer, any browser works.</p></div>
+<p class="mu">OverSeer comes over the network. An app has the board to itself, so its screen comes over the USB cable, if "Monitor in new apps" in Settings was on when you installed it. The page changes between the two by itself.</p><p class="mu" id="usn" hidden>This browser cannot use the cable: it needs a Chromium browser and the https address of this page. With scripts/app_screen.py on a computer, any browser works.</p></div>
 </section>
 
 <section id="t-files" hidden>
@@ -204,6 +204,11 @@ dialog::backdrop{background:#000a}dialog .bs{justify-content:flex-end;margin-top
 <p id="vst" role="status"></p>
 <label class="f"><span>Text of the .conf file</span><textarea id="vconf" maxlength="1536" rows="4" required spellcheck="false" autocomplete="off"></textarea></label>
 <div class="bs"><button class="b a" id="vsave">Save</button><button class="b" type="button" id="von"></button><button class="b" type="button" id="vdel">Forget</button></div></form>
+<form class="c" id="oform"><h2>Relay</h2>
+<p class="mu">The other way from outside, without a router setting: the board calls a relay of your own, and so does your browser. The relay passes on what it cannot read. The PIN is still needed.</p>
+<p id="ost" role="status"></p>
+<label class="f"><span>Address of the relay</span><input id="ohost" maxlength="80" required placeholder="relay.example.org" spellcheck="false" autocomplete="off" autocapitalize="off"></label>
+<div class="bs"><button class="b a" id="osave">Save</button><button class="b" type="button" id="oon"></button><button class="b" type="button" id="olink">Show the link</button><button class="b" type="button" id="odel">Forget</button></div></form>
 </section>
 
 <section id="t-settings" hidden>
@@ -512,7 +517,14 @@ async function wifi(){const j=await api("/api/wifi");if(j.down)return;const pick
 $("wlist").replaceChildren(...(j.aps||[]).filter(a=>a.ssid).map(a=>{const r=el("div","i"),n=el("div","n",a.ssid);n.append(el("small","",signal(a.rssi)+" "+a.rssi+" dBm"+(a.open?", no password":"")));r.append(n,btn("Choose",()=>pick(a.ssid)));return r}));
 if(!$("wlist").firstChild)$("wlist").append(el("p","mu","Tap Scan to look for networks."));
 $("wsaved").replaceChildren(...(j.saved||[]).map(s=>{const r=el("div","i");r.append(el("div","n",s),btn("Forget",async()=>{if(await ask("Forget "+s+"?","The saved password is deleted.",{ok:"Forget",danger:1})){await act("/api/wifi/forget",{ssid:s},"Forgotten");wifi()}}));return r}));
-if(!$("wsaved").firstChild)$("wsaved").append(el("p","mu","None"));const v=j.vpn;vpn=v.on;text("vst",v.set?v.text+". Address in the tunnel: https://"+v.ip+"/ Other end: "+v.host:"Not set up");text("von",v.on?"Turn off":"Turn on");show("von",v.set);show("vdel",v.set);hotspot()}
+if(!$("wsaved").firstChild)$("wsaved").append(el("p","mu","None"));const v=j.vpn;vpn=v.on;text("vst",v.set?v.text+". Address in the tunnel: https://"+v.ip+"/ Other end: "+v.host:"Not set up");text("von",v.on?"Turn off":"Turn on");show("von",v.set);show("vdel",v.set);
+const o=j.relay;relay=o;text("ost",o.set?o.text+". Relay: "+o.host:"Not set up");text("oon",o.on?"Turn off":"Turn on");["oon","olink","odel"].forEach(i=>show(i,o.set));hotspot()}
+let relay={};async function setRelay(b){const j=await act("/api/relay",b);if(j.ok&&b.host)oLink(j.link);wifi()}
+const oLink=l=>ask("Link to this board","Open it from anywhere. It is as good as a key: send it to nobody. The PIN is asked too.",{ok:"Close",label:"Link",value:l,max:200});
+$("oform").onsubmit=async e=>{e.preventDefault();if(relay.set&&!await ask("Save a new address?","The board makes a new link. The old one stops working.",{ok:"Save"}))return;busy($("osave"),()=>setRelay({host:$("ohost").value}))};
+on("oon",()=>setRelay({on:!relay.on}));
+on("olink",async()=>{const j=await api("/api/relay",{link:true});if(j.ok)oLink(j.link);else toast(j.msg||"That did not work",true)});
+on("odel",async()=>{if(await ask("Forget the relay?","The link stops working for good.",{ok:"Forget",danger:1}))await setRelay({forget:true})});
 let vpn;async function setVpn(b){const j=await act("/api/vpn",b);if(j.ok)$("vconf").value="";wifi()}
 $("vform").onsubmit=e=>{e.preventDefault();busy($("vsave"),()=>setVpn({conf:$("vconf").value}))};
 on("von",()=>setVpn({on:!vpn}));
