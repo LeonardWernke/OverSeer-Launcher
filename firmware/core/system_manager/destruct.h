@@ -11,6 +11,7 @@
  * The same code opens the lock: a locked board shows only the lock screen, after a restart too.
  */
 #include <stdbool.h>
+#include <stddef.h>
 #include <stdint.h>
 #include "esp_err.h"
 #include "system_manager/destruct_logic.h"
@@ -58,6 +59,10 @@ void rlp_destruct_get(rlp_destruct_status_t *out);
  * ESP_ERR_NOT_ALLOWED. It ends early when the display goes dark, the board locks or restarts.
  * Erasing, removing the code and unlocking always need the code itself. */
 #define RLP_DESTRUCT_OWNER_S 300U
+
+/* For a restored backup: data is the stored state. Unlocks it and forgets the last check-in, so the time of the dead
+ * man's switch starts again. Another size: left as it is, and not used at the next start. */
+void rlp_destruct_make_fresh(void *data, size_t len);
 
 /* First code. Refused with ESP_ERR_INVALID_STATE when there is one. Screen only. */
 esp_err_t rlp_destruct_set_code(const char *code);

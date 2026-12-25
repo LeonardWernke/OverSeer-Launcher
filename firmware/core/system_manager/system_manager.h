@@ -51,6 +51,9 @@ bool     rlp_sys_should_enter_safe_mode(void);
 bool rlp_sys_is_crash_reset(int reset_reason);
 void rlp_sys_safe_restart(const char *reason);
 esp_err_t rlp_sys_wipe_device(void);
+/* Erases the whole SD card, makes a new file system and restarts. Also for a card that cannot be read.
+ * ESP_ERR_INVALID_STATE: another job runs. After any other error the screen says what is wrong. */
+esp_err_t rlp_sys_format_card(void);
 /* Overwrites a file on the SD card, then deletes it. False: it is still there or was not overwritten. */
 bool rlp_sys_shred_file(const char *path);
 /* The same, and it also deletes /overseer, /firmware and /launcher on the SD card.

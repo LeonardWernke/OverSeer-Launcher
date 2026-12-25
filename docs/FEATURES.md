@@ -15,10 +15,12 @@
 | **Web access** | Over your Wi-Fi or the board's own hotspot. Always HTTPS, always with a PIN |
 | **Your hotspot** | Choose its name and password, or hide it |
 | **Secrets vault** | Encrypt saved passwords, token and keys with a passphrase that the board asks for at each start. New, off by default, [tested on a board only in part](VAULT_BOARD_TEST.md). [How it works](USER_MANUAL.md#secrets-vault) |
+| **Backup of all settings** | One encrypted file on the SD card, with Wi-Fi, keys, lock and vault. A code on paper opens it, also on another board. [How it works](USER_MANUAL.md#backup-of-the-settings) |
+| **Encrypted files** | With the vault on, encrypt single files on the SD card. Saved app data is encrypted by itself. A code on paper opens them on a PC. [How it works](USER_MANUAL.md#encrypted-files) |
 | **Privacy** | No account, no tracking, another hardware address in each Wi-Fi network. [What leaves the board](PRIVACY.md) |
 | **Remote access** | Reach the web page from outside through your own private network, without an open router port. [How](REMOTE_ACCESS.md) |
 | **Safe updates** | With your key approved, only signed launcher updates install. Without one, the board warns first. A bad one rolls back by itself |
-| **Recovery** | The bootloader repairs a damaged partition table and stops an app that crashes again and again. A launcher backup is kept on the SD card |
+| **Recovery** | Press BOOT while the eye shows. The bootloader repairs a damaged partition table and stops an app that crashes again and again. A crash of OverSeer leaves a report on the screen and the SD card. A launcher backup is kept on the SD card |
 | **Radio switches** | Keep newly installed apps from starting Wi-Fi or Bluetooth, and all apps from using the coloured light. [Limits](KNOWN_ISSUES.md) |
 | **Display fixes** | Corrects a known sideways picture during the install, and can turn apps by 180 degrees |
 | **RESET button** | Brings OverSeer back, or stays in the app: your choice |

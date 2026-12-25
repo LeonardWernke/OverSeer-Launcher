@@ -238,7 +238,7 @@ void rlp_ui_boot_forget(void) {
     s_lbl_status = NULL;
 }
 
-void rlp_ui_boot_finish(void) {
+bool rlp_ui_boot_finish(void) {
     lv_coord_t sw = lv_disp_get_hor_res(NULL);
     lv_coord_t sh = lv_disp_get_ver_res(NULL);
     if (sw <= 0) sw = RLP_LCD_WIDTH;
@@ -247,18 +247,19 @@ void rlp_ui_boot_finish(void) {
     eye_canvas_t cv;
     if (!canvas_open(&cv, sw, sh)) {
         lv_obj_invalidate(lv_scr_act());
-        return;
+        return false;
     }
 
     eye_colors_t col = theme_eye_colors();
     int64_t t0_us = esp_timer_get_time();
     int target_cy = sh / 2;
-    bool done = false;
+    bool done = false, boot = false;
     unsigned frames = 0;
 
     while (!done) {
-        /* Allow skipping immediately with BOOT button or screen touch. */
-        if (rlp_hw_boot_btn_pressed()) break;
+        /* BOOT and a touch end it at once. */
+        boot = rlp_hw_boot_btn_pressed();
+        if (boot) break;
         if (rlp_touch_read(NULL, NULL)) break;
 
         uint32_t t_ms = (uint32_t)((esp_timer_get_time() - t0_us) / 1000LL);
@@ -295,4 +296,5 @@ void rlp_ui_boot_finish(void) {
     rlp_log_event(RLP_LOG_INFO, "ui", "Boot animation: %u frames in %u ms%s", frames,
                   (unsigned)((esp_timer_get_time() - t0_us) / 1000LL), done ? "" : " (skipped)");
     lv_obj_invalidate(lv_scr_act());
+    return boot;
 }

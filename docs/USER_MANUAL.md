@@ -11,7 +11,7 @@
 - **Home:** the installed app with **Start**, then **My apps**, **Get apps**, **Files**, **Settings**.
 - **My apps:** files in `/firmware`. Tap the play button to switch to an app at once, or tap the row for details and **Install**. Tap **Rescan** after changing the card. If the installed app has no file on the card, switching asks for a second tap.
 - **Get apps:** on the `ESP32-2432S024R`, it opens on **Picks** (apps with a build for this board, not checked). The order button cycles **Picks**, **Popular**, **Name**, **New** for the LauncherHub list. **Install** writes to flash, **Save** keeps the file on the card, The arrows beside the version choose another one. **More** shows the full description, size, file name and project page.
-- **Files:** browse the card. **Edit** beside a folder, or a tap on a file, offers copy, move, rename and delete. To paste, open the target folder and tap **Paste**.
+- **Files:** browse the card. **Edit** beside a folder, or a tap on a file, offers copy, move, rename and delete, and for a file [**Encrypt**](#encrypted-files). To paste, open the target folder and tap **Paste**.
 - **Settings:** Wi-Fi, Web access, Display, Clock, Lock screen, Start-up, App space, Unsigned apps, Launcher update, Advanced.
 - **Upright:** **Settings > Display > Upright** turns the picture by 90 degrees. **Flip** turns it upside down. You do not need to calibrate again.
 
@@ -73,7 +73,7 @@ What it cannot do:
 
 - **Web page may erase:** the System tab then has a button that asks for the code and the word ERASE.
 - **Red herring:** while the board erases, the screen shows an update being installed.
-- **Erase whole SD card:** off by default. If on, **everything** on the card goes, also photos and files of other apps, which can hold Wi-Fi passwords. The card gets an erase command for its whole memory and then a new, empty file system. If the card does not carry out the command, OverSeer says so (not with the red herring).
+- **Erase whole SD card:** off by default. If on, **everything** on the card goes, also photos and files of other apps, which can hold Wi-Fi passwords. The card gets an erase command for its whole memory and then a new, empty file system. Then OverSeer checks that the card is empty and works, and tries once more if not. If the card does not carry out the command, OverSeer says so (not with the red herring).
 - **Dead man's switch:** the board erases itself when nobody entered the code for 1, 3, 7, 14 or 30 days. Home and the web page remind you before. At the end a countdown of 15 minutes runs on the screen; the right code stops it.
 - **When time is up:** **Erase**, or **Lock** if you only want the board to be useless for others until you are back. Then nothing is erased.
 - **Disable after erase:** off by default. At the end the launcher goes too, and the board does **not start any more**: the screen stays dark until someone flashes it again over USB. The chip is not damaged. Not tested on a board yet.
@@ -115,7 +115,18 @@ What it cannot do:
 - A fake launcher can steal the passphrase. If a stranger had the board, check it first with `python scripts/check_board.py --port COM3`, or flash OverSeer again.
 - While the vault is open, someone who holds the running board may be able to read its memory. Lock the vault or cut the power before you leave the board alone.
 - A weak passphrase can be guessed on a computer by someone who copied the memory.
-- Apps, their data and the files on the SD card are not encrypted.
+- Apps, their data in the board, and files on the SD card that you do not encrypt are readable.
+
+### Encrypted files
+The vault must be on and open. In **Files**, tap a file, then **Encrypt**. It becomes `<name>.enc`, and the readable file is overwritten and deleted. **Decrypt** turns it back. The web page has the same buttons. Do not unplug the board meanwhile: if the power fails, the first file is still there. The next start overwrites and deletes a readable rest; that can take a while after Home appears. Other files with `.part` at the end can be deleted.
+
+- **Write the code down:** the first time, the board shows **Key for files**, a code of 28 signs. You find it again in **Secrets vault > Key for files**. Whoever has the code opens your files.
+- **On a PC:** `python scripts/open_files.py photo.jpg.enc` asks for the code and writes the readable file beside it.
+- **On another board, or after a reset:** **Key for files > Enter a code**, before you encrypt anything there.
+- **Before you turn the vault off,** decrypt your files or keep the code. The key is deleted with the vault.
+- **Saved app data** is encrypted by itself while the vault is on. The name holds a mark of the key, so copies made with another key stay. After turning the vault off, the board cannot open them: turn it on again and enter the old key at **Key for files > Enter a code**, then use **Settings > App space > Restore data**.
+- Names, folders and sizes stay readable, and so does what apps write themselves. Apps cannot open encrypted files.
+- A file that was readable on the card before can perhaps be recovered with special tools. That is how cards work.
 
 **Older launcher:** if you restore a launcher copy that does not know the vault, OverSeer warns you. Turn the vault off first.
 
@@ -198,11 +209,23 @@ An update needs the space of the installed app. With an SD card, OverSeer keeps 
 
 Set the source under **Advanced > Update source**, then use **Launcher update**. With an approved key, only releases signed with it install, see [KEY_PROVISIONING.md](KEY_PROVISIONING.md). Without a key, the board shows a warning first: it cannot tell who made the file, and a fake one could read your saved passwords. **Install anyway** continues. That works only at the board. The new version runs once on trial and copies itself home when healthy; otherwise the old one returns.
 
+## Backup of the settings
+**Settings > Advanced > Save/restore cfg**, only at the board:
+
+- **Back up all to SD card** saves all settings in the encrypted file `/overseer/settings.bak`: Wi-Fi networks, hotspot, web PIN, token, keys, the lock with its code, and the vault. Installed apps and their data are not in it. There is one backup; a new one replaces it.
+- **Write the code down.** With the vault on it is the code from **Key for files**. With the vault off each backup has a new code, which is shown **only once**. Nobody can open the backup without it.
+- **Restore all from SD card** asks for the code, unless the vault is open and has the same key. It replaces **all** settings, also the vault and its passphrase, and restarts. The touch calibration of the board stays, and the time of the dead man's switch starts again.
+- Do not unplug the board meanwhile. If the power fails, the settings are half replaced: the next start deletes them and says so. Then restore again.
+- **Quick save** and **Quick restore** keep a copy without Wi-Fi networks and passwords on the board itself.
+- **Self-destruct** erases the backup too, if the card is in the board.
+
 ## When something is wrong
 
 - **Colors are wrong** (like a photo negative, or red and blue changed over): tap **Settings > Advanced > Screen colors** until they are right.
 - **Touch is off:** hold **BOOT** for 3 seconds while the launcher runs to calibrate.
-- **The launcher does not start well:** hold **BOOT** at power-on for **Recovery**. It offers rollback and the launcher backup from the SD card (`/launcher`).
+- **The launcher does not start well:** press **RESET**, release it, then press **BOOT** while the eye shows. This opens **Recovery**, which offers rollback and the launcher backup from the SD card (`/launcher`). Without the start animation, hold BOOT right after you release RESET. Never hold BOOT while you press RESET or connect the power: that starts the chip's USB download mode, and the screen stays dark until the next RESET.
+- **OverSeer crashed:** Home says so at the next start. **Settings > Advanced > Last crash** shows the reason, and the SD card has a list in `/overseer/crash.txt`. If you report a problem, send this text: it holds no passwords.
+- **The SD card does not work, or shows strange names:** **Settings > Advanced > Format SD card**. This erases **everything** on the card and cannot be undone. Tap twice; a large card takes up to a minute. It works only at the board, not from the web page.
 - **Recovery says `The settings cannot be read`:** try **Restart** first. **Erase settings** deletes all settings, saved networks, the vault and the lock code. Apps stay.
 - **"SD card needed" after RESET:** a large app is in flash and OverSeer is on the card. Insert the card, or press **BOOT** to start the app again.
 - **Wipe device** (Advanced) erases settings, Wi-Fi, keys, the launcher's files, and the installed app with its data. The launcher and the SD card stay.

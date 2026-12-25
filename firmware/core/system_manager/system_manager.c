@@ -373,6 +373,42 @@ static void stop_card_jobs(void) {
     }
 }
 
+/* The card is checked afterwards, and a card that failed gets a second try. */
+static esp_err_t format_card(void) {
+    esp_err_t err = ESP_FAIL;
+    for (int i = 0; i < 2; ++i) {
+        err = rlp_sd_erase_all("/sdcard", feed_wdt_if_subscribed);
+        if (err == ESP_ERR_TIMEOUT) break; /* No card */
+        const bool made = err == ESP_OK || err == ESP_ERR_INVALID_RESPONSE;
+        const bool good = made && rlp_sd_empty_and_good("/sdcard");
+        rlp_log_event(good && err == ESP_OK ? RLP_LOG_INFO : RLP_LOG_ERR, "wipe", "Whole SD card: %s%s", esp_err_to_name(err),
+                      made && !good ? ", but it does not work" : "");
+        if (good && err == ESP_OK) break;
+        if (made && !good) err = ESP_FAIL;
+        rlp_sd_unmount();
+        feed_wdt_if_subscribed();
+    }
+    return err;
+}
+
+esp_err_t rlp_sys_format_card(void) {
+    if (!rlp_update_claim_op(RLP_FLASH_OP_WIPE)) return ESP_ERR_INVALID_STATE;
+    rlp_log_event(RLP_LOG_WARN, "wipe", "Formatting the SD card");
+    rlp_web_stop();
+    rlp_dl_cancel_all();
+    rlp_net_stop();
+    rlp_app_ui_show_wiping("Erasing the SD card. This can take a minute. Do not remove it.");
+    stop_card_jobs();
+    const esp_err_t err = format_card();
+    if (err == ESP_OK) rlp_sys_safe_restart("card formatted");
+    rlp_app_ui_show_wipe_error(err == ESP_ERR_TIMEOUT ? "No SD card found."
+                               : err == ESP_ERR_INVALID_RESPONSE
+                                   ? "The card is empty and works. But it could not erase its old content: special programs can still find it."
+                                   : "The card could not be formatted. Try it on a PC, or use another card.");
+    rlp_update_release_op(RLP_FLASH_OP_WIPE);
+    return err;
+}
+
 /* The boot loader starts nothing without the first sector of an app. Everything else on the chip stays
  * usable: the launcher can be flashed again over USB. The caller must restart at once. */
 static esp_err_t disable_launcher(void) {
@@ -453,8 +489,7 @@ static esp_err_t wipe(bool with_sd, unsigned choices) {
     }
     /* Also a card that cannot be read: a power loss may have left it without a file system. */
     if (whole_card) {
-        const esp_err_t ce = rlp_sd_erase_all("/sdcard", feed_wdt_if_subscribed);
-        rlp_log_event(ce == ESP_OK ? RLP_LOG_INFO : RLP_LOG_ERR, "wipe", "Whole SD card: %s", esp_err_to_name(ce));
+        const esp_err_t ce = format_card();
         /* No answer means no card. If one was there before, it is a failure. */
         card_ok = ce == ESP_OK || (ce == ESP_ERR_TIMEOUT && !rlp_storage_sd_available());
     }

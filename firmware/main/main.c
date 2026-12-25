@@ -5,11 +5,13 @@
 #include "app_manager/app_install.h"
 #include "app_manager/app_prefs.h"
 #include "app_manager/app_space.h"
+#include "app_manager/sd_files.h"
 #include "app_ui.h"
 #include "board.h"
 #include "boot/ui_boot.h"
 #include "configuration_manager/configuration_manager.h"
 #include "diagnostics_manager/diagnostics_manager.h"
+#include "diagnostics_manager/crash_report.h"
 #include "display/ili9341_driver.h"
 #include "esp_timer.h"
 #include "freertos/FreeRTOS.h"
@@ -154,6 +156,7 @@ static void choose_picture(void) {
 void app_main(void) {
     rlp_vault_seed();
     rlp_log_init();
+    rlp_crash_init();
     rlp_sys_set_state(RLP_SYS_BOOTING);
     rlp_log_event(RLP_LOG_INFO, "boot", "=== %s v%s (b%d, %s) ===", RLP_BRAND_NAME, RLP_FW_VERSION, RLP_FW_BUILD_NUM,
                   rlp_build_commit());
@@ -193,6 +196,8 @@ void app_main(void) {
     /* Load persistent boot state (only crash/WDT resets increment failure counter) */
     rlp_sys_boot_state_load(hw->reset_reason, ota->active_slot, ota->pending_verify);
     rlp_txn_load_and_recover(ota->pending_verify);
+
+    rlp_crash_check();
 
     rlp_destruct_init();
     rlp_sys_set_state(RLP_SYS_CONFIG_LOAD);
@@ -256,6 +261,7 @@ void app_main(void) {
     rlp_web_init_pin();
 
     const rlp_boot_state_t *bs = rlp_sys_boot_state_get();
+    recovery_btn = recovery_btn || rlp_hw_boot_btn_pressed(); /* Pressed since the start */
     rlp_boot_mode_t boot_mode = rlp_boot_choose_mode(
         recovery_btn, !gate_ok, bs->safe_mode_requested, bs->consecutive_fails);
 
@@ -289,21 +295,31 @@ void app_main(void) {
             rlp_update_move_home(rlp_app_ui_show_move_home);
         }
 
-        rlp_ui_boot_update(100, "Ready");
-        if (eye) rlp_ui_boot_finish();
+        rlp_ui_boot_update(100, "Press BOOT now for Recovery");
+        const bool wants_recovery = eye && rlp_ui_boot_finish();
         if (rlp_pref_get(RLP_PREF_STARTED) == 0U) rlp_pref_set(RLP_PREF_STARTED, 1U);
 
-        if (touch_ok && !rlp_cfg_touch_cal_usable(rlp_cfg_get())) {
+        if (wants_recovery) {
+            /* Go on without calibration, it would need a finger first */
+        } else if (touch_ok && !rlp_cfg_touch_cal_usable(rlp_cfg_get())) {
             rlp_touch_calibrate_and_save();
         } else if (touch_ok) {
             rlp_log_event(RLP_LOG_INFO, "touch", "Using saved touch calibration");
         }
 
-        rlp_sys_set_state(RLP_SYS_RUNNING);
-        rlp_app_ui_show_home();
-        rlp_pad_hint();
-        rlp_log_event(RLP_LOG_INFO, "boot", "Home after %u ms", (unsigned)(esp_timer_get_time() / 1000));
-        rlp_launcher_bkp_start_auto();
+        if (wants_recovery) {
+            rlp_net_stop();
+            rlp_sys_set_state(RLP_SYS_RECOVERY);
+            rlp_log_event(RLP_LOG_WARN, "boot", "RECOVERY MODE: BOOT pressed");
+            rlp_app_ui_show_recovery("BOOT pressed at the start");
+        } else {
+            rlp_sys_set_state(RLP_SYS_RUNNING);
+            rlp_app_ui_show_home();
+            rlp_pad_hint();
+            rlp_log_event(RLP_LOG_INFO, "boot", "Home after %u ms", (unsigned)(esp_timer_get_time() / 1000));
+            rlp_fm_clean_left();
+            rlp_launcher_bkp_start_auto();
+        }
     }
 
     rlp_log_event(RLP_LOG_INFO, "boot", "[RLP24] State=%s Heap=%luB OTA=%u%%",

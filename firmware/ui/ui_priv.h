@@ -81,6 +81,7 @@ extern rlp_view_t g_back_view;
 extern bool       g_refresh_view;
 extern bool       g_need_cal;
 extern bool       g_need_wipe;
+extern bool       g_need_format;
 extern bool       g_was_scanning;
 extern bool       g_was_gh_busy;
 extern bool       g_was_dl;
@@ -225,6 +226,7 @@ void ui_render_pin(void);
 void ui_render_repo(void);
 void ui_render_flash_layout(void);
 void ui_render_cfg_backup(void);
+void ui_render_crash(void);
 void ui_render_recovery(void);
 void ui_render_destruct(void);
 void ui_destruct_fmt_left(char *out, size_t cap, uint32_t left_min);
@@ -241,6 +243,9 @@ bool       ui_vault_handle_back(void);
 void       ui_vault_left(void);
 void       ui_vault_leave(void);
 void       ui_vault_tick(bool busy);
+void       ui_vault_backup(lv_event_t *e);  /* All settings to an encrypted file on the card, and back */
+void       ui_vault_restore(lv_event_t *e);
+void       ui_vault_file_key(void);  /* The key for files on the card, and its code to write down */
 void       ui_vault_old_launcher(bool rollback); /* Refused: warns, and offers to turn the vault off */
 
 /* False, with a message, when the tap came from the web page. For whatever the web page must not do. */

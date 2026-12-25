@@ -13,6 +13,8 @@
 #include "logging_manager/logging_manager.h"
 #include "nvs_flash.h"
 #include "storage/sd_driver.h"
+#include "storage_manager/settings_file.h"
+#include "vault/vault.h"
 #include "vault/vault_board.h"
 
 static rlp_storage_info_t s_info;
@@ -87,7 +89,12 @@ esp_err_t rlp_storage_init(void) {
     s_info.nvs_ok = (err == ESP_OK);
     rlp_log_event(s_info.nvs_ok ? RLP_LOG_INFO : RLP_LOG_ERR, "stor",
                   "NVS: %s", esp_err_to_name(err));
+    s_info.restore_cut = s_info.nvs_ok && rlp_sf_clean_cut();
     if (s_info.nvs_ok) rlp_vault_boot();
+    if (s_info.restore_cut) {
+        rlp_vault_scrub_later();
+        rlp_log_event(RLP_LOG_WARN, "stor", "Restoring all settings was cut off: they are at default now");
+    }
 
     err = mount_files();
     s_info.spiffs_ok = (err == ESP_OK);
@@ -114,12 +121,22 @@ esp_err_t rlp_storage_init(void) {
 
 bool rlp_storage_sd_available(void) { return s_info.sd_ok; }
 
+/* Then the first names in the list are made of 0xFF only. The file list hides them. */
+static bool format_was_cut(void) {
+    DIR *d = opendir("/sdcard");
+    const struct dirent *e = d ? readdir(d) : NULL;
+    const bool cut = e && e->d_name[0] != '\0' && strspn(e->d_name, "\xFF.") == strlen(e->d_name);
+    if (d) closedir(d);
+    return cut;
+}
+
 esp_err_t rlp_storage_sd_mount(void) {
     esp_err_t err = rlp_sd_mount("/sdcard");
     s_info.sd_ok = (err == ESP_OK);
     if (s_info.sd_ok) {
         rlp_sd_get_space_mb(&s_info.sd_total_mb, &s_info.sd_free_mb);
         s_info.sd_layout_ready = (rlp_storage_ensure_sd_layout() == ESP_OK);
+        if (format_was_cut()) rlp_log_event(RLP_LOG_WARN, "stor", "The card was not formatted to the end: format it again");
         rlp_log_event(RLP_LOG_INFO, "stor", "SD OK (%lu MB total, %lu MB free)",
                       (unsigned long)s_info.sd_total_mb, (unsigned long)s_info.sd_free_mb);
     } else {

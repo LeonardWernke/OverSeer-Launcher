@@ -466,7 +466,7 @@ static void restore_task(void *arg) {
     const esp_err_t oe = rlp_inst_save_old_data();
     if (oe != ESP_OK && oe != ESP_ERR_NOT_FOUND) {
         finish_restore(ctx, buf, f, false, false, oe, 0,
-                       "App data not saved");
+                       oe == ESP_ERR_INVALID_STATE ? "Open the vault first" : "App data not saved");
         return;
     }
     if (rlp_inst_keep_app() != ESP_OK) {

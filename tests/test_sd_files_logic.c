@@ -6,6 +6,7 @@
 
 int main(void) {
     assert(rlp_fml_path_ok("/sdcard"));
+    assert(!rlp_fml_name_ok("\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF.\xFF\xFF\xFF") && rlp_fml_name_ok("\xFF" "a"));
     assert(rlp_fml_path_ok("/sdcard/firmware"));
     assert(rlp_fml_path_ok("/sdcard/a/b/c.bin"));
     assert(rlp_fml_path_ok("/sdcard/.hidden"));

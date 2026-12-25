@@ -51,7 +51,7 @@ typedef struct __attribute__((packed)) {
 } rec_t;
 
 static const uint8_t k_magic[4] = { 'O', 'S', 'V', '1' };
-static const char *const k_name[RLP_SECRET_COUNT] = { "nets", "ap", "pat", "pin", "mac", "tls" };
+static const char *const k_name[RLP_SECRET_COUNT + 1] = { "nets", "ap", "pat", "pin", "mac", "tls", "files" };
 
 static SemaphoreHandle_t        s_lock;
 static volatile bool            s_on;
@@ -161,7 +161,7 @@ static esp_err_t drop_records(void) {
     nvs_handle_t h;
     esp_err_t err = nvs_open(RLP_VAULT_NVS_NS, NVS_READWRITE, &h);
     if (err != ESP_OK) return err;
-    for (int i = -1; i < RLP_SECRET_COUNT && err == ESP_OK; ++i) {
+    for (int i = -1; i <= RLP_SECRET_FILES && err == ESP_OK; ++i) {
         err = nvs_erase_key(h, i < 0 ? KEY_HEAD : k_name[i]);
         if (err == ESP_ERR_NVS_NOT_FOUND) err = ESP_OK;
     }
@@ -407,6 +407,23 @@ esp_err_t rlp_vault_del(rlp_secret_t id) {
     take();
     const esp_err_t err = s_open ? put_num(k_name[id], 0) : ESP_ERR_INVALID_STATE;
     give();
+    return err;
+}
+
+esp_err_t rlp_vault_file_key(uint8_t out[16], bool create) {
+    if (!s_open) return ESP_ERR_INVALID_STATE;
+    take();
+    size_t n = 16;
+    esp_err_t err = s_open ? rec_read(s_key, RLP_SECRET_FILES, out, &n) : ESP_ERR_INVALID_STATE;
+    if (err == ESP_OK && n != 16U) err = ESP_ERR_INVALID_CRC;
+    if (err == ESP_ERR_NOT_FOUND && create) {
+        err = random_bytes(out, 16);
+        if (err == ESP_OK) err = rec_write(s_key, RLP_SECRET_FILES, out, 16);
+        /* No file may be encrypted with a key that is not in flash. */
+        if (err == ESP_OK && !rec_is(s_key, RLP_SECRET_FILES, out, 16)) err = ESP_FAIL;
+    }
+    give();
+    if (err != ESP_OK) mbedtls_platform_zeroize(out, 16);
     return err;
 }
 

@@ -25,5 +25,11 @@ esp_err_t rlp_fm_rename(const char *from, const char *to);
 /* Background jobs: copy, move, delete with everything inside. One at a time. */
 esp_err_t rlp_fm_start_copy(const char *from, const char *to_dir, bool move);
 esp_err_t rlp_fm_start_delete(const char *path);
+/* One file: makes <path>.enc and overwrites the readable one, or the other way round. Only with the open vault.
+ * ESP_ERR_NOT_FOUND: no key yet. The board makes it and shows its code, see Secrets vault. */
+esp_err_t rlp_fm_start_seal(const char *path);
+esp_err_t rlp_fm_start_unseal(const char *path);
+/* At the start: overwrites what a decryption left behind when the power failed. */
+void      rlp_fm_clean_left(void);
 void      rlp_fm_cancel(void);
 void      rlp_fm_get_status(rlp_fm_status_t *out);

@@ -266,6 +266,38 @@ static void test_life(void) {
     CHECK(rlp_vault_locked() && !memcmp(s_key, kZero, sizeof(s_key)));
 }
 
+static void test_file_key(void) {
+    uint8_t a[16], b[16];
+    static const uint8_t kZero[16];
+    fresh();
+    CHECK(rlp_vault_file_key(a, true) == ESP_ERR_INVALID_STATE); /* Off */
+    CHECK(rlp_vault_turn_on(PASS, 0) == ESP_OK);
+    restart();
+    CHECK(rlp_vault_file_key(a, true) == ESP_ERR_INVALID_STATE && !find("seer_vault", "files")); /* Locked */
+    CHECK(rlp_vault_unlock(PASS) == ESP_OK);
+    CHECK(rlp_vault_file_key(a, false) == ESP_ERR_NOT_FOUND && !find("seer_vault", "files"));
+    CHECK(rlp_vault_file_key(a, true) == ESP_OK && memcmp(a, kZero, 16));
+    CHECK(rlp_vault_file_key(b, true) == ESP_OK && !memcmp(a, b, 16)); /* The same from then on */
+    CHECK(!in_flash(a, 16));
+    CHECK(rlp_vault_change(PASS, PASS2, 0) == ESP_OK);
+    restart();
+    CHECK(rlp_vault_unlock(PASS2) == ESP_OK && rlp_vault_file_key(b, false) == ESP_OK && !memcmp(a, b, 16));
+    /* A damaged key is never replaced without being asked */
+    find("seer_vault", "files")->data[30] ^= 1U;
+    CHECK(rlp_vault_file_key(b, true) == ESP_ERR_INVALID_CRC && !memcmp(b, kZero, 16));
+    CHECK(rlp_vault_set(RLP_SECRET_FILES, a, 16) == ESP_OK && rlp_vault_file_key(b, false) == ESP_OK && !memcmp(a, b, 16));
+    /* Off: gone, and never plaintext */
+    CHECK(rlp_vault_turn_off(PASS2) == ESP_OK && !find("seer_vault", "files") && !in_flash(a, 16) && all_there(false));
+    /* The key cannot be written: no key at all */
+    CHECK(rlp_vault_turn_on(PASS, 0) == ESP_OK);
+    restart();
+    CHECK(rlp_vault_unlock(PASS) == ESP_OK);
+    s_writes = 0;
+    s_fail_write = 0;
+    CHECK(rlp_vault_file_key(b, true) != ESP_OK && !memcmp(b, kZero, 16));
+    s_fail_write = -1;
+}
+
 static void test_tamper(void) {
     fresh();
     CHECK(rlp_vault_turn_on(PASS, 0) == ESP_OK);
@@ -543,6 +575,7 @@ int main(int argc, char **argv) {
     if (part < 0 || part == 0) {
         test_pass();
         test_life();
+        test_file_key();
         test_tamper();
         test_nonces();
         test_change();

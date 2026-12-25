@@ -4,6 +4,7 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#include "diagnostics_manager/crash_report.h"
 #include "diagnostics_manager/diagnostics_manager.h"
 #include "display/ili9341_driver.h"
 #include "esp_partition.h"
@@ -34,7 +35,7 @@
 #else
 #define RLP_HAS_LCD_BOOST 0
 #endif
-#define ADV_ROWS (18U + (RLP_HAS_LCD_BOOST ? 1U : 0U) + (RLP_HAS_APP_FIX ? 5U : 0U) + (RLP_HAS_RGB ? 1U : 0U))
+#define ADV_ROWS (20U + (RLP_HAS_LCD_BOOST ? 1U : 0U) + (RLP_HAS_APP_FIX ? 5U : 0U) + (RLP_HAS_RGB ? 1U : 0U))
 static uint16_t s_set_pg      = 0;
 static uint16_t s_adv_pg      = 0;
 static uint16_t s_wifi_pg     = 0;
@@ -1293,6 +1294,12 @@ static void on_adv_wipe(lv_event_t *e) {
     if (!ui_confirm_tap(e, UI_DANGER_BG, UI_DANGER_FG, "Tap again", "Settings, keys, files & app")) return;
     g_need_wipe = true;
 }
+/* Both taps at the board: the web page cannot do it. */
+static void on_adv_format(lv_event_t *e) {
+    if (!ui_at_board()) return;
+    if (!ui_confirm_tap(e, UI_DANGER_BG, UI_DANGER_FG, "Tap again", "Erases ALL files on the SD card")) return;
+    g_need_format = true;
+}
 static void on_adv_all_files(lv_event_t *e) {
     (void)e;
     rlp_pref_set(RLP_PREF_ALL_FILES, rlp_pref_get(RLP_PREF_ALL_FILES) ? 0U : 1U);
@@ -1399,6 +1406,7 @@ void ui_render_advanced(void) {
     }
     const struct { const char *name; const char *val; rlp_view_t v; lv_event_cb_t cb; } items[] = {
         { "Logs",                "View",  RLP_VIEW_LOGS,         NULL },
+        { "Last crash", rlp_crash_has() ? "View" : "None", RLP_VIEW_CRASH, NULL },
         { "System info",         "View",  RLP_VIEW_SYS_INFO,     NULL },
         { "Calibrate touch",     "Run",   RLP_VIEW_ADVANCED,     on_adv_cal },
         { "Board", strncmp(g_board.id, "ESP32-", 6) == 0 ? g_board.id + 6 : g_board.id, RLP_VIEW_ADVANCED, on_adv_board },
@@ -1427,6 +1435,7 @@ void ui_render_advanced(void) {
         { "Recovery",            "Open",  RLP_VIEW_RECOVERY,     NULL },
         { "Lock, self-destruct", v_sd,    RLP_VIEW_DESTRUCT,     NULL },
         { "Secrets vault", !rlp_vault_on() ? "Off" : rlp_vault_locked() ? "Locked" : "On", RLP_VIEW_VAULT, NULL },
+        { "Format SD card",      "Erase", RLP_VIEW_ADVANCED,     on_adv_format },
         { "Reset settings",      "Clear", RLP_VIEW_ADVANCED,     on_adv_reset },
         { "Wipe device",         "Erase", RLP_VIEW_ADVANCED,     on_adv_wipe },
     };
@@ -2021,6 +2030,30 @@ void ui_render_logs(void) {
     ui_pager(body, ch - bh - 4, cw, s_log_pg, n_pages, on_log_prev, on_log_next, "Export", on_log_export, false);
 }
 
+static void on_crash_delete(lv_event_t *e) {
+    (void)e;
+    rlp_crash_clear();
+    ui_show_toast("Deleted");
+    ui_open_view(RLP_VIEW_ADVANCED);
+}
+
+void ui_render_crash(void) {
+    ui_palette_t p = ui_pal();
+    lv_coord_t cw, ch;
+    lv_obj_t *body = ui_frame("Last crash", RLP_VIEW_ADVANCED, true, &cw, &ch);
+    const bool has = rlp_crash_has();
+    const lv_coord_t bh = ui_btn_h();
+    lv_obj_t *card = ui_panel(body, 0, 6, cw, ch - 12 - (has ? bh + UI_GAP : 0), &p);
+    lv_obj_add_flag(card, LV_OBJ_FLAG_SCROLLABLE);
+    lv_obj_set_scroll_dir(card, LV_DIR_VER);
+    char *t = malloc(RLP_CRASH_TEXT_MAX);
+    lv_obj_t *l = ui_label(card, 0, 0, cw - 16, &lv_font_montserrat_12, p.text, "No crash noted.");
+    lv_label_set_long_mode(l, LV_LABEL_LONG_WRAP);
+    if (t && rlp_crash_read(t, RLP_CRASH_TEXT_MAX) > 0U) lv_label_set_text(l, t);
+    free(t);
+    if (has) ui_btn_surface(body, 0, ch - bh - 4, cw, bh, "Delete", on_crash_delete, NULL);
+}
+
 void ui_render_sys_info(void) {
     ui_palette_t p = ui_pal();
     lv_coord_t cw, ch;
@@ -2140,7 +2173,6 @@ void ui_render_flash_layout(void) {
     lv_label_set_long_mode(l, LV_LABEL_LONG_WRAP);
 }
 
-static void on_cfg_save(lv_event_t *e)    { (void)e; rlp_cfg_save(); ui_show_toast("Settings saved"); }
 static void on_cfg_backup(lv_event_t *e)  { (void)e; ui_show_toast(rlp_cfg_backup_to_storage() == ESP_OK ? "Backup saved" : "Backup failed"); }
 static void on_cfg_restore(lv_event_t *e) {
     (void)e;
@@ -2158,11 +2190,13 @@ void ui_render_cfg_backup(void) {
     lv_coord_t cw, ch;
     lv_obj_t *body = ui_frame("Save/restore cfg", RLP_VIEW_ADVANCED, true, &cw, &ch);
     lv_coord_t bh = ui_btn_h();
-    ui_btn_accent(body, 0, 12, cw, bh, "Save settings now", on_cfg_save, NULL);
-    ui_btn_surface(body, 0, 18 + bh, cw, bh, "Back up settings", on_cfg_backup, NULL);
-    ui_btn_surface(body, 0, 24 + 2 * bh, cw, bh, "Restore from backup", on_cfg_restore, NULL);
-    lv_obj_t *note = ui_label(body, 0, 32 + 3 * bh, cw, &lv_font_montserrat_12, p.muted,
-                              "Wi-Fi networks are not in the backup.");
+    const lv_coord_t hw = (cw - UI_GAP) / 2;
+    ui_btn_accent(body, 0, 12, cw, bh, "Back up all to SD card", ui_vault_backup, NULL);
+    ui_btn_surface(body, 0, 18 + bh, cw, bh, "Restore all from SD card", ui_vault_restore, NULL);
+    ui_btn_surface(body, 0, 24 + 2 * bh, hw, bh, "Quick save", on_cfg_backup, NULL);
+    ui_btn_surface(body, hw + UI_GAP, 24 + 2 * bh, hw, bh, "Quick restore", on_cfg_restore, NULL);
+    lv_obj_t *note = ui_label(body, 0, 30 + 3 * bh, cw, &lv_font_montserrat_12, p.muted,
+                              "All: also Wi-Fi and keys, encrypted. Quick: no Wi-Fi.");
     ui_note(note);
 }
 

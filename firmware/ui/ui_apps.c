@@ -1,4 +1,6 @@
 #include "ui_priv.h"
+#include "vault/card_file.h"
+#include "vault/vault.h"
 
 #include <stdio.h>
 #include <stdlib.h>
@@ -1749,6 +1751,30 @@ static void on_fs_install(lv_event_t *e) {
     else ui_show_toast(err == ESP_ERR_INVALID_STATE ? "Busy: job running" : "Install refused");
 }
 
+static void on_fs_seal(lv_event_t *e) {
+    (void)e;
+    char full[RLP_FM_PATH_MAX + 1U];
+    if (!join_path(full, sizeof(full), s_fm_dir, s_sel_file.name)) {
+        ui_show_toast("Path too long");
+        return;
+    }
+    if (!rlp_vault_on() || rlp_vault_locked()) {
+        ui_show_toast(rlp_vault_on() ? "Open the vault first" : "Turn on the vault first");
+        ui_open_view(RLP_VIEW_VAULT);
+        return;
+    }
+    const esp_err_t err = rlp_cf_is_name(full) ? rlp_fm_start_unseal(full) : rlp_fm_start_seal(full);
+    if (err == ESP_OK) {
+        ui_open_view(RLP_VIEW_FILES);
+    } else if (err == ESP_ERR_NOT_FOUND) {
+        ui_show_toast(rlp_cf_is_name(full) ? "Enter the code of its key" : "Write the code down, then encrypt");
+        ui_vault_file_key();
+    } else {
+        ui_show_toast(err == ESP_ERR_INVALID_SIZE ? "Name too long" : err == ESP_ERR_INVALID_CRC ? "Key damaged: enter its code"
+                      : err == ESP_ERR_INVALID_STATE ? "Busy: job running" : "Could not start");
+    }
+}
+
 static void on_fs_copy(lv_event_t *e) {
     (void)e;
     if (!join_path(s_clip_path, sizeof(s_clip_path), s_fm_dir, s_sel_file.name)) {
@@ -1851,8 +1877,11 @@ void ui_render_file_sheet(void) {
 
     lv_coord_t y = 48;
     lv_coord_t hw = (cw - UI_GAP) / 2;
-    if (!s_sel_file.is_dir && is_bin_name(s_sel_file.name)) {
-        ui_btn_accent(body, 0, y, cw, bh, "Install", on_fs_install, NULL);
+    if (!s_sel_file.is_dir) {
+        const bool app = is_bin_name(s_sel_file.name);
+        if (app) ui_btn_accent(body, 0, y, hw, bh, "Install", on_fs_install, NULL);
+        ui_btn_surface(body, app ? hw + UI_GAP : 0, y, app ? hw : cw, bh,
+                       rlp_cf_is_name(s_sel_file.name) ? "Decrypt" : "Encrypt", on_fs_seal, NULL);
         y += bh + UI_GAP;
     }
     ui_btn_surface(body, 0, y, hw, bh, "Copy", on_fs_copy, NULL);

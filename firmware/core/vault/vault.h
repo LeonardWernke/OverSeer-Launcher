@@ -34,6 +34,7 @@ typedef enum {
     RLP_SECRET_MAC,      /* 16 bytes */
     RLP_SECRET_TLS,      /* Private key of the web server, DER */
     RLP_SECRET_COUNT,
+    RLP_SECRET_FILES = RLP_SECRET_COUNT, /* 16 bytes, for files on the card. Only in the vault, never plaintext */
 } rlp_secret_t;
 
 typedef struct {
@@ -60,6 +61,10 @@ esp_err_t rlp_vault_get(rlp_secret_t id, void *out, size_t *len);
 /* Writes only when the value is new. */
 esp_err_t rlp_vault_set(rlp_secret_t id, const void *data, size_t len);
 esp_err_t rlp_vault_del(rlp_secret_t id);
+
+/* The key for encrypted files on the card, see card_file.h. create: makes one if there is none yet.
+ * ESP_ERR_NOT_FOUND: none yet. Turning the vault off deletes it. Then only its code on paper opens the files. */
+esp_err_t rlp_vault_file_key(uint8_t out[16], bool create);
 
 /* At least 16 characters, not only digits, and not a few characters again and again. */
 bool rlp_vault_pass_ok(const char *pass);

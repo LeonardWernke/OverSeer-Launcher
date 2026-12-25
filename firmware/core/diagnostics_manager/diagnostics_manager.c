@@ -1,4 +1,5 @@
 #include "diagnostics_manager/diagnostics_manager.h"
+#include "diagnostics_manager/crash_report.h"
 
 #include <stdio.h>
 #include <stdlib.h>
@@ -143,13 +144,18 @@ size_t rlp_diag_export_text(char *out, size_t out_len) {
         bs->recovery_reason[0] ? bs->recovery_reason : "none",
         rlp_txn_state_str(tx->state), tx->target_version[0] ? tx->target_version : "-",
         tx->sig_status[0] ? tx->sig_status : "-", tx->error_msg[0] ? tx->error_msg : "none");
-    return (n > 0) ? ((size_t)n < out_len ? (size_t)n : out_len - 1) : 0;
+    size_t len = (n > 0) ? ((size_t)n < out_len ? (size_t)n : out_len - 1) : 0;
+    if (rlp_crash_has() && len + 64U < out_len) {
+        len += (size_t)snprintf(out + len, out_len - len, "[LAST CRASH]\n");
+        len += rlp_crash_read(out + len, out_len - len);
+    }
+    return len;
 }
 
 void rlp_diag_save_snapshot(void) {
-    char *buf = (char *)malloc(1536);
+    char *buf = (char *)malloc(2048);
     if (!buf) return;
-    size_t n = rlp_diag_export_text(buf, 1536);
+    size_t n = rlp_diag_export_text(buf, 2048);
     if (n > 0) {
         FILE *f = fopen("/storage/diag_last.txt", "wb");
         if (f) {
@@ -166,6 +172,7 @@ void rlp_diag_clear_traces(void) {
     };
     rlp_log_enable_file(false);
     for (size_t i = 0; i < sizeof(kFiles) / sizeof(kFiles[0]); ++i) remove(kFiles[i]);
+    rlp_crash_clear();
     rlp_log_clear_ram();
     rlp_log_enable_file(true);
 }

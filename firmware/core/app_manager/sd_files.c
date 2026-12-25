@@ -12,26 +12,38 @@
 #include "freertos/semphr.h"
 #include "freertos/task.h"
 #include "logging_manager/logging_manager.h"
+#include "mbedtls/platform_util.h"
+#include "mbedtls/sha256.h"
+#include "nvs.h"
 #include "storage_manager/fast_read.h"
 #include "storage_manager/launcher_backup.h"
 #include "storage_manager/storage_manager.h"
+#include "system_manager/system_manager.h"
 #include "update_manager/update_manager.h"
+#include "vault/card_file.h"
+#include "vault/vault.h"
 
 #define RLP_FM_MAX_DEPTH  12U
 #define RLP_FM_CHUNK_SIZE 4096U
 #define RLP_FM_TASK_STACK 6144U
 #define RLP_FM_LIST_CAP   128U
+#define PART_NS           "seer_part" /* The readable file that is being written, until it is complete */
+#define PART_KEY          "path"
 
 typedef enum {
     FM_JOB_COPY = 0,
     FM_JOB_MOVE,
     FM_JOB_DELETE,
+    FM_JOB_SEAL,
+    FM_JOB_UNSEAL,
+    FM_JOB_LEFT, /* What a stopped FM_JOB_UNSEAL left behind */
 } fm_job_kind_t;
 
 typedef struct {
     fm_job_kind_t kind;
     char          src[RLP_FM_PATH_MAX + 1U];
     char          dst[RLP_FM_PATH_MAX + 1U];
+    uint8_t       key[RLP_CF_KEY_LEN];
 } fm_job_t;
 
 static portMUX_TYPE      s_init_mux = portMUX_INITIALIZER_UNLOCKED;
@@ -290,6 +302,110 @@ static esp_err_t run_walk(fm_walk_t op, const char *from, const char *to, uint64
     return err;
 }
 
+/* path NULL: done, nothing readable is left behind. */
+static esp_err_t note_part(const char *path) {
+    nvs_handle_t h;
+    esp_err_t err = nvs_open(PART_NS, NVS_READWRITE, &h);
+    if (err != ESP_OK) return err;
+    err = path ? nvs_set_str(h, PART_KEY, path) : nvs_erase_key(h, PART_KEY);
+    if (err == ESP_OK) err = nvs_commit(h);
+    nvs_close(h);
+    return err;
+}
+
+/* The power failed while src was written: a part of the readable text is in its .part file. */
+static esp_err_t run_left(const char *src, const char **msg) {
+    char *tmp = malloc(RLP_FM_PATH_MAX + 6U);
+    if (!tmp) return ESP_ERR_NO_MEM;
+    snprintf(tmp, RLP_FM_PATH_MAX + 6U, "%s.part", src);
+    struct stat st;
+    set_status(true, 10, ESP_OK, "Erasing readable rest...");
+    const bool ok = stat(tmp, &st) != 0 || rlp_sys_shred_file(tmp);
+    if (ok) note_part(NULL);
+    *msg = ok ? "Rest of a stopped decryption erased" : "Rest of a stopped decryption is still there";
+    free(tmp);
+    return ok ? ESP_OK : ESP_FAIL;
+}
+
+/* Reads a file to its end. out: also written there, with a key or without. */
+static esp_err_t pass_file(const char *from, const uint8_t *from_key, const char *to, const uint8_t *to_key,
+                           uint8_t *buf, uint8_t sha[32], uint8_t pct, const char *what) {
+    uint8_t salt[RLP_CF_SALT_LEN];
+    uint32_t size, done = 0;
+    rlp_cfile_t *in, *out = NULL;
+    esp_err_t err = rlp_cf_open(from, from_key, &in, &size);
+    if (err != ESP_OK) return err;
+    if (to_key) err = rlp_vault_random(salt, sizeof(salt));
+    if (err == ESP_OK && to) err = rlp_cf_create(to, to_key, salt, &out);
+    if (err == ESP_OK && out && !to_key) err = rlp_cf_reserve(out, size);
+    mbedtls_sha256_context s;
+    mbedtls_sha256_init(&s);
+    mbedtls_sha256_starts(&s, 0);
+    bool last = false;
+    while (err == ESP_OK && !last) {
+        size_t n;
+        if (s_cancel) { err = ESP_ERR_NOT_FINISHED; break; }
+        err = rlp_cf_read(in, buf, &n);
+        if (err != ESP_OK) break;
+        done += n;
+        last = done >= size;
+        mbedtls_sha256_update(&s, buf, n);
+        if (out) err = rlp_cf_write(out, buf, n, last);
+        set_status(true, (uint8_t)(pct + (size ? (uint64_t)done * 49U / size : 49U)), ESP_OK, what);
+    }
+    mbedtls_sha256_finish(&s, sha);
+    mbedtls_sha256_free(&s);
+    rlp_cf_close(in);
+    if (rlp_cf_close(out) != ESP_OK && err == ESP_OK) err = ESP_FAIL;
+    return err;
+}
+
+/* The source goes only after the new file has been read back and holds the same. */
+static esp_err_t run_seal(const fm_job_t *job, const char **msg) {
+    const bool seal = job->kind == FM_JOB_SEAL;
+    uint64_t total_b = 0, free_b = 0;
+    struct stat st;
+    if (stat(job->src, &st) != 0 || !S_ISREG(st.st_mode)) { *msg = "Cannot read source"; return ESP_ERR_NOT_FOUND; }
+    if (st.st_size < 0) { *msg = "File too large"; return ESP_ERR_INVALID_SIZE; }
+    if (esp_vfs_fat_info("/sdcard", &total_b, &free_b) == ESP_OK && rlp_cf_sealed_size((uint32_t)st.st_size) > free_b) {
+        *msg = "Not enough SD space";
+        return ESP_ERR_NO_MEM;
+    }
+    char *tmp = malloc(RLP_FM_PATH_MAX + 6U);
+    uint8_t *buf = malloc(RLP_CF_BLOCK);
+    esp_err_t err = tmp && buf ? ESP_OK : ESP_ERR_NO_MEM;
+    *msg = seal ? "Encrypting failed" : "Decrypting failed";
+    if (err == ESP_OK) {
+        uint8_t a[32], b[32];
+        snprintf(tmp, RLP_FM_PATH_MAX + 6U, "%s.part", job->dst);
+        const uint8_t *in_key = seal ? NULL : job->key, *out_key = seal ? job->key : NULL;
+        if (!seal) err = note_part(job->dst);
+        if (err == ESP_OK) err = pass_file(job->src, in_key, tmp, out_key, buf, a, 0, seal ? "Encrypting..." : "Decrypting...");
+        if (err == ESP_ERR_INVALID_STATE) *msg = "Encrypted with another key";
+        else if (err == ESP_ERR_NOT_SUPPORTED) *msg = "Not a file from OverSeer";
+        else if (!seal && (err == ESP_ERR_INVALID_CRC || err == ESP_ERR_INVALID_SIZE)) *msg = "File is damaged or changed";
+        if (err == ESP_OK) err = pass_file(tmp, out_key, NULL, NULL, buf, b, 49, "Checking...");
+        if (err == ESP_OK && memcmp(a, b, sizeof(a)) != 0) err = ESP_ERR_INVALID_CRC;
+        if (err == ESP_OK && rename(tmp, job->dst) != 0) err = ESP_FAIL;
+        if (err == ESP_ERR_NOT_FINISHED) *msg = "Cancelled";
+        if (err != ESP_OK) {
+            if (seal) unlink(tmp);
+            else if (stat(tmp, &st) != 0 || rlp_sys_shred_file(tmp)) note_part(NULL); /* Held a part of the readable text */
+        } else if (!(seal ? rlp_sys_shred_file(job->src) : unlink(job->src) == 0)) {
+            *msg = seal ? "Encrypted, but the readable file is still there" : "Decrypted, but the .enc file is still there";
+            err = ESP_FAIL;
+            if (!seal) note_part(NULL);
+        } else {
+            *msg = seal ? "Encrypted" : "Decrypted";
+            if (!seal) note_part(NULL);
+        }
+    }
+    if (buf) mbedtls_platform_zeroize(buf, RLP_CF_BLOCK);
+    free(buf);
+    free(tmp);
+    return err;
+}
+
 static void fm_task(void *arg) {
     fm_job_t *job = (fm_job_t *)arg;
     esp_err_t err = ESP_OK;
@@ -300,6 +416,10 @@ static void fm_task(void *arg) {
     if (job->kind != FM_JOB_DELETE && stat(job->dst, &st) == 0) {
         err = ESP_ERR_INVALID_ARG;
         msg = "Name already used there";
+    } else if (job->kind == FM_JOB_SEAL || job->kind == FM_JOB_UNSEAL) {
+        err = run_seal(job, &msg);
+    } else if (job->kind == FM_JOB_LEFT) {
+        err = run_left(job->src, &msg);
     } else if (job->kind == FM_JOB_DELETE) {
         set_status(true, 10, ESP_OK, "Deleting...");
         bool is_fw_file = strncmp(job->src, "/sdcard/firmware/", 17) == 0 &&
@@ -348,11 +468,12 @@ static void fm_task(void *arg) {
                   "Job %d %s: %s", (int)job->kind, job->src, msg);
     set_status(false, err == ESP_OK ? 100 : 0, err, msg);
     rlp_update_release_op(RLP_FLASH_OP_SD_CARD);
+    mbedtls_platform_zeroize(job, sizeof(*job));
     free(job);
     vTaskDelete(NULL);
 }
 
-static esp_err_t start_job(fm_job_kind_t kind, const char *src, const char *dst) {
+static esp_err_t start_job(fm_job_kind_t kind, const char *src, const char *dst, const uint8_t *key) {
     ensure_lock();
     if (!rlp_storage_sd_available()) return ESP_ERR_NOT_FOUND;
     if (!rlp_launcher_bkp_yield() || !rlp_update_claim_op(RLP_FLASH_OP_SD_CARD)) {
@@ -367,12 +488,14 @@ static esp_err_t start_job(fm_job_kind_t kind, const char *src, const char *dst)
     job->kind = kind;
     snprintf(job->src, sizeof(job->src), "%.200s", src);
     if (dst) snprintf(job->dst, sizeof(job->dst), "%.200s", dst);
+    if (key) memcpy(job->key, key, sizeof(job->key));
 
     s_cancel = false;
     set_status(true, 0, ESP_OK, "Starting...");
     if (xTaskCreate(fm_task, "sd_fm", RLP_FM_TASK_STACK, job, 4, NULL) != pdPASS) {
         set_status(false, 0, ESP_ERR_NO_MEM, "Task start err");
         rlp_update_release_op(RLP_FLASH_OP_SD_CARD);
+        mbedtls_platform_zeroize(job, sizeof(*job));
         free(job);
         return ESP_ERR_NO_MEM;
     }
@@ -387,12 +510,42 @@ esp_err_t rlp_fm_start_copy(const char *from, const char *to_dir, bool move) {
         return ESP_ERR_INVALID_SIZE;
     }
     if (rlp_fml_is_inside(from, dst)) return ESP_ERR_INVALID_ARG;
-    return start_job(move ? FM_JOB_MOVE : FM_JOB_COPY, from, dst);
+    return start_job(move ? FM_JOB_MOVE : FM_JOB_COPY, from, dst, NULL);
 }
 
 esp_err_t rlp_fm_start_delete(const char *path) {
     if (!rlp_fml_path_ok(path) || strcmp(path, "/sdcard") == 0) return ESP_ERR_INVALID_ARG;
-    return start_job(FM_JOB_DELETE, path, NULL);
+    return start_job(FM_JOB_DELETE, path, NULL, NULL);
+}
+
+static esp_err_t start_seal(const char *path, bool seal) {
+    if (!rlp_fml_path_ok(path) || strcmp(path, "/sdcard") == 0) return ESP_ERR_INVALID_ARG;
+    if (rlp_cf_is_name(path) == seal) return ESP_ERR_INVALID_ARG;
+    const char *name = rlp_fml_basename(path);
+    const size_t end = sizeof(RLP_CF_END) - 1U, len = strlen(path), nl = strlen(name);
+    char dst[RLP_FM_PATH_MAX + 1U];
+    /* 5 more for ".part" */
+    if (seal && (len + end > RLP_FM_PATH_MAX || nl + end + 5U > RLP_FM_NAME_MAX)) return ESP_ERR_INVALID_SIZE;
+    if (!seal && (nl == end || name[nl - end - 1U] == '.')) return ESP_ERR_INVALID_ARG;
+    snprintf(dst, sizeof(dst), "%.*s%s", (int)(seal ? len : len - end), path, seal ? RLP_CF_END : "");
+    uint8_t key[RLP_CF_KEY_LEN];
+    esp_err_t err = rlp_vault_file_key(key, false);
+    if (err == ESP_OK) err = start_job(seal ? FM_JOB_SEAL : FM_JOB_UNSEAL, path, dst, key);
+    mbedtls_platform_zeroize(key, sizeof(key));
+    return err;
+}
+
+esp_err_t rlp_fm_start_seal(const char *path) { return start_seal(path, true); }
+esp_err_t rlp_fm_start_unseal(const char *path) { return start_seal(path, false); }
+
+void rlp_fm_clean_left(void) {
+    char path[RLP_FM_PATH_MAX + 1U];
+    size_t n = sizeof(path);
+    nvs_handle_t h;
+    if (nvs_open(PART_NS, NVS_READONLY, &h) != ESP_OK) return;
+    const bool there = nvs_get_str(h, PART_KEY, path, &n) == ESP_OK;
+    nvs_close(h);
+    if (there) start_job(FM_JOB_LEFT, path, NULL, NULL); /* Without the card, or if something else runs: at the next start */
 }
 
 void rlp_fm_cancel(void) {

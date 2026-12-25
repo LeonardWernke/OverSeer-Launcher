@@ -95,7 +95,7 @@ Off by default. **Not tested on a board yet**; checked on the PC with the real m
 - **A fake launcher can steal the passphrase.** Without Secure Boot, anyone with USB access, and any installed app, can replace OverSeer with a copy that records what you type. After the board was out of your hands, do not enter the passphrase before you have checked it with `scripts/check_board.py` or flashed OverSeer again.
 - **A weak passphrase can be guessed offline.** Whoever copied the flash can try passphrases on fast computers, without the waiting time. About one second on this small chip is far less than that on a PC. Only a long random passphrase helps.
 - **The key for the Wi-Fi picture of an app** stands readable in that app, because the app needs it while OverSeer does not run. It opens only that picture, the letters of the monitor and, if **Apps: touch** was on, the touch screen of the app, no password and not OverSeer. With touch, whoever has the address can do in the app what somebody at the board can do. Positions are encrypted like the letters, and a recorded one does nothing.
-- **Not encrypted:** apps and their data, everything on the SD card, all settings that are not secret, trusted public keys, the certificate, and the log. The lengths of most records are fixed, but the names of the records are readable.
+- **Not encrypted:** apps and their data, files on the SD card that you do not [encrypt](#encrypted-files-on-the-sd-card), all settings that are not secret, trusted public keys, the certificate, and the log. The lengths of most records are fixed, but the names of the records are readable.
 - Apps cannot read the secrets, but they can delete or damage the vault, put back an older copy of it, or reset the count of wrong tries.
 - A flash copy made **before** the vault was turned on holds the plaintext, and one made before a change opens with the old passphrase. Change the passwords themselves if that matters. That also applies to backups that `migrate_layout.py` saved on a PC.
 - An encrypted old value, such as a forgotten network, stays in flash until the next start overwrites it.
@@ -104,7 +104,25 @@ Off by default. **Not tested on a board yet**; checked on the PC with the real m
 - Overwriting a file on an SD card does not reach every old copy, because cards move data around.
 - An older launcher does not know the vault. If you start one anyway, or flash it over USB, it runs without the secrets, and what it saves is plaintext. The next start of a version with the vault removes that plaintext and does not take it over.
 
+### Encrypted files on the SD card
+- **What:** files that you encrypt in **Files**, and saved app data while the vault is on. The result is `<name>.enc`. Copies of app data have the first 8 hex digits of the key's identification in the name, which does not help to find the key.
+- **How:** a random 128-bit key for files lies in the vault as a record of its own. Each file gets its own 256-bit key from it with HMAC-SHA256 and 16 random bytes. AES-256-GCM encrypts blocks of 4 KB. The number of the block, a mark on the last one and the head of the file are checked, too. Changed, moved, missing or cut-off blocks are found. The format is described in `firmware/core/vault/card_file.h`.
+- **Order:** the encrypted file is written, read back and compared before the readable one is overwritten and deleted. **Decrypt** also checks the new file before it deletes the encrypted one. Before it writes, it notes the name and reserves the whole size, so after a power cut the next start can overwrite the readable rest.
+- **The code on paper** is the key itself, with 12 bits to find typing errors. Whoever has it opens all these files, without the passphrase. It is shown only on the screen of the board, never in the browser.
+- **Turning the vault off deletes the key**, because it is never saved as plaintext. The board shows the code before. Another passphrase does not change the key.
+- **Limits:** names, sizes, dates and folders stay readable. The card can keep old copies of a file that was readable once: encrypting does not reach them. Files that apps write are readable until you encrypt them. An encrypted file can be deleted or replaced by an older one of the same key without a warning. Who is signed in to the web page while the vault is open can decrypt files.
+
+### Backup of all settings
+- **What:** `/overseer/settings.bak` has the saved entries of the settings, the web server's key, the lock and the vault, in the format of encrypted files. With the vault off, these secrets are plaintext inside the encryption, so the code is as valuable as all of them together. With the vault on, they are also encrypted with the passphrase.
+- **Key:** the key for files if the vault is on, otherwise 128 new random bits for each backup. Those are shown once and not saved.
+- **Restore** works only at the board. The whole file is checked before anything changes. A mark in the settings shows an interrupted restore; the next start then deletes all of them, so that an old lock and new settings are never mixed.
+- **Limits:** who has the board, the card and the code can go back to an older backup, with the code of the lock and the passphrase from then. Who can use the unlocked board can restore a backup of their own; they could as well wipe it.
+
+### Crash report
+`/storage/crash.txt` and `/overseer/crash.txt` hold the reason, the task, the version and addresses in the program, no contents of the memory. They are not encrypted.
+
 **Effects on other functions:**
+- **Saved app data:** with a locked vault, an app with saved settings cannot be replaced while **Keep app data** is on, and an app whose data is encrypted on the card cannot be installed. Open the vault first.
 - **Autostart** counts down on the passphrase screen and starts the app without the passphrase. A touch stops it. With an armed dead man's switch it waits for the clock, so with a locked vault the app does not start by itself.
 - **Remote lock, unlock, check-in and erase** need the web page, so they work only after the passphrase.
 - **Updates:** a finished update is confirmed before the passphrase is asked, so it is not rolled back. Checking and downloading need Wi-Fi, so the vault must be open.

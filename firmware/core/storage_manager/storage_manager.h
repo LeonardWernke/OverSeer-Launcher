@@ -19,6 +19,7 @@ typedef struct {
 
 typedef struct {
     bool     nvs_ok;
+    bool     restore_cut; /* A power cut stopped rlp_sf_restore(): all settings are at default */
     bool     nvs_damaged; /* Cannot be opened, but OverSeer's settings are in it: the owner decides */
     bool     spiffs_ok;
     uint32_t spiffs_total_kb;

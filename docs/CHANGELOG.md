@@ -1,5 +1,24 @@
 # CHANGELOG
 
+## [Unreleased]
+### Added
+- **Encrypted files on the SD card:** with the secrets vault on, **Files** has **Encrypt** and **Decrypt** for single files, at the board and on the web page. Saved app data is encrypted by itself. **Secrets vault > Key for files** shows a code to write down. With it `scripts/open_files.py` opens the files on a PC, and another board can take over the key. File names, folders and what apps write themselves stay readable. Limits: [Security model](SECURITY_MODEL.md#encrypted-files-on-the-sd-card).
+
+- **Backup of all settings on the SD card:** **Settings > Advanced > Save/restore cfg > Back up all to SD card** saves the settings with Wi-Fi networks, keys, the lock and the vault in one encrypted file. A code on paper opens it, also on another board. The old **Save** and **Restore** are now **Quick save** and **Quick restore**.
+- **Format SD card** in **Settings > Advanced**, only at the board and with a second tap.
+- **Crash report:** after a crash OverSeer shows a note on Home. **Settings > Advanced > Last crash** says what happened and where, and the card gets a list in `/overseer/crash.txt`. The report is also in the diagnostics file of the web page.
+- **Recovery while the eye shows:** press **BOOT** during the start animation. Before, BOOT only skipped it, and the way in the manual started the chip's USB download mode.
+
+### Changed
+- **Encrypted copies of app data have the mark of their key in the name.** A copy made with another key is no longer replaced: enter its key again and it opens.
+- **Erase whole SD card** (self-destruct) checks that the card is empty and works afterwards. If not, it tries once more and then says so.
+
+### Fixed
+- **A power cut while decrypting** left a readable part of the file on the card. The next start now overwrites and deletes it.
+- **The SD card was missing after a crash or RESET** if it was just being written, until the power was cut. OverSeer now wakes it up.
+- **A card whose formatting was cut off** showed hundreds of folders with unreadable names. They are hidden now, and the log says that the card must be formatted again.
+- **The web page waited only 20 seconds** for a file to be deleted and then showed an old list.
+
 ## [2.5.0] — 2026-12-24 OverSeer
 ### Added
 - **Touch in the browser for running apps, off by default:** with **Settings > Advanced > Apps: touch** (web page: **Settings > Apps > Touch in the browser**), apps that you install from then on can be used from the picture: tap, hold and drag, over USB and over Wi-Fi. The app needs no change: the monitor answers in place of the touch chip. Only on the `ESP32-2432S024R`. A test program on the board read 600 of 600 positions right; not tried with a finished app yet. See [Known issues](KNOWN_ISSUES.md) for apps where it cannot work.

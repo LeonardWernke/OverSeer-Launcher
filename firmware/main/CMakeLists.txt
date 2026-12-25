@@ -9,6 +9,7 @@ idf_component_register(
         "../core/configuration_manager/config_logic.c"
         "../core/configuration_manager/configuration_manager.c"
         "../core/storage_manager/storage_manager.c"
+        "../core/storage_manager/settings_file.c"
         "../core/storage_manager/sd_firmware_logic.c"
         "../core/storage_manager/sd_firmware.c"
         "../core/storage_manager/launcher_backup_logic.c"
@@ -43,6 +44,8 @@ idf_component_register(
         "../core/update_manager/ota_txn.c"
         "../core/update_manager/update_manager.c"
         "../core/diagnostics_manager/diagnostics_manager.c"
+        "../core/diagnostics_manager/crash_logic.c"
+        "../core/diagnostics_manager/crash_report.c"
         "../core/system_manager/boot_logic.c"
         "../core/system_manager/flash_boost.c"
         "../core/system_manager/clock_logic.c"
@@ -78,6 +81,7 @@ idf_component_register(
         "../core/vault/vault_extra.c"
         "../core/vault/vault_scrub_logic.c"
         "../core/vault/vault_board.c"
+        "../core/vault/card_file.c"
     INCLUDE_DIRS
         "."
         "../../hardware"
@@ -118,6 +122,9 @@ target_compile_definitions(${COMPONENT_LIB} PRIVATE
 
 # The names of all errors of ESP-IDF take 8 KB. err_names.c has those that the log needs.
 target_link_libraries(${COMPONENT_LIB} INTERFACE "-Wl,--wrap=esp_err_to_name")
+
+# crash_report.c notes a crash before ESP-IDF restarts the board.
+target_link_libraries(${COMPONENT_LIB} INTERFACE "-Wl,--wrap=esp_panic_handler")
 
 # Reading and printing decimal numbers takes 14 KB. small_numbers.c does what the JSON needs.
 target_link_libraries(${COMPONENT_LIB} INTERFACE "-Wl,--wrap=strtod")

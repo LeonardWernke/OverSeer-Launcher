@@ -6,6 +6,7 @@
 #include <string.h>
 #include "board.h"
 #include "boot/ui_boot.h"
+#include "diagnostics_manager/crash_report.h"
 #include "display/ili9341_driver.h"
 #include "esp_system.h"
 #include "freertos/FreeRTOS.h"
@@ -63,6 +64,7 @@ rlp_view_t g_back_view        = RLP_VIEW_HOME;
 bool       g_refresh_view     = false;
 bool       g_need_cal         = false;
 bool       g_need_wipe        = false;
+bool       g_need_format      = false;
 bool       g_was_scanning     = false;
 bool       g_was_gh_busy      = false;
 bool       g_was_dl           = false;
@@ -1097,7 +1099,7 @@ void rlp_app_ui_show_wipe_error(const char *msg) {
     lv_obj_clear_flag(scr, LV_OBJ_FLAG_SCROLLABLE);
 
     lv_obj_t *t = ui_label(scr, 0, 0, ui_disp_w() - 16, &lv_font_montserrat_20, p.text,
-                           msg ? "Wipe incomplete" : "Update incomplete");
+                           msg ? "Not completed" : "Update incomplete");
     lv_obj_set_style_text_align(t, LV_TEXT_ALIGN_CENTER, 0);
     lv_obj_align(t, LV_ALIGN_CENTER, 0, -36);
 
@@ -1182,6 +1184,7 @@ void ui_open_view(rlp_view_t v) {
         case RLP_VIEW_CLOCK:          ui_render_clock(); break;
         case RLP_VIEW_DESTRUCT:       ui_render_destruct(); break;
         case RLP_VIEW_VAULT:          ui_render_vault(); break;
+        case RLP_VIEW_CRASH:          ui_render_crash(); break;
     }
     if (prev == RLP_VIEW_VAULT && v != prev) ui_vault_left();
 }
@@ -1220,7 +1223,10 @@ void rlp_app_ui_show_home(void) {
         }
         ui_open_view(RLP_VIEW_HOME);
         if (!dst.grace && !dst.locked) {
-            if (rlp_update_get_status()->app_crashed) ui_show_toast("App stopped: it kept crashing");
+            bool app = false;
+            if (rlp_storage_get_info()->restore_cut) ui_show_toast("Restore was cut off. Do it again");
+            else if (rlp_crash_new(&app)) ui_show_toast(app ? "App stopped: see Advanced > Last crash" : "It crashed: see Advanced > Last crash");
+            else if (rlp_update_get_status()->app_crashed) ui_show_toast("App stopped: it kept crashing");
             else if (rlp_update_get_status()->load_err) ui_show_toast("App copy damaged. Install it again");
         }
         return;
@@ -1439,6 +1445,12 @@ void rlp_app_ui_tick(void) {
         if (err == ESP_ERR_INVALID_STATE) {
             ui_show_toast("Wait for current job");
         }
+        return;
+    }
+
+    if (g_need_format) {
+        g_need_format = false;
+        if (rlp_sys_format_card() == ESP_ERR_INVALID_STATE) ui_show_toast("Wait for current job");
         return;
     }
 

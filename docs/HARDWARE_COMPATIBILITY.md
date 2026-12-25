@@ -63,7 +63,7 @@ Mouse and keyboard of a computer work on every board through **Screen** on the w
 | RGB LED (common anode) | GPIO | `R=4`, `G=16`, `B=17` | **Active LOW** (`0 = ON`, `1 = OFF`). |
 | LDR Light Sensor | ADC1_CH6 | `34` | Input-only, no internal pull-up. |
 | Speaker Amp (`P4`) | DAC2 | `26` | Reserved (unused in Phase 1). |
-| BOOT Button | Strapping | `0` | Hold LOW at power-on to force Offline Recovery Mode. |
+| BOOT Button | Strapping | `0` | Low right after the start, or during the start animation: Offline Recovery Mode. Low during RESET or power-on: USB download mode of the chip. |
 | Expansion (`CN1`/`P3`) | Breakout | `21` (`SDA`), `22` (`SCL`), `35` (input-only) | Verify PCB silkscreen before soldering external hardware. |
 
 ## Known Hardware Limitations

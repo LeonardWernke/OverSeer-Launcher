@@ -18,4 +18,15 @@ $CC $opt -Ifirmware/core tests/test_vault_scrub.c firmware/core/vault/vault_scru
 "$out/test_vault_scrub"
 $CC $opt -Itests/stubs -I"$MBEDTLS/include" -Ifirmware/core -Ifirmware/configs tests/test_vault_extra.c -o "$out/test_vault_extra"
 "$out/test_vault_extra"
+$CC $opt -DMBEDTLS_CONFIG_FILE="\"vault_mbedtls_config.h\"" -Itests -I"$MBEDTLS/include" -Itests/stubs -Ifirmware/core \
+  tests/test_card_file.c firmware/core/vault/card_file.c \
+  "$lib/aes.c" "$lib/aesni.c" "$lib/block_cipher.c" "$lib/constant_time.c" "$lib/gcm.c" "$lib/md.c" \
+  "$lib/platform.c" "$lib/platform_util.c" "$lib/sha256.c" "$lib/sha512.c" -o "$out/test_card_file"
+"$out/test_card_file" "$out"
+$CC $opt -DMBEDTLS_CONFIG_FILE="\"vault_mbedtls_config.h\"" -Itests -I"$MBEDTLS/include" -Itests/stubs -Ifirmware/core \
+  -Ifirmware/configs tests/test_settings_file.c firmware/core/vault/card_file.c \
+  firmware/core/configuration_manager/config_logic.c \
+  "$lib/aes.c" "$lib/aesni.c" "$lib/block_cipher.c" "$lib/constant_time.c" "$lib/gcm.c" "$lib/md.c" \
+  "$lib/platform.c" "$lib/platform_util.c" "$lib/sha256.c" "$lib/sha512.c" -o "$out/test_settings_file"
+"$out/test_settings_file" "$out"
 for p in $pids; do wait "$p"; done

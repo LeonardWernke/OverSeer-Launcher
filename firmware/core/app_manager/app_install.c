@@ -40,6 +40,7 @@
 #include "storage_manager/storage_manager.h"
 #include "update_manager/crypto_verify.h"
 #include "update_manager/update_manager.h"
+#include "vault/vault.h"
 #include "web_ui/web_server.h"
 
 #define RLP_INST_CHUNK_SZ    4096U
@@ -62,6 +63,7 @@ extern esp_err_t rlp_data_restore_sync(const char *app_name, const rlp_space_pla
                                        char *out_msg, size_t msg_cap);
 extern esp_err_t rlp_data_restore_nvs_sync(const char *app_name);
 extern bool      rlp_data_has_backup_for(const char *app_name, const rlp_space_plan_t *plan);
+extern bool      rlp_data_closed(const char *app_name, const rlp_space_plan_t *plan);
 
 typedef struct {
     rlp_inst_src_t         src;
@@ -429,13 +431,21 @@ static bool cb_header(void *user, const rlp_str_header_t *hdr) {
         c->have_plan = true;
     }
 
+    /* Otherwise the new app would start without its saved data. */
+    if (!c->is_launcher && rlp_pref_get(RLP_PREF_KEEP_DATA) && rlp_vault_locked() &&
+        rlp_data_closed(c->name[0] ? c->name : hdr->app_name, &c->plan)) {
+        set_err(c, ESP_ERR_INVALID_STATE, "Saved data is encrypted: open the vault first");
+        return false;
+    }
+
     /* The old app's data goes to the card before its space is reused. */
     update_progress(c, 0, 0, "Saving old app data...");
     esp_err_t oe = rlp_inst_save_old_data();
     if (oe == ESP_OK) {
         c->old_data_saved = true;
     } else if (oe != ESP_ERR_NOT_FOUND) {
-        set_err(c, oe, "Old app data not saved. Free card space or turn off Keep app data");
+        set_err(c, oe, oe == ESP_ERR_INVALID_STATE ? "Open the vault first, or turn off Keep app data"
+                                                   : "Old app data not saved. Free card space or turn off Keep app data");
         return false;
     }
 
@@ -1183,6 +1193,8 @@ static bool cb_done(void *user, uint32_t app_len, const uint32_t data_len[RLP_SP
     const char *sig_tag = (dec == RLP_SD_ALLOW_SIGNED) ? "SIGNED" : "UNSIGNED";
     if (restored) {
         snprintf(c->msg, sizeof(c->msg), "Installed (%s); data restored", sig_tag);
+    } else if (!c->is_launcher && rlp_pref_get(RLP_PREF_KEEP_DATA) && rlp_data_closed(save_name, &c->plan)) {
+        snprintf(c->msg, sizeof(c->msg), "Installed (%s); enter the key, then Restore data", sig_tag);
     } else if (c->old_data_saved) {
         snprintf(c->msg, sizeof(c->msg), "Installed (%s); old data saved", sig_tag);
     } else {

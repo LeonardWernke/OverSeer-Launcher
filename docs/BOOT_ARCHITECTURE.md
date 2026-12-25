@@ -28,7 +28,7 @@ app_main() [firmware/main/main.c]
    |--    (NEVER requires Wi-Fi, GitHub, SNTP, SD, or touch — auto-rolls back PENDING_VERIFY on critical fail!)
    |-- 9. Web Admin PIN
    |
-   +--> If BOOT held OR crash_fails >= 3 OR critical health gate failed:
+   +--> If BOOT held (read after RESET, not during it) OR crash_fails >= 3 OR critical health gate failed:
    |        --> OFFLINE RECOVERY MODE (diag snapshot, logs, Restore, Rollback, Reboot; Wi-Fi OFF)
    |
    +--> Else if safe_mode_requested OR crash_fails == 2:
@@ -38,7 +38,7 @@ app_main() [firmware/main/main.c]
             --> Start Wi-Fi (exp backoff) & GitHub auto-checker (non-forcing)
             --> Mark OTA valid + commit ota_txn + reset crash_fails=0 + save diag_last.txt
             --> On home layout, if running healthy in ota_1: move home (copy ota_1 -> ota_0, SHA-256 check both, verify, set boot to ota_0, restart; max 3 attempts)
-            --> Eye boot animation (rlp_ui_boot_finish; BOOT or touch skips)
+            --> Eye boot animation (rlp_ui_boot_finish; touch skips, BOOT stops Wi-Fi and opens RECOVERY)
             --> 4-corner touch calibration ONLY if no usable calibration saved in NVS (hold BOOT 3 s in RUNNING to recalibrate)
             --> OverSeer DASHBOARD (Web UI starts once RUNNING)
             --> Low-priority SD launcher auto-backup task (if running valid in ota_0 and SD mounted)

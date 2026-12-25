@@ -1,6 +1,6 @@
 # Secrets vault: checklist for the real board
 
-Done so far, on 2026-12-24 with a build that had test commands in place of the touch screen: turning it on and off, a restart, a wrong and the right passphrase. 2000 rounds took 228 ms, so the lower limit of 20,000 rounds applies, and opening the vault takes about 2.3 s. The boxes below are still open, because they need the real screens. Use the `ESP32-2432S024R`. Replace `COM3` with the port of the board.
+Done so far, on 2026-12-24 with a build that had test commands in place of the touch screen: turning it on and off, a restart, a wrong and the right passphrase. 2000 rounds took 228 ms, so the lower limit of 20,000 rounds applies, and opening the vault takes about 2.3 s. In the same way: encrypting and decrypting files up to 3 MB, cancelling, a power cut meanwhile, another key, a changed file, saving and restoring app data, and opening a file from the board with `scripts/open_files.py`. The boxes below are still open, because they need the real screens. Use the `ESP32-2432S024R`. Replace `COM3` with the port of the board.
 
 ## Before
 - [ ] Write down which app is installed (boot log line `alt=ota_1(...)`) and save its data. Install it again at the end.
@@ -53,7 +53,10 @@ Restore the vault to off before each one, with the test network saved.
 - [ ] The same during **Turn vault off**.
 
 ## 7. SD card
-- [ ] Save the data of an app to the card. **Turn on** offers to delete it. **Keep** keeps it. **App backups on card > Delete** removes it.
+- [ ] Save the data of an app to the card. **Turn on** offers to delete it. **Keep** keeps it. **Old copies > Delete** removes it.
+- [ ] **Files**, tap a file, **Encrypt**: the first time the code is shown. Write it down, encrypt, decrypt: the file is the same.
+- [ ] **Key for files > Enter a code** with one wrong sign: refused. With another valid code: it asks before it replaces the key.
+- [ ] **Turn vault off** shows the code first.
 
 ## 8. Self-destruct timer (nothing of value on board or card!)
 - [ ] Set the timer to 1 day with **erase**, lock the vault, keep the board switched on without the passphrase until the time is over. Expected: it **locks** and erases nothing.

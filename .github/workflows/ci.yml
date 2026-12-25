@@ -32,6 +32,8 @@ jobs:
         run: node tests/test_site.mjs
       - name: Link app tool test
         run: python3 tests/test_link_app.py
+      - name: Test of the tool that opens encrypted files
+        run: python3 tests/test_open_files.py
       - name: Board check script self-test (offline)
         run: python3 scripts/check_board.py --self-test
       - name: Hardware drill script self-test (offline)
@@ -235,6 +237,13 @@ jobs:
             loader/sha256.c \
             -o /tmp/test_loader
           /tmp/test_loader
+          gcc -std=gnu11 -Wall -Wextra -Werror \
+            -Ifirmware/core -Ifirmware/configs \
+            tests/test_crash_logic.c \
+            firmware/core/diagnostics_manager/crash_logic.c \
+            firmware/core/configuration_manager/config_logic.c \
+            -o /tmp/test_crash_logic
+          /tmp/test_crash_logic
       - name: Vault tests with the real mbedTLS (the version in ESP-IDF 5.5.3)
         run: |
           git clone -q --depth 1 -b v3.6.5 https://github.com/Mbed-TLS/mbedtls /tmp/mbedtls

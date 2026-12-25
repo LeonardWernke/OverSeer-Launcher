@@ -600,9 +600,9 @@ static esp_err_t h_logs(httpd_req_t *req) {
 
 static esp_err_t h_diag(httpd_req_t *req) {
     if (!require_auth(req, false)) return ESP_OK;
-    char *buf = (char *)malloc(2048);
+    char *buf = (char *)malloc(3072);
     if (!buf) { send_json(req, "{\"ok\":false,\"msg\":\"OOM\"}", 500); return ESP_OK; }
-    rlp_diag_export_text(buf, 2048);
+    rlp_diag_export_text(buf, 3072);
     httpd_resp_set_type(req, "text/plain; charset=utf-8");
     httpd_resp_set_hdr(req, "Cache-Control", "no-store");
     httpd_resp_set_hdr(req, "X-Content-Type-Options", "nosniff");
@@ -1452,6 +1452,14 @@ static esp_err_t h_fs_op(httpd_req_t *req) {
     } else if (strcmp(op, "delete") == 0) {
         err = rlp_fm_start_delete(p);
         msg = (err == ESP_OK) ? "Deleting..." : "Delete failed";
+    } else if (strcmp(op, "encrypt") == 0 || strcmp(op, "decrypt") == 0) {
+        const bool seal = op[0] == 'e';
+        err = !rlp_vault_on() ? ESP_ERR_NOT_ALLOWED : seal ? rlp_fm_start_seal(p) : rlp_fm_start_unseal(p);
+        msg = err == ESP_OK                ? (seal ? "Encrypting..." : "Decrypting...")
+            : err == ESP_ERR_NOT_ALLOWED   ? "Turn on the secrets vault at the board first"
+            : err == ESP_ERR_NOT_FOUND     ? "Open Secrets vault > Key for files at the board first"
+            : err == ESP_ERR_INVALID_SIZE  ? "Name too long"
+            : err == ESP_ERR_INVALID_STATE ? "Wait for the current job" : "Could not start";
     }
     if (root) cJSON_Delete(root);
     char resp[96];

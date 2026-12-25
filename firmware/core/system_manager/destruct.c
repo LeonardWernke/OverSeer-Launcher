@@ -181,6 +181,16 @@ void rlp_destruct_get(rlp_destruct_status_t *out) {
     give();
 }
 
+void rlp_destruct_make_fresh(void *data, size_t len) {
+    state_t s;
+    if (len != sizeof(s)) return;
+    memcpy(&s, data, sizeof(s));
+    s.last_in = 0;
+    s.on_min = 0;
+    s.late = s.bad = s.locked = 0;
+    memcpy(data, &s, sizeof(s));
+}
+
 esp_err_t rlp_destruct_set_code(const char *code) {
     if (!rlp_dead_code_ok(code)) return ESP_ERR_INVALID_ARG;
     take();

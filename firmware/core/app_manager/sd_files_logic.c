@@ -43,12 +43,14 @@ bool rlp_fml_name_ok(const char *name) {
     if (!name || name[0] == '\0') return false;
     if (strcmp(name, ".") == 0 || strstr(name, "..") != NULL) return false;
     size_t len = 0U;
+    bool blank = true; /* Only 0xFF: not a file, but a card whose formatting was cut off */
     for (; name[len] != '\0'; ++len) {
         unsigned char c = (unsigned char)name[len];
         if (c == '/' || bad_char(c)) return false;
         if (len >= RLP_FML_NAME_MAX) return false;
+        if (c != 0xFFU && c != '.') blank = false;
     }
-    return len > 0U;
+    return !blank;
 }
 
 bool rlp_fml_is_bin(const char *name) {

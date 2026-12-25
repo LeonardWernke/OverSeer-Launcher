@@ -5,9 +5,12 @@
 #include <string.h>
 #include "mbedtls/platform_util.h"
 #include "network_manager/network_manager.h"
+#include "storage_manager/settings_file.h"
+#include "storage_manager/storage_manager.h"
 #include "system_manager/destruct.h"
 #include "system_manager/system_manager.h"
 #include "vault/vault_board.h"
+#include "vault/card_file.h"
 #include "vault/vault_extra.h"
 #include "web_ui/web_server.h"
 
@@ -21,6 +24,11 @@ typedef enum {
     VM_OLD,
     VM_OFF,
     VM_DONE,
+    VM_KEY,      /* The code of the key for files */
+    VM_KEY_LAST, /* The same, before the vault is turned off */
+    VM_KEY_IN,   /* Another code */
+    VM_SF_CODE,  /* The code of a backup of all settings */
+    VM_SF_IN,    /* The code for restoring one */
     VM_OLDER, /* A launcher without the vault is about to start */
 } vm_t;
 
@@ -31,9 +39,11 @@ static bool     s_rollback;
 static bool     s_skipped;
 static bool     s_show;
 static uint32_t s_copies;
+static uint8_t  s_sf_key[RLP_CF_KEY_LEN];
 static char     s_old[RLP_VAULT_PASS_MAX + 2U], s_first[RLP_VAULT_PASS_MAX + 2U], s_in[RLP_VAULT_PASS_MAX + 2U];
 
 static void forget_typed(void) {
+    mbedtls_platform_zeroize(s_sf_key, sizeof(s_sf_key));
     mbedtls_platform_zeroize(s_old, sizeof(s_old));
     mbedtls_platform_zeroize(s_first, sizeof(s_first));
     mbedtls_platform_zeroize(s_in, sizeof(s_in));
@@ -129,10 +139,126 @@ static void on_words_own(lv_event_t *e) {
     go(VM_NEW);
 }
 
-static void on_ok(lv_event_t *e) {
+/* Files made with the key that is replaced need its code again. */
+static void take_key(lv_event_t *e, const char *t) {
+    uint8_t key[RLP_CF_KEY_LEN], old[RLP_CF_KEY_LEN];
+    if (!rlp_cf_code_read(t, key)) {
+        ui_show_toast("Wrong code: check each sign");
+        return;
+    }
+    const esp_err_t had = rlp_vault_file_key(old, false);
+    const bool other = had != ESP_ERR_NOT_FOUND && (had != ESP_OK || memcmp(old, key, sizeof(key)) != 0);
+    /* The key of the keyboard cannot ask twice, the button can. */
+    if (!other || (lv_event_get_target(e) != g_kb &&
+                   ui_confirm_tap(e, ui_pal().accent, ui_pal().accent_fg, "Sure?", "Replaces the key you have now"))) {
+        const esp_err_t err = rlp_vault_set(RLP_SECRET_FILES, key, sizeof(key));
+        forget_typed();
+        ui_show_toast(err == ESP_OK ? "Key saved" : "Could not save the key");
+        go(VM_KEY);
+    } else if (lv_event_get_target(e) == g_kb) {
+        ui_show_toast("Replaces the key you have: tap OK above");
+    }
+    mbedtls_platform_zeroize(key, sizeof(key));
+    mbedtls_platform_zeroize(old, sizeof(old));
+}
+
+/* ---- all settings in a file ---- */
+static bool card_free(void) {
+    if (!rlp_storage_sd_available()) ui_show_toast("No SD card");
+    else if (rlp_vault_locked()) ui_show_toast("Open the vault first");
+    else if (rlp_update_claim_op(RLP_FLASH_OP_SD_CARD)) return true;
+    else ui_show_toast("Wait for current job");
+    return false;
+}
+
+/* With the vault on, one code opens all files. Without it, each backup gets a new one. */
+void ui_vault_backup(lv_event_t *e) {
+    if (!ui_at_board()) return;
+    if (rlp_sf_there() && !ui_confirm_tap(e, ui_pal().accent, ui_pal().accent_fg, "Tap again", "Replaces the backup on the card")) return;
+    if (!card_free()) return;
+    uint8_t key[RLP_CF_KEY_LEN];
+    esp_err_t err = rlp_vault_on() ? rlp_vault_file_key(key, true) : rlp_vault_random(key, sizeof(key));
+    if (err == ESP_OK) err = rlp_sf_save(key);
+    rlp_update_release_op(RLP_FLASH_OP_SD_CARD);
+    if (err == ESP_OK) {
+        memcpy(s_sf_key, key, sizeof(key));
+        go(VM_SF_CODE);
+    } else {
+        ui_show_toast(err == ESP_ERR_NO_MEM ? "Not enough memory. Try again" : "Backup failed");
+    }
+    mbedtls_platform_zeroize(key, sizeof(key));
+}
+
+static void sf_restore(const uint8_t key[RLP_CF_KEY_LEN]) {
+    if (!rlp_update_claim_op(RLP_FLASH_OP_SWITCH)) {
+        ui_show_toast("Wait for current job");
+        return;
+    }
+    rlp_web_stop();
+    rlp_net_stop();
+    rlp_app_ui_show_wiping("Restoring all settings. Do not unplug power.");
+    if (rlp_sf_restore(key) == ESP_OK) rlp_sys_safe_restart("settings restored");
+    rlp_app_ui_show_wipe_error("The settings were not restored. The old ones are kept.");
+    rlp_update_release_op(RLP_FLASH_OP_SWITCH);
+}
+
+static const char *sf_problem(esp_err_t err) {
+    return err == ESP_ERR_NO_MEM            ? "Not enough memory. Try again"
+           : err == ESP_ERR_INVALID_VERSION ? "From a newer OverSeer: update first"
+           : err == ESP_ERR_INVALID_STATE   ? "This code is for another backup"
+                                            : "The backup is damaged";
+}
+
+void ui_vault_restore(lv_event_t *e) {
+    if (!ui_at_board()) return;
+    if (rlp_storage_sd_available() && !rlp_sf_there()) {
+        ui_show_toast("No backup on the card");
+        return;
+    }
+    if (!card_free()) return;
+    uint8_t key[RLP_CF_KEY_LEN];
+    esp_err_t err = rlp_vault_on() ? rlp_vault_file_key(key, false) : ESP_ERR_NOT_FOUND;
+    err = err == ESP_OK ? rlp_sf_check(key) : ESP_ERR_INVALID_STATE;
+    rlp_update_release_op(RLP_FLASH_OP_SD_CARD);
+    if (err == ESP_ERR_INVALID_STATE) go(VM_SF_IN);
+    else if (err != ESP_OK) ui_show_toast(sf_problem(err));
+    else if (ui_confirm_tap(e, ui_pal().surface, ui_pal().text, "Tap again", "Replaces ALL settings and the vault")) sf_restore(key);
+    mbedtls_platform_zeroize(key, sizeof(key));
+}
+
+static void sf_take_code(lv_event_t *e, const char *t) {
+    uint8_t key[RLP_CF_KEY_LEN];
+    if (!rlp_cf_code_read(t, key)) {
+        ui_show_toast("Wrong code: check each sign");
+        return;
+    }
+    const esp_err_t err = rlp_sf_check(key);
+    if (err != ESP_OK) ui_show_toast(sf_problem(err));
+    else if (lv_event_get_target(e) == g_kb) ui_show_toast("Code is right: tap OK above");
+    else if (ui_confirm_tap(e, ui_pal().accent, ui_pal().accent_fg, "Sure?", "Replaces ALL settings and the vault")) {
+        forget_typed();
+        sf_restore(key);
+    }
+    mbedtls_platform_zeroize(key, sizeof(key));
+}
+
+static void on_sf_done(lv_event_t *e) {
     (void)e;
+    forget_typed();
+    ui_open_view(RLP_VIEW_CFG_BACKUP);
+}
+
+static void on_ok(lv_event_t *e) {
     if (!ui_at_board() || rlp_vault_job_busy()) return;
     const char *t = typed();
+    if (s_vm == VM_KEY_IN) {
+        take_key(e, t);
+        return;
+    }
+    if (s_vm == VM_SF_IN) {
+        sf_take_code(e, t);
+        return;
+    }
     if (s_vm == VM_NEW && !rlp_vault_pass_ok(t)) {
         ui_show_toast("Too weak: 16+ characters, real words");
         return;
@@ -191,6 +317,10 @@ bool ui_vault_handle_back(void) {
         return true;
     }
     if (s_vm == VM_MENU) return false;
+    if (s_vm == VM_SF_CODE || s_vm == VM_SF_IN) {
+        on_sf_done(NULL);
+        return true;
+    }
     forget_typed();
     go(VM_MENU);
     return true;
@@ -215,7 +345,26 @@ static void on_turn_on(lv_event_t *e) {
     else on_words(NULL);
 }
 static void on_change(lv_event_t *e) { (void)e; s_change = true; go(VM_OLD); }
-static void on_off(lv_event_t *e) { (void)e; go(VM_OFF); }
+/* NOT_FOUND: no file was ever encrypted with this vault. */
+static void on_off(lv_event_t *e) {
+    (void)e;
+    uint8_t key[RLP_CF_KEY_LEN];
+    const bool none = rlp_vault_file_key(key, false) == ESP_ERR_NOT_FOUND;
+    mbedtls_platform_zeroize(key, sizeof(key));
+    go(none ? VM_OFF : VM_KEY_LAST);
+}
+static void on_key_done(lv_event_t *e) { (void)e; go(s_vm == VM_KEY_LAST ? VM_OFF : VM_MENU); }
+static void on_key_other(lv_event_t *e) { (void)e; go(VM_KEY_IN); }
+static void on_key(lv_event_t *e) {
+    (void)e;
+    if (!ui_at_board()) return;
+    uint8_t key[RLP_CF_KEY_LEN];
+    const esp_err_t err = rlp_vault_file_key(key, true);
+    mbedtls_platform_zeroize(key, sizeof(key));
+    if (err != ESP_OK && err != ESP_ERR_INVALID_CRC) ui_show_toast("Could not make a key");
+    else go(VM_KEY);
+}
+void ui_vault_file_key(void) { on_key(NULL); }
 static void on_card(lv_event_t *e) {
     (void)e;
     if (rlp_vault_card_backups() == 0U) ui_show_toast("None on the card");
@@ -280,7 +429,7 @@ static void info(lv_obj_t *body, lv_coord_t cw, const char *txt) {
 static void hint(void) {
     if (!g_dyn_lbl) return;
     char t[96];
-    const uint32_t wait = s_vm == VM_NEW || s_vm == VM_REPEAT ? 0U : rlp_vault_wait_s();
+    const uint32_t wait = s_vm == VM_NEW || s_vm == VM_REPEAT || s_vm == VM_KEY_IN || s_vm == VM_SF_IN ? 0U : rlp_vault_wait_s();
     if (wait > 0U) snprintf(t, sizeof(t), "Too many tries. Wait %lu s", (unsigned long)wait);
     else if (s_vm == VM_MENU && g_autostart_active) {
         snprintf(t, sizeof(t), "%.24s starts in %u s. Touch to stop", g_ui_app_name, (unsigned)g_autostart_left);
@@ -288,6 +437,7 @@ static void hint(void) {
         snprintf(t, sizeof(t), "%s",
                  s_vm == VM_NEW    ? "5+ random words, not the lock code. Nobody can recover it!"
                  : s_vm == VM_REPEAT ? (s_words ? "Enter the words you wrote down" : "Enter it again")
+                 : s_vm == VM_KEY_IN || s_vm == VM_SF_IN ? "The code on your paper, 28 signs"
                  : s_vm == VM_OLD  ? "The passphrase you use now"
                  : s_vm == VM_OFF  ? "Warning: then anyone with USB and any app can read them"
                                    : "Without it: no Wi-Fi, no web page");
@@ -298,7 +448,7 @@ static void hint(void) {
 static void render_input(const char *title, bool skip) {
     lv_coord_t cw, ch;
     lv_obj_t *body = ui_frame(title, RLP_VIEW_VAULT, !skip, &cw, &ch);
-    g_ta_a = ui_input(body, 0, 2, cw - 60, 36, "Passphrase", "", true);
+    g_ta_a = ui_input(body, 0, 2, cw - 60, 36, s_vm == VM_KEY_IN || s_vm == VM_SF_IN ? "Code" : "Passphrase", "", true);
     lv_textarea_set_password_mode(g_ta_a, !s_show);
     lv_textarea_set_max_length(g_ta_a, RLP_VAULT_PASS_MAX);
     ui_btn_surface(body, cw - 54, 2, 54, 36, s_show ? "Hide" : "Show", on_show, NULL);
@@ -328,6 +478,38 @@ static void render_words(void) {
     ui_btn_accent(body, 2 * (bw + UI_GAP), y, bw, bh, "Use", on_words_use, NULL);
 }
 
+static void render_key(void) {
+    lv_coord_t cw, ch;
+    const bool last = s_vm == VM_KEY_LAST;
+    lv_obj_t *body = ui_frame("Key for files", RLP_VIEW_VAULT, true, &cw, &ch);
+    uint8_t key[RLP_CF_KEY_LEN];
+    char code[RLP_CF_CODE_LEN] = "Damaged. Enter the code again";
+    if (rlp_vault_file_key(key, false) == ESP_OK) rlp_cf_code(key, code);
+    mbedtls_platform_zeroize(key, sizeof(key));
+    info(body, cw, last ? "Write this code down. Without the vault only this code opens your .enc files."
+                        : "Write this code down. It opens your .enc files on a PC, on another board, or after a reset.");
+    lv_obj_t *l = ui_label(body, 0, ui_is_tall() ? 66 : 50, cw, &lv_font_montserrat_20, ui_pal().accent, code);
+    mbedtls_platform_zeroize(code, sizeof(code));
+    lv_label_set_long_mode(l, LV_LABEL_LONG_WRAP);
+    const lv_coord_t bh = ui_btn_h(), bw = (cw - UI_GAP) / 2;
+    if (!last) ui_btn_surface(body, 0, ch - bh - 4, bw, bh, "Enter a code", on_key_other, NULL);
+    ui_btn_accent(body, last ? 0 : bw + UI_GAP, ch - bh - 4, last ? cw : bw, bh, last ? "Written down" : "Done", on_key_done, NULL);
+}
+
+static void render_sf_code(void) {
+    lv_coord_t cw, ch;
+    lv_obj_t *body = ui_frame("Backup saved", RLP_VIEW_VAULT, true, &cw, &ch);
+    char code[RLP_CF_CODE_LEN];
+    rlp_cf_code(s_sf_key, code);
+    info(body, cw, rlp_vault_on() ? "Only this code opens the backup. It is the same as for your .enc files. Write it down."
+                                  : "Only this code opens the backup. Write it down now: it is not shown again.");
+    lv_obj_t *l = ui_label(body, 0, ui_is_tall() ? 66 : 50, cw, &lv_font_montserrat_20, ui_pal().accent, code);
+    mbedtls_platform_zeroize(code, sizeof(code));
+    lv_label_set_long_mode(l, LV_LABEL_LONG_WRAP);
+    const lv_coord_t bh = ui_btn_h();
+    ui_btn_accent(body, 0, ch - bh - 4, cw, bh, "Written down", on_sf_done, NULL);
+}
+
 static void render_older(void) {
     lv_coord_t cw, ch;
     lv_obj_t *body = ui_frame("Older launcher", RLP_VIEW_VAULT, true, &cw, &ch);
@@ -343,7 +525,7 @@ static void render_card(void) {
     lv_obj_t *body = ui_frame("Card backups", RLP_VIEW_VAULT, true, &cw, &ch);
     char t[256];
     snprintf(t, sizeof(t), "The SD card has %lu saved app settings. They are not encrypted and may hold Wi-Fi "
-             "passwords. The vault does not protect the card.\n\nDelete them? The apps lose these backups.",
+             "passwords. New ones are encrypted while the vault is on.\n\nDelete them? The apps lose these backups.",
              (unsigned long)rlp_vault_card_backups());
     info(body, cw, t);
     const lv_coord_t bh = ui_btn_h(), bw = (cw - UI_GAP) / 2;
@@ -374,6 +556,11 @@ void ui_render_vault(void) {
         case VM_REPEAT: render_input("Repeat", false); return;
         case VM_OLD:    render_input("Old passphrase", false); return;
         case VM_OFF:    render_input("Turn vault off", false); return;
+        case VM_KEY:
+        case VM_KEY_LAST: render_key(); return;
+        case VM_KEY_IN: render_input("Enter a code", false); return;
+        case VM_SF_CODE: render_sf_code(); return;
+        case VM_SF_IN:  render_input("Backup code", false); return;
         case VM_CARD:
         case VM_CARD_FIRST: render_card(); return;
         case VM_DONE: {
@@ -394,7 +581,7 @@ void ui_render_vault(void) {
         info(body, cw, "Encrypts saved Wi-Fi, hotspot, web PIN, GitHub token and keys with a passphrase.\n"
                        "You enter it after each start. Without it Wi-Fi and the web page stay off.\n"
                        "A forgotten passphrase cannot be recovered: only wiping the board helps.\n"
-                       "Not encrypted: apps, their data, the SD card.");
+                       "Not encrypted: apps, their data, and files on the card that you do not encrypt.");
         ui_btn_accent(body, 0, ch - bh - 4, cw, bh, "Turn on", on_turn_on, NULL);
         return;
     }
@@ -403,7 +590,8 @@ void ui_render_vault(void) {
     char n[24];
     snprintf(n, sizeof(n), "%lu", (unsigned long)rlp_vault_card_backups());
     ui_value_row(body, 0, 4 + rh + UI_GAP, cw, rh, "Change passphrase", "", on_change, NULL);
-    ui_value_row(body, 0, 4 + 2 * (rh + UI_GAP), cw, rh, "App backups on card", n, on_card, NULL);
+    ui_value_row(body, 0, 4 + 2 * (rh + UI_GAP), hw, rh, "Old copies", n, on_card, NULL);
+    ui_btn_surface(body, hw + UI_GAP, 4 + 2 * (rh + UI_GAP), hw, rh, "Key for files", on_key, NULL);
     ui_value_row(body, 0, 4 + 3 * (rh + UI_GAP), cw, rh, "Turn vault off", "On", on_off, NULL);
     ui_btn_accent(body, 0, 4, hw, rh, "Lock now", on_lock, NULL);
     if (idle > 0U) snprintf(n, sizeof(n), "Auto: %lu min", (unsigned long)idle);
