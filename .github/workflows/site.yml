@@ -1,0 +1,59 @@
+name: Web installer
+
+# Started by hand: GitHub > Actions > Web installer > Run workflow.
+# Needs Settings > Pages > Source: GitHub Actions.
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: pages
+
+jobs:
+  firmware:
+    runs-on: ubuntu-latest
+    strategy:
+      matrix:
+        env: [cyd_2432s024r_phase1, esp32s3]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - run: pip install platformio
+      - run: pio run -e ${{ matrix.env }}
+      - name: Collect the four files
+        run: |
+          mkdir -p out/${{ matrix.env }}
+          cd .pio/build/${{ matrix.env }}
+          cp bootloader.bin partitions.bin ota_data_initial.bin firmware.bin "$GITHUB_WORKSPACE/out/${{ matrix.env }}/"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: fw-${{ matrix.env }}
+          path: out
+
+  deploy:
+    runs-on: ubuntu-latest
+    needs: firmware
+    permissions:
+      contents: read
+      pages: write
+      id-token: write
+    environment:
+      name: github-pages
+      url: ${{ steps.pages.outputs.page_url }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: fw-*
+          merge-multiple: true
+          path: .pio/build
+      - run: python3 scripts/build_site.py --require-all
+      - uses: actions/upload-pages-artifact@v3
+        with:
+          path: site
+      - id: pages
+        uses: actions/deploy-pages@v4

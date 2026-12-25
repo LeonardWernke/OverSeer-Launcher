@@ -4,7 +4,10 @@
 #include <stdint.h>
 #include "esp_err.h"
 
-esp_err_t rlp_lcd_init(uint8_t rotation, uint8_t brightness);
+/** boost false: no test of the fastest speed, for a panel that is not known yet */
+esp_err_t rlp_lcd_init(uint8_t rotation, uint8_t brightness, bool boost);
+/** After g_board has got another panel */
+void      rlp_lcd_restart_panel(void);
 void      rlp_lcd_set_brightness(uint8_t brightness);
 uint8_t   rlp_lcd_get_brightness(void);
 /** rotation is 1 or 3 (landscape). RLP_PREF_UPRIGHT turns the picture by 90 degrees from there. */

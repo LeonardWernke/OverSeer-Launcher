@@ -23,6 +23,7 @@
 #include "update_manager/update_manager.h"
 #include "vault/vault.h"
 #include "board.h"
+#include "hardware_manager/board_find.h"
 #include "network_manager/http_stream.h"
 #include "web_ui/web_server.h"
 #include "web_ui/web_tls.h"
@@ -33,7 +34,7 @@
 #else
 #define RLP_HAS_LCD_BOOST 0
 #endif
-#define ADV_ROWS (17U + (RLP_HAS_LCD_BOOST ? 1U : 0U) + (RLP_HAS_APP_FIX ? 4U : 0U) + (RLP_HAS_RGB ? 1U : 0U))
+#define ADV_ROWS (18U + (RLP_HAS_LCD_BOOST ? 1U : 0U) + (RLP_HAS_APP_FIX ? 4U : 0U) + (RLP_HAS_RGB ? 1U : 0U))
 static uint16_t s_set_pg      = 0;
 static uint16_t s_adv_pg      = 0;
 static uint16_t s_wifi_pg     = 0;
@@ -1256,7 +1257,19 @@ void ui_render_releases(void) {
 /* =========================================================================
  * ADVANCED (Logs, Sys info, Calibrate, PIN, Source, Layout, Backup, Recovery, Reset, Wipe)
  * ========================================================================= */
-static void on_adv_cal(lv_event_t *e) { (void)e; if (ui_at_board()) g_need_cal = true; }
+static void on_adv_cal(lv_event_t *e) {
+    (void)e;
+    if (!ui_at_board()) return;
+    if (g_board.touch == RLP_TOUCH_NONE) ui_show_toast("No touch chip found");
+    else g_need_cal = true;
+}
+static void on_adv_board(lv_event_t *e) {
+    if (!ui_at_board()) return;
+    if (!ui_confirm_tap(e, ui_pal().surface, ui_pal().text, "Tap again", "Looks for all parts anew")) return;
+    rlp_board_forget();
+    ui_show_toast("At the next start");
+}
+
 static void on_adv_live(lv_event_t *e) {
     (void)e;
     if (!ui_at_board()) return;
@@ -1343,11 +1356,21 @@ static void on_adv_turn(lv_event_t *e) {
     g_refresh_view = true;
 }
 #endif
+/* These change apps, and only one board is known well enough for that. */
+static bool for_tuned(lv_event_cb_t cb) {
+#if RLP_HAS_APP_FIX
+    return cb == on_adv_app_wifi || cb == on_adv_app_bt || cb == on_adv_app_mon || cb == on_adv_turn;
+#else
+    (void)cb;
+    return false;
+#endif
+}
+static uint16_t adv_rows(void) { return (uint16_t)(ADV_ROWS - (RLP_HAS_APP_FIX && !RLP_BOARD_TUNED ? 4U : 0U)); }
 static void on_adv_prev(lv_event_t *e) { (void)e; if (s_adv_pg > 0U) s_adv_pg--; ui_open_view(RLP_VIEW_ADVANCED); }
 static void on_adv_next(lv_event_t *e) {
     (void)e;
     uint8_t per = ui_per_page();
-    uint16_t n_pages = (uint16_t)((ADV_ROWS + per - 1U) / per);
+    uint16_t n_pages = (uint16_t)((adv_rows() + per - 1U) / per);
     if (s_adv_pg + 1U < n_pages) s_adv_pg++;
     ui_open_view(RLP_VIEW_ADVANCED);
 }
@@ -1373,6 +1396,7 @@ void ui_render_advanced(void) {
         { "Logs",                "View",  RLP_VIEW_LOGS,         NULL },
         { "System info",         "View",  RLP_VIEW_SYS_INFO,     NULL },
         { "Calibrate touch",     "Run",   RLP_VIEW_ADVANCED,     on_adv_cal },
+        { "Board", strncmp(g_board.id, "ESP32-", 6) == 0 ? g_board.id + 6 : g_board.id, RLP_VIEW_ADVANCED, on_adv_board },
         { "Web PIN",             "Edit",  RLP_VIEW_PIN,          NULL },
         { "Update source",       "Edit",  RLP_VIEW_REPO,         NULL },
         { "Flash layout",        "View",  RLP_VIEW_FLASH_LAYOUT, NULL },
@@ -1401,14 +1425,16 @@ void ui_render_advanced(void) {
         { "Wipe device",         "Erase", RLP_VIEW_ADVANCED,     on_adv_wipe },
     };
     uint8_t per = ui_per_page();
-    uint16_t n_pages = (uint16_t)((ADV_ROWS + per - 1U) / per);
+    uint8_t show[ADV_ROWS], n_show = 0;
+    for (uint8_t i = 0; i < ADV_ROWS; ++i) if (RLP_BOARD_TUNED || !for_tuned(items[i].cb)) show[n_show++] = i;
+    uint16_t n_pages = (uint16_t)((n_show + per - 1U) / per);
     if (s_adv_pg >= n_pages) s_adv_pg = 0;
     size_t start = (size_t)s_adv_pg * per;
     lv_coord_t bh = ui_btn_h();
     lv_coord_t rh = ui_is_big() ? 52 : 44;
 
-    for (size_t i = 0; i < per && (start + i) < ADV_ROWS; ++i) {
-        size_t idx = start + i;
+    for (size_t i = 0; i < per && (start + i) < n_show; ++i) {
+        size_t idx = show[start + i];
         ui_value_row(body, 0, 6 + (lv_coord_t)i * (rh + UI_GAP), cw, rh,
                      items[idx].name, items[idx].val,
                      items[idx].cb ? items[idx].cb : ui_on_nav,

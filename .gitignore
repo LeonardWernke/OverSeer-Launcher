@@ -16,3 +16,4 @@ __pycache__/
 *.sig
 .env
 .env.*
+site/generated/

@@ -3,6 +3,7 @@
 #include <stdio.h>
 #include <string.h>
 #include "board.h"
+#include "hardware_manager/board_find.h"
 #include "driver/gpio.h"
 #include "driver/i2c_master.h"
 #include "esp_adc/adc_oneshot.h"
@@ -41,39 +42,12 @@ esp_err_t rlp_hw_init(void) {
     }
     esp_read_mac(s_info.mac, ESP_MAC_WIFI_STA);
 
-    static const int kHigh[] = RLP_PINS_HIGH;
-    for (size_t i = 0; i < sizeof(kHigh) / sizeof(kHigh[0]); ++i) {
-        if (kHigh[i] < 0) continue;
-        gpio_set_level(kHigh[i], 1);
-        gpio_set_direction(kHigh[i], GPIO_MODE_OUTPUT);
+    rlp_board_probe();
+    for (size_t i = 0; i < sizeof(g_board.high) / sizeof(g_board.high[0]); ++i) {
+        if (g_board.high[i] < 0) continue;
+        gpio_set_level(g_board.high[i], 1);
+        gpio_set_direction(g_board.high[i], GPIO_MODE_OUTPUT);
     }
-
-    /* Reserve the pins of the parts on the board */
-    rlp_hw_gpio_reserve(RLP_LCD_PIN_MISO, "lcd/touch");
-    rlp_hw_gpio_reserve(RLP_LCD_PIN_MOSI, "lcd/touch");
-    rlp_hw_gpio_reserve(RLP_LCD_PIN_SCLK, "lcd/touch");
-    rlp_hw_gpio_reserve(RLP_LCD_PIN_CS, "lcd");
-    rlp_hw_gpio_reserve(RLP_LCD_PIN_DC, "lcd");
-    rlp_hw_gpio_reserve(RLP_TFT_BL_GPIO, "backlight");
-#if RLP_TOUCH_CAP
-    rlp_hw_gpio_reserve(RLP_TOUCH_PIN_SDA, "touch");
-    rlp_hw_gpio_reserve(RLP_TOUCH_PIN_SCL, "touch");
-    rlp_hw_gpio_reserve(RLP_TOUCH_PIN_RST, "touch");
-    rlp_hw_gpio_reserve(RLP_TOUCH_PIN_INT, "touch");
-#else
-    rlp_hw_gpio_reserve(RLP_TOUCH_PIN_CS, "touch");
-    rlp_hw_gpio_reserve(RLP_TOUCH_PIN_IRQ, "touch");
-#endif
-    rlp_hw_gpio_reserve(RLP_SD_PIN_SCK, "sd");
-    rlp_hw_gpio_reserve(RLP_SD_PIN_MISO, "sd");
-    rlp_hw_gpio_reserve(RLP_SD_PIN_MOSI, "sd");
-    rlp_hw_gpio_reserve(RLP_SD_PIN_CS, "sd");
-    rlp_hw_gpio_reserve(RLP_LED_R_GPIO, "rgb_led");
-    rlp_hw_gpio_reserve(RLP_LED_G_GPIO, "rgb_led");
-    rlp_hw_gpio_reserve(RLP_LED_B_GPIO, "rgb_led");
-    rlp_hw_gpio_reserve(RLP_LDR_GPIO, "ldr");
-    rlp_hw_gpio_reserve(RLP_SPEAKER_GPIO, "speaker");
-    rlp_hw_gpio_reserve(RLP_BOOT_BTN_GPIO, "boot_btn");
 
     /* BOOT button */
     gpio_config_t btn_cfg = {
@@ -122,6 +96,40 @@ esp_err_t rlp_hw_init(void) {
                   (unsigned long)(s_info.flash_bytes / (1024 * 1024)),
                   rlp_hw_reset_reason_str(s_info.reset_reason));
     return ESP_OK;
+}
+
+void rlp_hw_reserve_pins(void) {
+    rlp_hw_gpio_reserve(RLP_LCD_PIN_MISO, "lcd/touch");
+    rlp_hw_gpio_reserve(RLP_LCD_PIN_MOSI, "lcd/touch");
+    rlp_hw_gpio_reserve(RLP_LCD_PIN_SCLK, "lcd/touch");
+    rlp_hw_gpio_reserve(RLP_LCD_PIN_CS, "lcd");
+    rlp_hw_gpio_reserve(RLP_LCD_PIN_DC, "lcd");
+    rlp_hw_gpio_reserve(g_board.light[0], "backlight");
+    rlp_hw_gpio_reserve(g_board.light[1], "backlight");
+    if (g_board.touch >= RLP_TOUCH_CST8XX) {
+        rlp_hw_gpio_reserve(g_board.sda, "touch");
+        rlp_hw_gpio_reserve(g_board.scl, "touch");
+        rlp_hw_gpio_reserve(g_board.rst, "touch");
+        rlp_hw_gpio_reserve(g_board.irq, "touch");
+    } else if (g_board.touch != RLP_TOUCH_NONE) {
+        rlp_hw_gpio_reserve(RLP_TOUCH_PIN_CS, "touch");
+        rlp_hw_gpio_reserve(RLP_TOUCH_PIN_IRQ, "touch");
+        if (g_board.touch == RLP_TOUCH_XPT_OWN) {
+            rlp_hw_gpio_reserve(RLP_TOUCH_PIN_SCLK, "touch");
+            rlp_hw_gpio_reserve(RLP_TOUCH_PIN_MOSI, "touch");
+            rlp_hw_gpio_reserve(RLP_TOUCH_PIN_MISO, "touch");
+        }
+    }
+    rlp_hw_gpio_reserve(RLP_SD_PIN_SCK, "sd");
+    rlp_hw_gpio_reserve(RLP_SD_PIN_MISO, "sd");
+    rlp_hw_gpio_reserve(RLP_SD_PIN_MOSI, "sd");
+    rlp_hw_gpio_reserve(RLP_SD_PIN_CS, "sd");
+    rlp_hw_gpio_reserve(RLP_LED_R_GPIO, "rgb_led");
+    rlp_hw_gpio_reserve(RLP_LED_G_GPIO, "rgb_led");
+    rlp_hw_gpio_reserve(RLP_LED_B_GPIO, "rgb_led");
+    rlp_hw_gpio_reserve(RLP_LDR_GPIO, "ldr");
+    rlp_hw_gpio_reserve(RLP_SPEAKER_GPIO, "speaker");
+    rlp_hw_gpio_reserve(RLP_BOOT_BTN_GPIO, "boot_btn");
 }
 
 const rlp_hw_info_t *rlp_hw_get_info(void) {

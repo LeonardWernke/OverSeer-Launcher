@@ -13,6 +13,7 @@
 #include "hardware_manager/hardware_manager.h"
 #include "logging_manager/logging_manager.h"
 #include "network_manager/network_manager.h"
+#include "pad.h"
 #include "rlp_brand.h"
 #include "app_manager/app_prefs.h"
 #include "system_manager/clock.h"
@@ -1279,7 +1280,15 @@ static void screen_sleep(void) {
 /* The self-destruct, lock and vault screens only listen to the board itself. */
 bool ui_live_input_ok(void) { return g_view != RLP_VIEW_DESTRUCT && g_view != RLP_VIEW_VAULT; }
 
-void ui_live_key(uint8_t key) {
+bool ui_screen_asleep(void) { return screen_asleep(); }
+
+static lv_obj_t *open_field(void) {
+    return g_kb && !lv_obj_has_flag(g_kb, LV_OBJ_FLAG_HIDDEN) ? lv_keyboard_get_textarea(g_kb) : NULL;
+}
+
+bool ui_text_open(void) { return open_field() != NULL; }
+
+static void type_key(uint8_t key, bool web) {
     if (screen_asleep()) {
         screen_wake();
         ui_note_activity();
@@ -1287,19 +1296,22 @@ void ui_live_key(uint8_t key) {
     }
     ui_note_activity();
     ui_autostart_cancel();
-    if (!ui_live_input_ok()) return;
+    if (web && !ui_live_input_ok()) return;
     const bool kb = g_kb && !lv_obj_has_flag(g_kb, LV_OBJ_FLAG_HIDDEN);
     if (key == 27U) {
         if (kb) lv_event_send(g_kb, LV_EVENT_CANCEL, NULL);
         else on_back(NULL);
         return;
     }
-    lv_obj_t *ta = kb ? lv_keyboard_get_textarea(g_kb) : NULL;
+    lv_obj_t *ta = open_field();
     if (!ta) return;
     if (key == 13U) lv_event_send(g_kb, LV_EVENT_READY, NULL);
     else if (key == 8U) lv_textarea_del_char(ta);
     else lv_textarea_add_char(ta, key);
 }
+
+void ui_live_key(uint8_t key) { type_key(key, true); }
+void ui_key(uint8_t key) { type_key(key, false); }
 
 static bool any_job_busy(void) {
     rlp_gh_status_t gs;
@@ -1342,7 +1354,7 @@ void rlp_app_ui_tick(void) {
     uint32_t now = lv_tick_get();
 
     /* Touch tracking for sleep, wake-swallow and autostart cancel. */
-    bool touched = rlp_touch_is_down() || rlp_live_is_down();
+    bool touched = rlp_touch_is_down() || rlp_live_is_down() || rlp_pad_is_down();
     /* LVGL sees a touch before this function does. So the guard is there as long as the display is off. */
     if (!s_wake_eat_touch) {
         if (!screen_asleep()) remove_wake_guard();
@@ -1384,6 +1396,9 @@ void rlp_app_ui_tick(void) {
         s_dimmed = false;
         s_boot_held = true;
         s_boot_hold_blocked = true;
+    } else if (rlp_pad_has_button()) {
+        s_boot_held = false;
+        s_boot_hold_blocked = false;
     } else if (!btn_down) {
         /* A short press is the off switch of the display, and so the quick way to lock it. */
         if (s_boot_held && !s_boot_hold_blocked && (uint32_t)(now - s_boot_hold_start) < 1000U &&

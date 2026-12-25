@@ -14,6 +14,13 @@ After a change in `firmware/core/web_ui/page` run `python scripts/build_web_page
 .\scripts\build_and_flash.ps1 -Port COM5 -Flash -Monitor
 ```
 
+## Web installer
+`site/` installs OverSeer from the browser and shows features, apps and these documents. Build both firmwares (`pio run`, then `pio run -e esp32s3`), then:
+```powershell
+python scripts/build_site.py --serve
+```
+Open `http://localhost:8000` in Chrome or Edge. Brave needs `brave://flags` > Web Serial. The workflow **Web installer** builds both and publishes the page on GitHub Pages. It starts only by hand.
+
 ## Standalone ESP-IDF (`idf.py`)
 ```powershell
 idf.py set-target esp32

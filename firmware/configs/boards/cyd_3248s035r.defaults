@@ -1,2 +1,0 @@
-# ESP32-3248S035R (3.5 inch, resistive touch)
-CONFIG_RLP_BOARD_S035R=y

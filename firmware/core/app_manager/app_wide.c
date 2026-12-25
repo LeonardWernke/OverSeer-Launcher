@@ -29,7 +29,7 @@
 _Static_assert(sizeof(k_loader_image) <= LDR_DESC_OFFSET, "The loader runs into its description");
 
 bool rlp_wide_possible(void) {
-    return RLP_HAS_LOADER && rlp_space_can_write() && rlp_update_get_status()->crash_guard && rlp_storage_sd_available();
+    return RLP_HAS_LOADER && RLP_BOARD_TUNED && rlp_space_can_write() && rlp_update_get_status()->crash_guard && rlp_storage_sd_available();
 }
 
 uint32_t rlp_wide_max_bytes(void) {
@@ -171,8 +171,7 @@ static uint16_t rgb565(uint32_t c) {
 /* The loader's screen looks like the launcher's. */
 static void set_look(ldr_desc_t *d) {
     const rlp_config_t *cfg = rlp_cfg_get();
-    static const uint8_t kMadctl[4] = RLP_LCD_MADCTL;
-    d->madctl = kMadctl[(cfg->rotation - (rlp_lcd_is_upright() ? 1U : 0U)) & 3U];
+    d->madctl = g_board.madctl[(cfg->rotation - (rlp_lcd_is_upright() ? 1U : 0U)) & 3U];
     if (rlp_pref_get(RLP_PREF_LCD_COLORS) & 2U) d->madctl ^= 0x08U;
     d->bg = rgb565(cfg->theme_bg);
     d->text = rgb565(cfg->theme_text);

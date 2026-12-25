@@ -4,6 +4,7 @@
 #include <string.h>
 
 #include "app_manager/app_catalog_logic.h"
+#include "board.h"
 
 static void test_list_split_every_byte(void) {
     const char *json =
@@ -276,6 +277,7 @@ static void test_picks_and_direct_url(void) {
 }
 
 int main(void) {
+    rlp_board_use(0, RLP_TOUCH_XPT_SHARED); /* ESP32-2432S024R */
     test_list_split_every_byte();
     test_versions_split_every_byte();
     test_malformed_and_encode();

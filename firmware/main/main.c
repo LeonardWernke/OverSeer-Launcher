@@ -1,5 +1,6 @@
 #include <stdint.h>
 #include <stdio.h>
+#include <stdlib.h>
 #include "app_manager/app_download.h"
 #include "app_manager/app_install.h"
 #include "app_manager/app_prefs.h"
@@ -13,10 +14,13 @@
 #include "esp_timer.h"
 #include "freertos/FreeRTOS.h"
 #include "freertos/task.h"
+#include "esp_heap_caps.h"
 #include "github_manager/github_manager.h"
+#include "hardware_manager/board_find.h"
 #include "hardware_manager/hardware_manager.h"
 #include "logging_manager/logging_manager.h"
 #include "live_view.h"
+#include "pad.h"
 #include "lvgl.h"
 #include "network_manager/http_stream.h"
 #include "network_manager/network_manager.h"
@@ -50,9 +54,6 @@ static const char k_rlp_drill_marker[] = "RLP_DRILL_BUILD";
 #endif
 
 static lv_disp_draw_buf_t s_draw_buf;
-/* One buffer is drawn while the other is sent. */
-static lv_color_t         s_buf1[RLP_LCD_WIDTH * LVGL_BUF_LINES];
-static lv_color_t         s_buf2[RLP_LCD_WIDTH * LVGL_BUF_LINES];
 static lv_disp_drv_t      s_disp_drv;
 static lv_indev_drv_t     s_indev_drv;
 
@@ -72,7 +73,7 @@ static void lv_touch_cb(lv_indev_drv_t *drv, lv_indev_data_t *data) {
     int16_t x = 0, y = 0;
     const bool panel = rlp_touch_read(&x, &y);
     if (panel) rlp_live_panel_touched();
-    if (panel || rlp_live_pointer(&x, &y)) {
+    if (panel || rlp_pad_pointer(&x, &y) || rlp_live_pointer(&x, &y)) {
         data->state = LV_INDEV_STATE_PRESSED;
         data->point.x = x;
         data->point.y = y;
@@ -81,12 +82,17 @@ static void lv_touch_cb(lv_indev_drv_t *drv, lv_indev_data_t *data) {
     }
 }
 
-static void init_lvgl(uint8_t rot, uint8_t bright, bool *lcd_ok, bool *touch_ok) {
-    *lcd_ok   = (rlp_lcd_init(rot, bright) == ESP_OK);
+static void init_lvgl(uint8_t rot, uint8_t bright, bool unsure, bool *lcd_ok, bool *touch_ok) {
+    *lcd_ok   = (rlp_lcd_init(rot, bright, !unsure) == ESP_OK);
     *touch_ok = (rlp_touch_init() == ESP_OK);
     rlp_live_init();
     lv_init();
-    lv_disp_draw_buf_init(&s_draw_buf, s_buf1, s_buf2, RLP_LCD_WIDTH * LVGL_BUF_LINES);
+    /* One buffer is drawn while the other is sent. */
+    const size_t px = (size_t)(unsure ? RLP_LCD_MAX_WIDTH : RLP_LCD_WIDTH) * LVGL_BUF_LINES;
+    lv_color_t *a = heap_caps_malloc(px * sizeof(lv_color_t), MALLOC_CAP_DMA | MALLOC_CAP_INTERNAL);
+    lv_color_t *b = heap_caps_malloc(px * sizeof(lv_color_t), MALLOC_CAP_DMA | MALLOC_CAP_INTERNAL);
+    if (!a || !b) abort();
+    lv_disp_draw_buf_init(&s_draw_buf, a, b, px);
 
     lv_disp_drv_init(&s_disp_drv);
     s_disp_drv.hor_res = (lv_coord_t)rlp_lcd_width();
@@ -99,6 +105,50 @@ static void init_lvgl(uint8_t rot, uint8_t bright, bool *lcd_ok, bool *touch_ok)
     s_indev_drv.type = LV_INDEV_TYPE_POINTER;
     s_indev_drv.read_cb = lv_touch_cb;
     lv_indev_drv_register(&s_indev_drv);
+}
+
+#define TRY_MS 6000
+
+/* The panel has not said what it is. So all kinds are shown in turn until somebody says that one is right. */
+static void choose_picture(void) {
+    while (rlp_hw_boot_btn_pressed()) vTaskDelay(pdMS_TO_TICKS(20));
+    for (unsigned n = 0; n < RLP_BOARD_TRIES * 3U; ++n) {
+        rlp_board_try(n);
+        rlp_lcd_restart_panel();
+        s_disp_drv.hor_res = (lv_coord_t)rlp_lcd_width();
+        s_disp_drv.ver_res = (lv_coord_t)rlp_lcd_height();
+        lv_disp_drv_update(lv_disp_get_default(), &s_disp_drv);
+        lv_obj_t *scr = lv_scr_act();
+        lv_obj_clean(scr);
+        lv_obj_set_style_bg_color(scr, lv_color_hex(0x000000), 0);
+        lv_obj_t *l = lv_label_create(scr);
+        lv_label_set_text_fmt(l, "Picture %u of %u\n\nWhite text on black, and not\nmirrored? Press BOOT%s.\n\n"
+                              "If not, wait for the next one.", n % RLP_BOARD_TRIES + 1U, RLP_BOARD_TRIES,
+                              g_board.touch != RLP_TOUCH_NONE ? "\nor touch the screen" : "");
+        lv_obj_set_style_text_font(l, &lv_font_montserrat_14, 0);
+        lv_obj_set_style_text_color(l, lv_color_hex(0xFFFFFF), 0);
+        lv_obj_set_style_text_align(l, LV_TEXT_ALIGN_CENTER, 0);
+        lv_obj_center(l);
+        lv_refr_now(NULL);
+        for (int ms = 0; ms < TRY_MS; ms += 20) {
+            if (rlp_hw_boot_btn_pressed() || rlp_touch_read(NULL, NULL)) {
+                rlp_board_keep();
+                rlp_lcd_apply_colors();
+                rlp_log_event(RLP_LOG_INFO, "board", "Chosen: %s (%s)", g_board.id, rlp_board_parts());
+                lv_obj_clean(scr);
+                while (rlp_hw_boot_btn_pressed() || rlp_touch_read(NULL, NULL)) vTaskDelay(pdMS_TO_TICKS(20));
+                return;
+            }
+            vTaskDelay(pdMS_TO_TICKS(20));
+        }
+    }
+    /* Nobody there. The question comes again at the next start. */
+    rlp_board_try(0);
+    rlp_lcd_restart_panel();
+    s_disp_drv.hor_res = (lv_coord_t)rlp_lcd_width();
+    s_disp_drv.ver_res = (lv_coord_t)rlp_lcd_height();
+    lv_disp_drv_update(lv_disp_get_default(), &s_disp_drv);
+    lv_obj_clean(lv_scr_act());
 }
 
 void app_main(void) {
@@ -124,6 +174,8 @@ void app_main(void) {
 
     rlp_storage_init();
     rlp_pref_init();
+    const bool unsure = rlp_board_settle();
+    rlp_hw_reserve_pins();
     rlp_clock_apply_zone();
     rlp_sd_fw_init();
     rlp_http_stream_init();
@@ -149,16 +201,18 @@ void app_main(void) {
     const rlp_config_t *cfg = rlp_cfg_get();
 
     bool lcd_ok = false, touch_ok = false;
-    init_lvgl(cfg->rotation, cfg->brightness, &lcd_ok, &touch_ok);
+    init_lvgl(cfg->rotation, cfg->brightness, unsure, &lcd_ok, &touch_ok);
     rlp_touch_set_transform(cfg->touch_cal, cfg->touch_invert_x != 0,
                             cfg->touch_invert_y != 0, cfg->touch_swap_xy != 0);
+    if (unsure && lcd_ok) choose_picture();
+    rlp_pad_init();
 
     const rlp_fw_meta_t *fw = rlp_update_get_meta();
     /* The eye is for a hard reset and for the first start. A return from an app goes straight on. */
     const bool eye = rlp_pref_get(RLP_PREF_START_EYE) != 0U &&
                      (ota->cold_start || rlp_pref_get(RLP_PREF_STARTED) == 0U);
     if (eye) {
-        rlp_ui_boot_show(fw->version, fw->hw_id);
+        rlp_ui_boot_show(fw->version, g_board.id);
         rlp_ui_boot_update(25, "Validated partitions & boot state...");
         vTaskDelay(pdMS_TO_TICKS(150));
     }
@@ -247,6 +301,7 @@ void app_main(void) {
 
         rlp_sys_set_state(RLP_SYS_RUNNING);
         rlp_app_ui_show_home();
+        rlp_pad_hint();
         rlp_log_event(RLP_LOG_INFO, "boot", "Home after %u ms", (unsigned)(esp_timer_get_time() / 1000));
         rlp_launcher_bkp_start_auto();
     }
@@ -259,6 +314,7 @@ void app_main(void) {
 
     vTaskPrioritySet(NULL, RLP_UI_PRIO);
     while (true) {
+        rlp_pad_poll();
         lv_timer_handler();
         if (rlp_lcd_take_redraw()) lv_obj_invalidate(lv_scr_act());
         rlp_app_ui_tick();
