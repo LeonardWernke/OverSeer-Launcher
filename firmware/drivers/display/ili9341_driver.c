@@ -17,7 +17,8 @@
 #include "freertos/task.h"
 #include "logging_manager/logging_manager.h"
 
-#define LCD_MAX_TX_BYTES (RLP_LCD_WIDTH * 24 * 2 + 16)
+#define LCD_MAX_TX_BYTES (RLP_LCD_MAX_WIDTH * 24 * 2 + 16)
+#define LIGHTS (int)(sizeof(g_board.light) / sizeof(g_board.light[0]))
 
 static spi_device_handle_t s_lcd = NULL;
 static uint32_t s_panel_id = 0;
@@ -100,10 +101,9 @@ static uint32_t lcd_probe_id4(void) {
 void rlp_lcd_set_rotation(uint8_t rot) {
     if (!s_lcd) return;
     lcd_lock();
-    static const uint8_t kMadctl[4] = RLP_LCD_MADCTL;
     s_rotation = rot & 3U;
     s_upright = rlp_pref_get(RLP_PREF_UPRIGHT) != 0U;
-    uint8_t m = kMadctl[(s_rotation - (s_upright ? 1U : 0U)) & 3U];
+    uint8_t m = g_board.madctl[(s_rotation - (s_upright ? 1U : 0U)) & 3U];
     if (rlp_pref_get(RLP_PREF_LCD_COLORS) & 2U) m ^= 0x08U; /* Red and blue changed over */
     lcd_cmd_data(0x36, &m, 1);
     lcd_unlock();
@@ -114,7 +114,7 @@ int  rlp_lcd_width(void)      { return s_upright ? RLP_LCD_HEIGHT : RLP_LCD_WIDT
 int  rlp_lcd_height(void)     { return s_upright ? RLP_LCD_WIDTH : RLP_LCD_HEIGHT; }
 
 static void lcd_send_inversion(void) {
-    lcd_cmd((RLP_LCD_INVERT != 0) != ((rlp_pref_get(RLP_PREF_LCD_COLORS) & 1U) != 0U) ? 0x21 : 0x20);
+    lcd_cmd(g_board.invert != ((rlp_pref_get(RLP_PREF_LCD_COLORS) & 1U) != 0U) ? 0x21 : 0x20);
 }
 
 void rlp_lcd_apply_colors(void) {
@@ -131,8 +131,7 @@ void rlp_lcd_apply_colors(void) {
  * Values: TFT_eSPI "ILI9341_2" setup, with the refresh rate raised to 100 Hz.
  * Format: command, length, data...
  */
-#if RLP_PANEL_ST7796
-static const uint8_t k_panel_init[] = { /* TFT_eSPI, ST7796 */
+static const uint8_t k_init_st7796[] = { /* TFT_eSPI */
     0xF0, 1, 0xC3, 0xF0, 1, 0x96, /* Open the extra commands */
     0xB4, 1, 0x01,
     0xB6, 3, 0x80, 0x02, 0x3B,
@@ -144,8 +143,7 @@ static const uint8_t k_panel_init[] = { /* TFT_eSPI, ST7796 */
     0xE1, 14, 0xE0, 0x09, 0x0B, 0x06, 0x04, 0x03, 0x2B, 0x43, 0x42, 0x3B, 0x16, 0x14, 0x17, 0x1B,
     0xF0, 1, 0x3C, 0xF0, 1, 0x69,
 };
-#elif !RLP_PANEL_ST7789
-static const uint8_t k_panel_init[] = {
+static const uint8_t k_init_ili9341[] = {
     0xCF, 3, 0x00, 0xC1, 0x30,
     0xED, 4, 0x64, 0x03, 0x12, 0x81,
     0xE8, 3, 0x85, 0x00, 0x78,
@@ -163,17 +161,18 @@ static const uint8_t k_panel_init[] = {
     0xE0, 15, 0x0F, 0x2A, 0x28, 0x08, 0x0E, 0x08, 0x54, 0xA9, 0x43, 0x0A, 0x0F, 0x00, 0x00, 0x00, 0x00,
     0xE1, 15, 0x00, 0x15, 0x17, 0x07, 0x11, 0x06, 0x2B, 0x56, 0x3C, 0x05, 0x10, 0x0F, 0x3F, 0x3F, 0x0F,
 };
-#endif
 
-#if !RLP_PANEL_ST7789
 static void lcd_send_panel_init(void) {
-    for (size_t i = 0; i + 1U < sizeof(k_panel_init); i += 2U + k_panel_init[i + 1U]) {
+    if (g_board.panel == RLP_PANEL_ST7789) return; /* Good with its defaults */
+    const bool st = g_board.panel == RLP_PANEL_ST7796;
+    const uint8_t *init = st ? k_init_st7796 : k_init_ili9341;
+    const size_t len = st ? sizeof(k_init_st7796) : sizeof(k_init_ili9341);
+    for (size_t i = 0; i + 1U < len; i += 2U + init[i + 1U]) {
         uint8_t buf[15]; /* DMA cannot read from flash */
-        memcpy(buf, &k_panel_init[i + 2U], k_panel_init[i + 1U]);
-        lcd_cmd_data(k_panel_init[i], buf, k_panel_init[i + 1U]);
+        memcpy(buf, &init[i + 2U], init[i + 1U]);
+        lcd_cmd_data(init[i], buf, init[i + 1U]);
     }
 }
-#endif
 
 static void lcd_set_window(int x1, int y1, int x2, int y2);
 
@@ -252,7 +251,6 @@ static bool lcd_bus_ok(int hz, int rounds) {
     return ok;
 }
 
-#if !RLP_PANEL_ST7789 && !RLP_PANEL_ST7796
 /* Time between two starts of the line counter. 0 = no believable answer */
 static uint32_t lcd_measure_refresh(void) {
     WORD_ALIGNED_ATTR uint8_t rx[4];
@@ -273,6 +271,7 @@ static uint32_t lcd_measure_refresh(void) {
 }
 
 static void lcd_boost_refresh(void) {
+    if (g_board.panel != RLP_PANEL_ILI9341) return;
     static const uint8_t kFast[2] = { 0x00, 0x10 }, kStandard[2] = { 0x00, 0x13 }; /* 119 and 100 Hz by the data sheet */
     uint8_t rate[2] = { kFast[0], kFast[1] };
     lcd_cmd_data(0xB1, rate, 2);
@@ -282,9 +281,6 @@ static void lcd_boost_refresh(void) {
     memcpy(rate, kStandard, 2);
     lcd_cmd_data(0xB1, rate, 2);
 }
-#else
-static void lcd_boost_refresh(void) {}
-#endif
 
 static void lcd_boost(void) {
     const esp_reset_reason_t why = esp_reset_reason();
@@ -346,7 +342,28 @@ void rlp_lcd_boost_str(char *out, size_t len) {
     else snprintf(out, len, "bus %u MHz", mhz);
 }
 
-esp_err_t rlp_lcd_init(uint8_t rotation, uint8_t brightness) {
+static void lcd_start_panel(uint8_t rotation) {
+    lcd_cmd(0x01);
+    vTaskDelay(pdMS_TO_TICKS(120));
+    s_panel_id = lcd_probe_id4();
+    lcd_send_panel_init();
+    lcd_cmd(0x11);
+    vTaskDelay(pdMS_TO_TICKS(120));
+    uint8_t pixfmt = 0x55;
+    lcd_cmd_data(0x3A, &pixfmt, 1);
+    lcd_send_inversion();
+    rlp_lcd_set_rotation(rotation);
+    lcd_cmd(0x29);
+    vTaskDelay(pdMS_TO_TICKS(20));
+}
+
+void rlp_lcd_restart_panel(void) {
+    if (!s_lcd) return;
+    s_write_hz = RLP_LCD_CLK_HZ;
+    lcd_start_panel(s_rotation);
+}
+
+esp_err_t rlp_lcd_init(uint8_t rotation, uint8_t brightness, bool boost) {
     if (!s_lock) s_lock = xSemaphoreCreateMutex();
     gpio_config_t dc_cfg = {
         .pin_bit_mask = (1ULL << RLP_LCD_PIN_DC),
@@ -382,22 +399,8 @@ esp_err_t rlp_lcd_init(uint8_t rotation, uint8_t brightness) {
     err = spi_bus_add_device(RLP_LCD_SPI_HOST, &devcfg, &s_lcd);
     if (err != ESP_OK) return err;
 
-    lcd_cmd(0x01);
-    vTaskDelay(pdMS_TO_TICKS(120));
-    s_panel_id = lcd_probe_id4();
-#if !RLP_PANEL_ST7789
-    lcd_send_panel_init();
-#endif
-
-    lcd_cmd(0x11);
-    vTaskDelay(pdMS_TO_TICKS(120));
-    uint8_t pixfmt = 0x55;
-    lcd_cmd_data(0x3A, &pixfmt, 1);
-    lcd_send_inversion();
-    rlp_lcd_set_rotation(rotation);
-    lcd_cmd(0x29);
-    vTaskDelay(pdMS_TO_TICKS(20));
-    lcd_boost(); /* While the light is off */
+    lcd_start_panel(rotation);
+    if (boost) lcd_boost(); /* While the light is off */
 
     ledc_timer_config_t tcfg = {
         .speed_mode = LEDC_LOW_SPEED_MODE,
@@ -406,37 +409,48 @@ esp_err_t rlp_lcd_init(uint8_t rotation, uint8_t brightness) {
         .freq_hz = 12000,
         .clk_cfg = LEDC_AUTO_CLK,
     };
-    gpio_hold_dis(RLP_TFT_BL_GPIO); /* See rlp_lcd_keep_light() */
     ledc_timer_config(&tcfg);
-    ledc_channel_config_t ccfg = {
-        .gpio_num = RLP_TFT_BL_GPIO,
-        .speed_mode = LEDC_LOW_SPEED_MODE,
-        .channel = LEDC_CHANNEL_0,
-        .timer_sel = LEDC_TIMER_0,
-        .duty = 0,
-        .hpoint = 0,
-    };
-    ledc_channel_config(&ccfg);
+    for (int i = 0; i < LIGHTS; ++i) {
+        if (g_board.light[i] < 0) continue;
+        gpio_hold_dis(g_board.light[i]); /* See rlp_lcd_keep_light() */
+        ledc_channel_config_t ccfg = {
+            .gpio_num = g_board.light[i],
+            .speed_mode = LEDC_LOW_SPEED_MODE,
+            .channel = (ledc_channel_t)(LEDC_CHANNEL_0 + i),
+            .timer_sel = LEDC_TIMER_0,
+            .duty = 0,
+            .hpoint = 0,
+        };
+        ledc_channel_config(&ccfg);
+    }
     rlp_lcd_set_brightness(brightness);
     rlp_lcd_fill_screen(0x0000);
     char speed[32];
     rlp_lcd_boost_str(speed, sizeof(speed));
     rlp_log_event(RLP_LOG_INFO, "lcd", "OK (ID4=0x%06lX BL=GPIO%d, %s)",
-                  (unsigned long)s_panel_id, RLP_TFT_BL_GPIO, speed);
+                  (unsigned long)s_panel_id, g_board.light[0], speed);
     return ESP_OK;
+}
+
+static void lcd_light(uint8_t duty) {
+    for (int i = 0; i < LIGHTS; ++i) {
+        if (g_board.light[i] < 0) continue;
+        ledc_set_duty(LEDC_LOW_SPEED_MODE, (ledc_channel_t)(LEDC_CHANNEL_0 + i), duty);
+        ledc_update_duty(LEDC_LOW_SPEED_MODE, (ledc_channel_t)(LEDC_CHANNEL_0 + i));
+    }
 }
 
 void rlp_lcd_set_brightness(uint8_t brightness) {
     s_brightness = brightness;
-    if (!s_sleeping) {
-        ledc_set_duty(LEDC_LOW_SPEED_MODE, LEDC_CHANNEL_0, brightness);
-        ledc_update_duty(LEDC_LOW_SPEED_MODE, LEDC_CHANNEL_0);
-    }
+    if (!s_sleeping) lcd_light(brightness);
 }
 
 void rlp_lcd_keep_light(void) {
-    ledc_stop(LEDC_LOW_SPEED_MODE, LEDC_CHANNEL_0, 1);
-    gpio_hold_en(RLP_TFT_BL_GPIO);
+    for (int i = 0; i < LIGHTS; ++i) {
+        if (g_board.light[i] < 0) continue;
+        ledc_stop(LEDC_LOW_SPEED_MODE, (ledc_channel_t)(LEDC_CHANNEL_0 + i), 1);
+        gpio_hold_en(g_board.light[i]);
+    }
 }
 
 uint8_t rlp_lcd_get_brightness(void) { return s_brightness; }
@@ -446,16 +460,14 @@ void rlp_lcd_set_sleep(bool sleep_on) {
     lcd_lock();
     s_sleeping = sleep_on;
     if (sleep_on) {
-        ledc_set_duty(LEDC_LOW_SPEED_MODE, LEDC_CHANNEL_0, 0);
-        ledc_update_duty(LEDC_LOW_SPEED_MODE, LEDC_CHANNEL_0);
+        lcd_light(0);
         lcd_cmd(0x28);
         lcd_cmd(0x10);
     } else {
         lcd_cmd(0x11);
         vTaskDelay(pdMS_TO_TICKS(100));
         lcd_cmd(0x29);
-        ledc_set_duty(LEDC_LOW_SPEED_MODE, LEDC_CHANNEL_0, s_brightness);
-        ledc_update_duty(LEDC_LOW_SPEED_MODE, LEDC_CHANNEL_0);
+        lcd_light(s_brightness);
     }
     lcd_unlock();
 }

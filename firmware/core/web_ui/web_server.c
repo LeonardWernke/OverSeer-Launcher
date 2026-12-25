@@ -38,6 +38,7 @@
 #include "hardware_manager/hardware_manager.h"
 #include "logging_manager/logging_manager.h"
 #include "network_manager/http_stream.h"
+#include "lwip/sockets.h"
 #include "network_manager/network_logic.h"
 #include "network_manager/network_manager.h"
 #include "mbedtls/platform_util.h"
@@ -91,13 +92,22 @@ static char              s_admin_pin[RLP_WEB_PIN_MAX + 1U] = "000000";
 static bool              s_custom_pin = false;
 static bool              s_pin_ready = false;
 static rlp_web_session_t s_sessions[RLP_MAX_SESSIONS];
-static uint8_t           s_auth_fails = 0;
-static int64_t           s_auth_lock_until_us = 0;
+static rlp_pin_guard_t   s_guard;
 
-static void set_fails(uint8_t n) {
-    if (n == s_auth_fails) return;
-    s_auth_fails = n;
-    rlp_sec_set_pin_fails(n);
+/* The device at the other end, as one number. 0: not known. */
+static uint32_t peer_of(httpd_req_t *req) {
+    struct sockaddr_storage a = {0};
+    socklen_t len = sizeof(a);
+    if (getpeername(httpd_req_to_sockfd(req), (struct sockaddr *)&a, &len) != 0) return 0;
+    if (a.ss_family == AF_INET) return ((const struct sockaddr_in *)&a)->sin_addr.s_addr;
+#if CONFIG_LWIP_IPV6
+    if (a.ss_family == AF_INET6) {
+        uint32_t w[4];
+        memcpy(w, &((const struct sockaddr_in6 *)&a)->sin6_addr, sizeof(w));
+        return w[0] ^ w[1] ^ w[2] ^ w[3];
+    }
+#endif
+    return 0;
 }
 
 static void load_or_gen_pin(void) {
@@ -156,14 +166,13 @@ void rlp_web_init_pin(void) {
     load_or_gen_pin();
     session_take_back();
     /* A restart does not shorten the wait: it starts again. */
-    s_auth_fails = rlp_sec_get_pin_fails();
-    s_auth_lock_until_us = esp_timer_get_time() + (int64_t)rlp_netl_lock_s(s_auth_fails) * 1000000LL;
+    rlp_pin_start(&s_guard, rlp_sec_get_pin_fails(), esp_timer_get_time());
 }
 /* The owner changed the PIN, at the board or signed in: also the way out of a long wait. */
 void rlp_web_reload_pin(void) {
     load_or_gen_pin();
-    set_fails(0);
-    s_auth_lock_until_us = 0;
+    if (s_guard.all != 0U) rlp_sec_set_pin_fails(0);
+    rlp_pin_start(&s_guard, 0, 0);
 }
 void rlp_web_vault_opened(void) { load_or_gen_pin(); }
 void rlp_web_forget_secrets(void) {
@@ -358,8 +367,9 @@ static void send_auth_wait(httpd_req_t *req, uint32_t s) {
 
 static esp_err_t h_auth(httpd_req_t *req) {
     int64_t now = esp_timer_get_time();
-    if (now < s_auth_lock_until_us) {
-        send_auth_wait(req, (uint32_t)((s_auth_lock_until_us - now) / 1000000LL) + 1U);
+    const uint32_t who = peer_of(req), wait = rlp_pin_wait_s(&s_guard, who, now);
+    if (wait > 0U) {
+        send_auth_wait(req, wait);
         return ESP_OK;
     }
     char *body = read_body(req, 128, NULL);
@@ -372,12 +382,13 @@ static esp_err_t h_auth(httpd_req_t *req) {
     if (!ct_eq(pin, s_admin_pin)) {
         if (root) cJSON_Delete(root);
         /* Longer after each further wrong PIN, until a right one or a new PIN */
-        if (s_auth_fails < UINT8_MAX) set_fails((uint8_t)(s_auth_fails + 1U));
-        const uint32_t wait_s = rlp_netl_lock_s(s_auth_fails);
+        const uint8_t before = s_guard.all;
+        const uint32_t wait_s = rlp_pin_wrong(&s_guard, who, now);
+        if (s_guard.all != before) rlp_sec_set_pin_fails(s_guard.all);
         if (wait_s > 0U) {
-            s_auth_lock_until_us = now + (int64_t)wait_s * 1000000LL;
-            rlp_log_event(RLP_LOG_WARN, "web", "Web page locked for %lu s after %u wrong PINs",
-                          (unsigned long)wait_s, (unsigned)s_auth_fails);
+            const bool everybody = s_guard.all_until_us > now;
+            rlp_log_event(RLP_LOG_WARN, "web", "Wrong PINs: sign-in locked for %lu s for %s", (unsigned long)wait_s,
+                          everybody ? "everybody" : "one device");
             send_auth_wait(req, wait_s);
         } else {
             send_json(req, "{\"ok\":false,\"msg\":\"Invalid PIN\"}", 401);
@@ -386,7 +397,8 @@ static esp_err_t h_auth(httpd_req_t *req) {
     }
     if (root) cJSON_Delete(root);
 
-    set_fails(0);
+    if (s_guard.all != 0U) rlp_sec_set_pin_fails(0);
+    rlp_pin_right(&s_guard, who);
     int slot = 0;
     for (int i = 0; i < RLP_MAX_SESSIONS; ++i) {
         if (!s_sessions[i].active) { slot = i; break; }
@@ -485,7 +497,10 @@ static esp_err_t h_status(httpd_req_t *req) {
     rlp_inst_status_t ins; rlp_inst_get_status(&ins);
 
     cJSON_AddNumberToObject(root, "build", fw->build_number);
-    cJSON_AddStringToObject(root, "board", hw->hw_id);
+    cJSON_AddStringToObject(root, "commit", rlp_build_commit());
+    cJSON_AddBoolToObject(root, "vault", rlp_vault_on()); /* While this page runs it is open */
+    cJSON_AddNumberToObject(root, "vaultIdle", rlp_pref_get(RLP_PREF_VAULT_IDLE));
+    cJSON_AddStringToObject(root, "board", g_board.id);
     cJSON_AddNumberToObject(root, "rev", hw->chip_revision);
     cJSON_AddNumberToObject(root, "heap", rep->free_heap_bytes);
     cJSON_AddNumberToObject(root, "minHeap", rep->min_heap_bytes);
@@ -516,11 +531,12 @@ static esp_err_t h_status(httpd_req_t *req) {
     cJSON_AddBoolToObject(root, "customPin", s_custom_pin);
     cJSON_AddBoolToObject(root, "allowUnsigned", rlp_sec_get_allow_unsigned_apps());
     /* The page looks through the app catalog by itself and has to know what fits this board. */
-    static const char *const kWords[] = { RLP_CATALOG_WORDS };
-    cJSON_AddStringToObject(root, "catalog", RLP_CATALOG);
-    cJSON_AddItemToObject(root, "words", cJSON_CreateStringArray(kWords, (int)(sizeof(kWords) / sizeof(kWords[0]))));
+    int words = 0;
+    while (words < (int)(sizeof(g_board.words) / sizeof(g_board.words[0])) && g_board.words[words]) words++;
+    cJSON_AddStringToObject(root, "catalog", g_board.catalog);
+    cJSON_AddItemToObject(root, "words", cJSON_CreateStringArray(g_board.words, words));
     cJSON_AddNumberToObject(root, "space", RLP_SPACE_SIZE);
-    cJSON_AddBoolToObject(root, "swap", RLP_HAS_APP_FIX != 0);
+    cJSON_AddBoolToObject(root, "swap", RLP_BOARD_TUNED);
     cJSON_AddBoolToObject(root, "privateMac", rlp_pref_get(RLP_PREF_PRIVATE_MAC) != 0U);
     cJSON_AddBoolToObject(root, "autoClock", rlp_pref_get(RLP_PREF_AUTO_CLOCK) != 0U);
     cJSON_AddBoolToObject(root, "startEye", rlp_pref_get(RLP_PREF_START_EYE) != 0U);
@@ -529,6 +545,7 @@ static esp_err_t h_status(httpd_req_t *req) {
     cJSON_AddBoolToObject(root, "rgb", RLP_HAS_RGB);
     cJSON_AddBoolToObject(root, "appLed", rlp_pref_get(RLP_PREF_APP_LED) != 0U);
     cJSON_AddNumberToObject(root, "appMon", rlp_pref_get(RLP_PREF_APP_MON));
+    cJSON_AddNumberToObject(root, "appTouch", rlp_pref_get(RLP_PREF_APP_TOUCH));
     cJSON_AddBoolToObject(root, "keepApps", rlp_pref_get(RLP_PREF_KEEP_APPS) != 0U);
     cJSON_AddBoolToObject(root, "sdOk", st->sd_ok);
 
@@ -877,7 +894,7 @@ static esp_err_t h_settings(httpd_req_t *req) {
     static const struct { const char *key; rlp_pref_t pref; } kFlags[] = {
         { "keepApps", RLP_PREF_KEEP_APPS }, { "startEye", RLP_PREF_START_EYE },
         { "appWifi", RLP_PREF_APP_WIFI }, { "appBt", RLP_PREF_APP_BT },
-        { "appLed", RLP_PREF_APP_LED },
+        { "appLed", RLP_PREF_APP_LED }, { "appTouch", RLP_PREF_APP_TOUCH },
     };
     for (size_t i = 0; i < sizeof(kFlags) / sizeof(kFlags[0]); ++i) {
         it = cJSON_GetObjectItem(root, kFlags[i].key);
@@ -1074,6 +1091,16 @@ static esp_err_t h_system(httpd_req_t *req) {
         send_json(req, "{\"ok\":true,\"msg\":\"Rebooting into Safe Mode\"}", 200);
         vTaskDelay(pdMS_TO_TICKS(200));
         rlp_sys_request_safe_mode("web_ui");
+    } else if (strcmp(a, "vault_lock") == 0) {
+        if (!rlp_vault_on()) {
+            send_json(req, "{\"ok\":false,\"msg\":\"The vault is off\"}", 400);
+        } else if (!rlp_update_claim_op(RLP_FLASH_OP_SWITCH)) {
+            send_json(req, "{\"ok\":false,\"msg\":\"Wait for the current job\"}", 409);
+        } else {
+            send_json(req, "{\"ok\":true,\"msg\":\"Locking\"}", 200);
+            vTaskDelay(pdMS_TO_TICKS(200));
+            rlp_sys_safe_restart("vault locked"); /* It is locked after every start */
+        }
     } else if (strcmp(a, "reboot") == 0) {
         send_json(req, "{\"ok\":true,\"msg\":\"Rebooting\"}", 200);
         session_keep(find_valid_session(req, true));
@@ -1566,7 +1593,7 @@ static esp_err_t h_app_status(httpd_req_t *req) {
         cJSON_AddNumberToObject(root, "netPort", RLP_NET_PORT);
     }
     cJSON_AddBoolToObject(root, "mon", app_name[0] != '\0' && rlp_inst_app_has_monitor());
-    cJSON_AddBoolToObject(root, "swap", RLP_HAS_APP_FIX != 0);
+    cJSON_AddBoolToObject(root, "swap", RLP_BOARD_TUNED);
     rlp_inst_origin_t from;
     memset(&from, 0, sizeof(from));
     if (rlp_inst_app_origin(&from)) {

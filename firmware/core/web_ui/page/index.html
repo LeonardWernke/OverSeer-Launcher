@@ -80,7 +80,7 @@ pre{margin:0 0 10px;font:12px/1.5 var(--mono);white-space:pre-wrap;word-break:br
 #off{background:#92400e;color:#fff;text-align:center;padding:6px 12px;font-size:14px}
 #toast{position:fixed;z-index:9;left:50%;bottom:18px;transform:translateX(-50%);max-width:92vw;background:var(--sf);border:1px solid var(--ac);padding:10px 16px}
 #toast.er{border-color:var(--er)}
-#cv,#ucv{display:block;width:100%;max-width:640px;height:auto;margin:0 auto 10px;image-rendering:pixelated;touch-action:none;border:1px solid var(--bd);background:#000}#cv.up,#ucv.up{max-width:360px}#cv.on{cursor:pointer}
+#cv,#ucv{display:block;width:100%;max-width:640px;height:auto;margin:0 auto 10px;image-rendering:pixelated;touch-action:none;border:1px solid var(--bd);background:#000}#cv.up,#ucv.up{max-width:360px}#cv.on,#ucv.on{cursor:pointer}
 dialog{width:min(92vw,420px);background:var(--sf);color:var(--tx);border:1px solid var(--ac);padding:18px}
 dialog::backdrop{background:#000a}dialog .bs{justify-content:flex-end;margin-top:14px}
 </style>
@@ -95,7 +95,7 @@ dialog::backdrop{background:#000a}dialog .bs{justify-content:flex-end;margin-top
 
 <main class="in">
 <div id="run" class="c" role="status" hidden><h2 id="rname"></h2><p id="rtext"></p><div class="bs"><a class="b a" id="rlink" target="_blank" rel="noopener noreferrer">Open the app's web page</a><a class="b" id="rlive" target="_blank" rel="noopener noreferrer">Live screen (OverSeer Link apps)</a><a class="b a" id="rnet" target="_blank" rel="noopener noreferrer" hidden>Show the screen over Wi-Fi</a><button class="b" id="rmon" hidden>Show the screen over USB</button></div>
-<p class="mu" id="rnett" hidden>Over Wi-Fi: the app must be in the same network as this device. If the address does not open, wait until the app is connected, or look up its new address in the router. Everybody who has the address can watch and end the app. It is not encrypted.</p>
+<p class="mu" id="rnett" hidden>Over Wi-Fi: the app must be in the same network as this device. If the address does not open, wait until the app is connected, or look up its new address in the router. Everybody who has the address can watch and end the app. The picture is encrypted.</p>
 <p class="mu" id="rnomon" hidden>This app was installed without the monitor, so its screen cannot be shown over USB. Turn on Settings &gt; Apps &gt; Monitor in new apps, then install the app again.</p>
 <h3>Back to OverSeer</h3><div class="bs"><a class="b" id="rback" target="_blank" rel="noopener noreferrer">Over Wi-Fi</a><button class="b" id="rusb" hidden>Over the USB cable</button><button class="b" id="rhide">Hide</button></div><p class="mu">The app must be in the same Wi-Fi. Its live screen and the way back over Wi-Fi exist only in apps built with OverSeer Link. With any other app, press RESET<span id="rusbt" hidden>, or use the cable if the board is plugged into this computer</span>. This page connects again by itself when OverSeer is back.</p></div>
 <div id="eye" class="eye" aria-hidden="true"><pre></pre><pre></pre><pre></pre></div>
@@ -212,7 +212,9 @@ dialog::backdrop{background:#000a}dialog .bs{justify-content:flex-end;margin-top
 <div id="amonl"><label class="k"><input id="amon" type="checkbox">Monitor in new apps</label>
 <p class="mu">Adds a small program to each app you install from now on. It shows the screen of the app over USB, and holding BOOT for 4 seconds ends the app. New, tried with few apps: if an app does not start, turn this off and install it again.</p>
 <label class="k"><input id="anet" type="checkbox">Also over the Wi-Fi of the app</label>
-<p class="mu">Works with many apps made with Arduino that join your Wi-Fi. Others get the monitor over USB only. The link is on the page after Start. The picture is not encrypted.</p></div>
+<p class="mu">Works with many apps made with Arduino that join your Wi-Fi. Others get the monitor over USB only. The link is on the page after Start. The picture is encrypted.</p>
+<label class="k"><input id="atou" type="checkbox">Touch in the browser</label>
+<p class="mu">For new apps with the monitor. Whoever sees the picture can then use the app, too. New: does not work with every app.</p></div>
 <button class="b a" id="asave">Save</button></div>
 <div class="c"><h2>Privacy</h2>
 <label class="k"><input id="pmac" type="checkbox">Private Wi-Fi address</label>
@@ -227,7 +229,7 @@ dialog::backdrop{background:#000a}dialog .bs{justify-content:flex-end;margin-top
 
 <section id="t-system" hidden>
 <div class="c"><h2>Status</h2><div class="g" id="stat"></div>
-<div class="bs"><button class="b" id="reboot">Restart</button><button class="b" id="diag">Download report</button></div></div>
+<div class="bs"><button class="b" id="vlock" hidden>Lock the vault</button><button class="b" id="reboot">Restart</button><button class="b" id="diag">Download report</button></div></div>
 <div class="c" id="dcard"><h2>Lock and self-destruct</h2>
 <p id="dstat">-</p>
 <p class="mu" id="dnote" hidden>Erasing from here is off. Turn it on at the screen: Settings &gt; Advanced &gt; Lock, self-destruct.</p>
@@ -308,8 +310,8 @@ document.querySelectorAll("#tabs button").forEach(b=>b.onclick=()=>{go(b.dataset
 
 /* ---- status ---- */
 function theme(t){const s=document.documentElement.style;for(const[k,v]of[["--bg",t.bg],["--sf",t.surface],["--ac",t.accent],["--tx",t.text]])s.setProperty(k,v);const lit=c=>{const n=parseInt(c.slice(1),16);return(n>>16)*.3+(n>>8&255)*.59+(n&255)*.11>120};s.setProperty("--on",lit(t.accent)?"#081018":"#fff");s.colorScheme=lit(t.surface)?"light":"dark"}
-function fill(d){$("br").value=d.brightness;bright();$("bigm").checked=!!d.bigMode;$("auto").checked=!!d.repo.autoCheck;$("pmac").checked=!!d.privateMac;$("aclk").checked=!!d.autoClock;$("awf").checked=!!d.appWifi;$("abt").checked=!!d.appBt;$("seye").checked=!!d.startEye;$("aled").checked=!!d.appLed;show("aledl",d.rgb);show("awfl",d.swap);show("abtl",d.swap);$("kapp").checked=!!d.keepApps;$("amon").checked=!!d.appMon;$("anet").checked=d.appMon==2;show("amonl",d.swap);$("cbg").value=d.theme.bg;$("csf").value=d.theme.surface;$("cac").value=d.theme.accent;$("ctx").value=d.theme.text;$("go").value=d.repo.owner;$("gr").value=d.repo.repo;$("gb").value=d.repo.branch;$("gc").value=d.repo.channel;filled=true}
-function stats(d){const g=$("stat"),rows=[["Health",d.health],["Launcher","v"+d.version+" (build "+d.build+")"],["Launcher slot",d.otaUsedPct+"% of "+size(d.otaSizeBytes)],["Free memory",size(d.heap)+", lowest "+size(d.minHeap)],["Running for",span(d.uptime)],["Starts",d.bootCount+(d.fails?", "+d.fails+" failed":"")],["SD card",d.sdOk?"Ready":"Not found"],["Unsigned apps",d.allowUnsigned?"On":"Off"]];g.replaceChildren(...rows.map(r=>{const e=el("div");e.append(el("small","",r[0]),r[1]);return e}))}
+function fill(d){$("br").value=d.brightness;bright();$("bigm").checked=!!d.bigMode;$("auto").checked=!!d.repo.autoCheck;$("pmac").checked=!!d.privateMac;$("aclk").checked=!!d.autoClock;$("awf").checked=!!d.appWifi;$("abt").checked=!!d.appBt;$("seye").checked=!!d.startEye;$("aled").checked=!!d.appLed;show("aledl",d.rgb);show("awfl",d.swap);show("abtl",d.swap);$("kapp").checked=!!d.keepApps;$("amon").checked=!!d.appMon;$("anet").checked=d.appMon==2;$("atou").checked=!!d.appTouch;show("amonl",d.swap);$("cbg").value=d.theme.bg;$("csf").value=d.theme.surface;$("cac").value=d.theme.accent;$("ctx").value=d.theme.text;$("go").value=d.repo.owner;$("gr").value=d.repo.repo;$("gb").value=d.repo.branch;$("gc").value=d.repo.channel;filled=true}
+function stats(d){show("vlock",d.vault);const g=$("stat"),rows=[["Health",d.health],["Launcher","v"+d.version+" (build "+d.build+", "+d.commit+")"],["Launcher slot",d.otaUsedPct+"% of "+size(d.otaSizeBytes)],["Free memory",size(d.heap)+", lowest "+size(d.minHeap)],["Running for",span(d.uptime)],["Starts",d.bootCount+(d.fails?", "+d.fails+" failed":"")],["SD card",d.sdOk?"Ready":"Not found"],["Secrets vault",d.vault?"On, open"+(d.vaultIdle?"; locks after "+d.vaultIdle+" min without use":""):"Off"],["Unsigned apps",d.allowUnsigned?"On":"Off"]];g.replaceChildren(...rows.map(r=>{const e=el("div");e.append(el("small","",r[0]),r[1]);return e}))}
 let blocked=false;async function poll(){const d=await api("/api/status");if(d.down)return;if(d.theme)theme(d.theme);if(d.locked){signOut("Your session ended. Enter the PIN again.");view();return}blocked=!!d.boardLocked;show("blk",blocked);show("secs",!blocked);show("tabs",!blocked);if(blocked){text("net","Locked");destruct(d.destruct);show("bfire",!!d.destruct.remote);show("edit",false);$("etext").value="";filled=false;last=null;return}last=d;if(!filled)fill(d);
 text("net",d.wifiConnected?d.ip+" "+signal(d.rssi):"Hotspot");if(d.safeMode)text("net","Safe mode");syncPicks();
 text("wnow",d.wifiConnected?d.ssid:"Not connected");text("winfo",d.wifiConnected?"Address "+d.ip+"  Signal "+signal(d.rssi)+" "+d.rssi+" dBm":"You are using the board's hotspot.");show("wdisc",d.wifiConnected);
@@ -482,11 +484,12 @@ on("psave",async()=>{const v=$("npin").value.trim();if(!/^\d{6,12}$/.test(v)){to
 on("prand",async()=>{const j=await act("/api/settings",{clearWebPin:1});if(j.ok)signOut("The board shows the new PIN.")});
 on("weboff",async()=>{if(await ask("Turn off web access?","You can turn it on again only at the board.",{ok:"Turn off",danger:1}))await act("/api/settings",{webUi:0},"Web access is off")});
 on("prsave",()=>set({privateMac:+$("pmac").checked,autoClock:+$("aclk").checked,appWifi:+$("awf").checked,appBt:+$("abt").checked,startEye:+$("seye").checked,appLed:+$("aled").checked}));
-on("asave",()=>set({keepApps:+$("kapp").checked,appMon:$("anet").checked?2:+$("amon").checked}));
+on("asave",()=>set({keepApps:+$("kapp").checked,appMon:$("anet").checked?2:+$("amon").checked,appTouch:+$("atou").checked}));
 on("clogs",async()=>{if(await ask("Clear logs?","Deletes the logs, update history and last report.",{ok:"Clear",danger:1}))await sys("clear_logs","Logs cleared")});
 
 /* ---- system ---- */
 async function sys(a,m){return act("/api/system",{action:a},m)}
+on("vlock",async()=>{if(await ask("Lock the vault?","The board restarts. Wi-Fi and this page stay off until somebody enters the passphrase at the board.",{ok:"Lock",danger:1}))await sys("vault_lock","Locking...")});
 on("reboot",async()=>{if(await ask("Restart the board?","",{ok:"Restart"}))await sys("reboot","Restarting...")});
 async function code(op,title,body,ok){const c=await ask(title,body,{value:"",label:"Code",type:"password",mode:"numeric",max:12,ok});if(!c)return;const j=await act("/api/destruct",{op,code:c});if(j.msg&&j.msg.startsWith("Auth required"))signOut("Please enter the PIN again.");else if(j.ok)await poll();return j}
 on("dchk",async()=>{if(owner){const j=await act("/api/destruct",{op:"checkin"});if(j.ok){await poll();return}owner=false}await code("checkin","Check in","Enter your code to reset the timer. This page asks only once until you sign out.","Check in")});
@@ -568,7 +571,7 @@ catch(e){lvAll=true;usbAgain();text("lvm","No picture. If an app runs on the boa
 (async function lv(){const ms=await live();if(ms&&!lvQ.length)await new Promise(r=>{lvWake=r;setTimeout(r,ms)});lvWake=()=>{};setTimeout(lv,0)})();
 
 /*MONITOR_JS*/
-let usb=null;function usbShown(on){show("ugo",!on);for(const i of["ustop","uhome","uway","ucv"])show(i,on)}
+let usb=null;monTouch($("ucv"),()=>usb);function usbShown(on){show("ugo",!on);for(const i of["ustop","uhome","uway","ucv"])show(i,on);$("ucv").classList.remove("on")}
 /* The board's own port if the browser knows it already, else its list of USB ports. Whoever closes the list
    has no cable here, and is not asked again. */
 async function usbPort(){if(!navigator.serial)return null;const l=(await navigator.serial.getPorts()).filter(p=>[0x1A86,0x10C4].includes(p.getInfo().usbVendorId));if(l.length==1)return l[0];if(ss.getItem("nousb"))return null;try{return await navigator.serial.requestPort({filters:[{usbVendorId:0x1A86},{usbVendorId:0x10C4}]})}catch(e){ss.setItem("nousb","1");return null}}

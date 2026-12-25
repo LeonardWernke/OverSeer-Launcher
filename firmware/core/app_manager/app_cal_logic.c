@@ -175,3 +175,16 @@ rlp_cal_err_t rlp_cal_add(const rlp_cal_io_t *io, const char *text, size_t len) 
     }
     return more == 0U || set_fat(&f, last, more) ? RLP_CAL_OK : RLP_CAL_IO;
 }
+
+bool rlp_cal_touch(const uint16_t cal[4], bool inv_x, bool inv_y, bool swap, bool flipped, uint32_t out[2]) {
+    static const int32_t kSide[2] = { 320, 240 };
+    const bool inv[2] = { inv_x != flipped, inv_y != flipped };
+    for (int i = 0; i < 2; ++i) {
+        const int32_t lo = cal[2 * i], hi = cal[2 * i + 1];
+        if (hi > 4095 || hi <= lo + 200) return false;
+        const int32_t step = (hi - lo) * 256 / kSide[i];
+        out[i] = (uint32_t)(inv[i] ? hi : lo) | (uint32_t)(inv[i] ? -step : step) << 16;
+    }
+    if (swap) out[0] |= 0x8000U;
+    return true;
+}

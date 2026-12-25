@@ -13,6 +13,7 @@
 #include "hardware_manager/hardware_manager.h"
 #include "logging_manager/logging_manager.h"
 #include "network_manager/network_manager.h"
+#include "pad.h"
 #include "rlp_brand.h"
 #include "app_manager/app_prefs.h"
 #include "system_manager/clock.h"
@@ -20,6 +21,7 @@
 #include "system_manager/system_manager.h"
 #include "touchscreen/xpt2046_driver.h"
 #include "ui_text.h"
+#include "storage_manager/storage_manager.h"
 #include "vault/vault_board.h"
 #include "update_manager/update_manager.h"
 #include "web_ui/web_server.h"
@@ -948,6 +950,13 @@ static void on_rec_bkp_restore(lv_event_t *e) {
     }
 }
 
+static void on_rec_erase(lv_event_t *e) {
+    if (!ui_at_board()) return;
+    if (!ui_confirm_tap(e, UI_DANGER_BG, UI_DANGER_FG, "Tap again: erase all", "Settings, passwords, vault are lost")) return;
+    if (rlp_storage_erase_settings() == ESP_OK) rlp_sys_safe_restart("settings erased");
+    ui_show_toast("Could not erase");
+}
+
 static void on_rec_rollback(lv_event_t *e) {
     if (!ui_confirm_tap(e, UI_DANGER_BG, UI_DANGER_FG, "Tap again", "Restores previous version")) return;
     const rlp_ota_status_t *ota = rlp_update_get_status();
@@ -983,7 +992,8 @@ void ui_render_recovery(void) {
                    bs->prev_good_version[0] ? bs->prev_good_version : "-");
 
     lv_coord_t bh = ui_btn_h();
-    bool has_bkp = rlp_launcher_bkp_has_any();
+    const bool damaged = rlp_storage_get_info()->nvs_damaged; /* The list of copies is in there, too */
+    bool has_bkp = damaged || rlp_launcher_bkp_has_any();
     lv_coord_t log_y = 38;
     lv_coord_t bkp_h = has_bkp ? (bh + UI_GAP) : 0;
     lv_coord_t log_h = ch - log_y - bh - UI_GAP - bkp_h - 4;
@@ -1008,7 +1018,9 @@ void ui_render_recovery(void) {
     }
 
     lv_coord_t by = ch - bh - 4;
-    if (has_bkp) {
+    if (damaged) {
+        ui_btn_danger(body, 0, by - bh - UI_GAP, cw, bh, "Erase settings", on_rec_erase, NULL);
+    } else if (has_bkp) {
         ui_btn_surface(body, 0, by - bh - UI_GAP, cw, bh, "Restore launcher backup",
                        on_rec_bkp_restore, NULL);
     }
@@ -1268,7 +1280,15 @@ static void screen_sleep(void) {
 /* The self-destruct, lock and vault screens only listen to the board itself. */
 bool ui_live_input_ok(void) { return g_view != RLP_VIEW_DESTRUCT && g_view != RLP_VIEW_VAULT; }
 
-void ui_live_key(uint8_t key) {
+bool ui_screen_asleep(void) { return screen_asleep(); }
+
+static lv_obj_t *open_field(void) {
+    return g_kb && !lv_obj_has_flag(g_kb, LV_OBJ_FLAG_HIDDEN) ? lv_keyboard_get_textarea(g_kb) : NULL;
+}
+
+bool ui_text_open(void) { return open_field() != NULL; }
+
+static void type_key(uint8_t key, bool web) {
     if (screen_asleep()) {
         screen_wake();
         ui_note_activity();
@@ -1276,19 +1296,22 @@ void ui_live_key(uint8_t key) {
     }
     ui_note_activity();
     ui_autostart_cancel();
-    if (!ui_live_input_ok()) return;
+    if (web && !ui_live_input_ok()) return;
     const bool kb = g_kb && !lv_obj_has_flag(g_kb, LV_OBJ_FLAG_HIDDEN);
     if (key == 27U) {
         if (kb) lv_event_send(g_kb, LV_EVENT_CANCEL, NULL);
         else on_back(NULL);
         return;
     }
-    lv_obj_t *ta = kb ? lv_keyboard_get_textarea(g_kb) : NULL;
+    lv_obj_t *ta = open_field();
     if (!ta) return;
     if (key == 13U) lv_event_send(g_kb, LV_EVENT_READY, NULL);
     else if (key == 8U) lv_textarea_del_char(ta);
     else lv_textarea_add_char(ta, key);
 }
+
+void ui_live_key(uint8_t key) { type_key(key, true); }
+void ui_key(uint8_t key) { type_key(key, false); }
 
 static bool any_job_busy(void) {
     rlp_gh_status_t gs;
@@ -1331,7 +1354,7 @@ void rlp_app_ui_tick(void) {
     uint32_t now = lv_tick_get();
 
     /* Touch tracking for sleep, wake-swallow and autostart cancel. */
-    bool touched = rlp_touch_is_down() || rlp_live_is_down();
+    bool touched = rlp_touch_is_down() || rlp_live_is_down() || rlp_pad_is_down();
     /* LVGL sees a touch before this function does. So the guard is there as long as the display is off. */
     if (!s_wake_eat_touch) {
         if (!screen_asleep()) remove_wake_guard();
@@ -1373,6 +1396,9 @@ void rlp_app_ui_tick(void) {
         s_dimmed = false;
         s_boot_held = true;
         s_boot_hold_blocked = true;
+    } else if (rlp_pad_has_button()) {
+        s_boot_held = false;
+        s_boot_hold_blocked = false;
     } else if (!btn_down) {
         /* A short press is the off switch of the display, and so the quick way to lock it. */
         if (s_boot_held && !s_boot_hold_blocked && (uint32_t)(now - s_boot_hold_start) < 1000U &&

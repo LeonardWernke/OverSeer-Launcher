@@ -2,19 +2,32 @@
    tested by tests/test_page_monitor.js. The other side is monitor/monitor.c. ---- */
 const MON_BAUD=921600;
 /* Finds the packets in the stream. Whatever else the app prints is skipped. */
-class MonReader{constructor(row,state){this.b=new Uint8Array(0);this.row=row;this.state=state;this.good=0}
+class MonReader{constructor(row,state){this.touch=false;this.b=new Uint8Array(0);this.row=row;this.state=state;this.good=0}
 push(d){const b=new Uint8Array(this.b.length+d.length);b.set(this.b);b.set(d,this.b.length);let i=0;for(;;){while(i<b.length&&!(b[i]==0xA5&&(i+1==b.length||b[i+1]==0x5A)))i++;if(b.length-i<8)break;const t=b[i+2],n=b[i+4]|b[i+5]<<8;if((t!=82&&t!=83)||n>1000||!n){i++;continue}if(b.length-i<n+8)break;
 let x=0,y=0;for(let k=i+2;k<i+6+n;k++){x=(x+b[k])%255;y=(y+x)%255}if(x!=b[i+6+n]||y!=b[i+7+n]){i++;continue}
-const p=b.subarray(i+6,i+6+n);this.good++;if(t==83){if(n>=4)this.state({version:p[0],wide:!!p[2],busy:!!p[3]})}else{const r=monRow(b[i+3],p);if(r)this.row(r)}i+=n+8}this.b=b.slice(i)}}
+const p=b.subarray(i+6,i+6+n);this.good++;if(t==83){if(n>=4){this.touch=!!p[4];this.state({version:p[0],wide:!!p[2],busy:!!p[3],touch:this.touch})}}else{const r=monRow(b[i+3],p);if(r)this.row(r)}i+=n+8}this.b=b.slice(i)}}
 /* One row as RGBA, or null. The colours are packed in runs, as in live_logic.c. */
 function monRow(y,p){const wide=!!(p[0]&1),w=wide?320:240,h=wide?240:320,px=new Uint8ClampedArray(w*4);y|=(p[0]&2)<<7;let i=1,o=0;if(y>=h)return null;while(i<p.length){const k=p[i++],same=k<128,n=same?k+1:k-127;if(o+n*4>px.length||i+(same?2:n*2)>p.length)return null;for(let j=0;j<n;j++){const a=same?i:i+j*2,c=p[a]<<8|p[a+1];px[o++]=(c>>11)*255/31;px[o++]=(c>>5&63)*255/63;px[o++]=(c&31)*255/31;px[o++]=255}i+=same?2:n*2}return o==px.length?{y,w,h,px}:null}
 /* Draws on a canvas. say(text) tells how it goes. */
-function monView(cv,say){const g=cv.getContext("2d");let w=0;return new MonReader(r=>{if(r.w!=w){w=cv.width=r.w;cv.height=r.h;cv.classList.toggle("up",r.h>r.w)}g.putImageData(new ImageData(r.px,r.w,1),0,r.y)},s=>say(s.busy?"The app keeps the display busy: the picture comes slowly.":"Live."))}
+function monView(cv,say){const g=cv.getContext("2d");let w=0;return new MonReader(r=>{if(r.w!=w){w=cv.width=r.w;cv.height=r.h;cv.classList.toggle("up",r.h>r.w)}g.putImageData(new ImageData(r.px,r.w,1),0,r.y)},s=>{cv.classList.toggle("on",s.touch);say(s.busy?"The app keeps the display busy: the picture comes slowly.":s.touch?"Live. Tap the picture to use the app.":"Live.")})}
+/* A finger or the mouse on the picture. link() gives {send,view} or null. send() may take a while: only the newest
+   position waits meanwhile, but no tap gets lost. The app looks from time to time, so a tap lasts 100 ms at least.
+   While the finger rests, the position goes out again and again: without that the monitor lifts it. */
+const monFinger=(x,y,down)=>{const v=x|y<<9|down<<18;return[116,128|v&127,128|v>>7&127,128|v>>14]};
+function monTouch(cv,link){let at=null,id=null,timer,busy=false,q=[],free=0;
+const pos=e=>{const r=cv.getBoundingClientRect(),W=cv.clientWidth,H=cv.clientHeight,s=Math.min(W/cv.width,H/cv.height),f=(v,o,len,m)=>Math.max(0,Math.min(m-1,Math.floor((v-o-(len-m*s)/2)/s)));return[f(e.clientX,r.left+cv.clientLeft,W,cv.width),f(e.clientY,r.top+cv.clientTop,H,cv.height)]};
+const run=async()=>{if(busy)return;busy=true;while(q.length){const n=q[0];if(n[0]!=1){const w=free-performance.now();if(w>0)await monWait(w)}q.shift();const l=link();if(!l){q=[];break}try{await l.send(monFinger(n[1],n[2],n[0]?1:0))}catch(e){}if(n[0]!=1)free=performance.now()+(n[0]?100:60)}busy=false};
+/* 2: down, 1: still down, 0: up */
+const push=k=>{const l=q[q.length-1];if(k==1&&l&&l[0]==1)q.pop();q.push([k,...at]);run()};
+const up=e=>{if(!at||e&&e.pointerId!=id)return;clearInterval(timer);push(0);at=null};
+cv.addEventListener("pointerdown",e=>{const l=link();if(e.button||at||!l||!l.view.touch)return;e.preventDefault();id=e.pointerId;cv.setPointerCapture(id);at=pos(e);push(2);timer=setInterval(()=>push(1),400)});
+cv.addEventListener("pointermove",e=>{if(!at||e.pointerId!=id)return;const p=pos(e);if(p[0]!=at[0]||p[1]!=at[1]){at=p;push(1)}});
+cv.addEventListener("pointerup",up);cv.addEventListener("pointercancel",up)}
 const monWait=ms=>new Promise(r=>setTimeout(r,ms));
-/* The port of the board, straight in the browser (Web Serial). Returns {send,close,quiet}, throws if it does not open.
+/* The port of the board, straight in the browser (Web Serial). Returns {send,close,quiet,view}, throws if it does not open.
    A silent app is called again and again: it may just start, or start anew. say(text) tells when that lasts long. */
 async function monOpen(port,view,ended,say=()=>{}){await port.open({baudRate:MON_BAUD,bufferSize:65536});let on=true,wr,rd,timer,seen=view.good,heard=0,called=performance.now(),tries=0;
-const send=c=>wr.write(new TextEncoder().encode(c)).catch(()=>{}),call=async()=>{called=performance.now();await port.setSignals({break:true});await monWait(200);await port.setSignals({break:false});await monWait(20);await send("kf")};
+const send=c=>wr.write(typeof c=="string"?new TextEncoder().encode(c):Uint8Array.from(c)).catch(()=>{}),call=async()=>{called=performance.now();await port.setSignals({break:true});await monWait(200);await port.setSignals({break:false});await monWait(20);await send("kf")};
 const quiet=()=>view.good==seen&&performance.now()-heard>2500;
 const close=async()=>{if(!on)return;on=false;clearInterval(timer);try{await rd.cancel()}catch(e){}};
 try{wr=port.writable.getWriter();await call()}catch(e){try{wr&&wr.releaseLock();await port.close()}catch(x){}throw e}
@@ -22,4 +35,4 @@ timer=setInterval(()=>{const now=performance.now();if(view.good!=seen){seen=view
 /* Noise on the line ends a stream, but not the port: it has a new one then. A lost port has none. */
 (async()=>{let why="";while(on){if(!port.readable){why="The cable was unplugged, or the port failed.";break}rd=port.readable.getReader();try{while(on){const{value,done}=await rd.read();if(done)break;view.push(value)}}catch(e){await monWait(20)}try{rd.releaseLock()}catch(e){}}
 on=false;clearInterval(timer);try{wr.releaseLock();await port.close()}catch(e){}ended(why)})();
-return{send,close,quiet}}
+return{send,close,quiet,view}}

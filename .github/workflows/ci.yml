@@ -27,7 +27,9 @@ jobs:
       - name: App screen bridge test
         run: python3 tests/test_app_screen.py
       - name: Web page script tests
-        run: node tests/test_page_search.js && node tests/test_page_monitor.js
+        run: node tests/test_page_search.js && node tests/test_page_monitor.js && node tests/test_app_net_crypt.js
+      - name: Web installer test
+        run: node tests/test_site.mjs
       - name: Link app tool test
         run: python3 tests/test_link_app.py
       - name: Board check script self-test (offline)
@@ -63,6 +65,12 @@ jobs:
             -lcjson \
             -o /tmp/test_manifest_logic
           /tmp/test_manifest_logic
+          gcc -std=gnu11 -Wall -Wextra -Werror \
+            -Ifirmware/core \
+            tests/test_small_numbers.c \
+            firmware/core/system_manager/small_numbers.c \
+            -lm -o /tmp/test_small_numbers
+          /tmp/test_small_numbers
           gcc -std=gnu11 -Wall -Wextra -Werror \
             -Ifirmware/ui \
             tests/test_ui_text.c \
@@ -117,10 +125,25 @@ jobs:
             firmware/core/app_manager/app_stream_logic.c \
             -o /tmp/test_app_stream_logic
           /tmp/test_app_stream_logic
+          for chip in 0 1; do
+            gcc -std=gnu11 -Wall -Wextra -Werror \
+              -Ihardware -DCONFIG_IDF_TARGET_ESP32S3=$chip \
+              tests/test_boards.c \
+              hardware/boards.c \
+              -o /tmp/test_boards
+            /tmp/test_boards
+          done
+          gcc -std=gnu11 -Wall -Wextra -Werror \
+            -Ifirmware/ui \
+            tests/test_pad_logic.c \
+            firmware/ui/pad_logic.c \
+            -o /tmp/test_pad_logic
+          /tmp/test_pad_logic
           gcc -std=gnu11 -Wall -Wextra -Werror \
             -Ifirmware/core -Ihardware \
             tests/test_app_catalog_logic.c \
             firmware/core/app_manager/app_catalog_logic.c \
+            hardware/boards.c \
             -o /tmp/test_app_catalog_logic
           /tmp/test_app_catalog_logic
           gcc -std=gnu11 -Wall -Wextra -Werror \
@@ -177,6 +200,22 @@ jobs:
             tests/test_app_net.c \
             -o /tmp/test_app_net
           /tmp/test_app_net
+          gcc -std=gnu11 -Wall -Wextra -Werror -Wno-pointer-to-int-cast -Wno-int-to-pointer-cast \
+            tests/test_app_net_module.c \
+            -o /tmp/test_app_net_module
+          /tmp/test_app_net_module
+          gcc -std=gnu11 -Wall -Wextra -Werror \
+            -Imonitor \
+            tests/test_touch_chip.c \
+            -o /tmp/test_touch_chip
+          /tmp/test_touch_chip
+          gcc -std=gnu11 -Wall -Wextra -Werror \
+            -Itests/stubs_board -Ifirmware/core -Ifirmware/configs -Itests/stubs \
+            tests/test_vault_board.c \
+            firmware/core/vault/vault_scrub_logic.c \
+            firmware/core/vault/vault_extra.c \
+            -o /tmp/test_vault_board
+          /tmp/test_vault_board
           gcc -std=gnu11 -Wall -Wextra -Werror \
             -Ifirmware/core \
             tests/test_app_cal_logic.c \
@@ -211,13 +250,13 @@ jobs:
           python-version: "3.12"
       - name: Install PlatformIO and Python deps
         run: pip install platformio cryptography
-      - name: Build ESP32-2432S024R firmware
+      - name: Build the firmware for all ESP32 boards
         run: pio run
       - name: Verify binary, OTA hard budget (<=95%), and invariants
         run: python3 scripts/host_tests.py
       - name: Build unsigned release metadata bundle (no private key in CI)
         run: |
-          python3 scripts/release.py --skip-build --version 2.4.0 --build 240 --out-dir release
+          python3 scripts/release.py --skip-build --version 2.5.0 --build 250 --out-dir release
           cat release/SHA256SUMS
       - name: Upload build artifacts
         uses: actions/upload-artifact@v4
@@ -225,17 +264,14 @@ jobs:
           name: overseer-ci-bundle
           path: |
             release/firmware.bin
+            release/bootloader.bin
             release/manifest.json
             release/SHA256SUMS
             release/RELEASE_NOTES.md
 
-  other-boards:
+  esp32s3-build:
     runs-on: ubuntu-latest
     needs: host-and-c-tests
-    strategy:
-      fail-fast: false
-      matrix:
-        env: [cyd_2432s028r, cyd_2432s028r_2usb, cyd_2432w328c, cyd_2432s032r, cyd_2432s032c, cyd_3248s035r, cyd_3248s035c, es3c28p, tdeck]
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
@@ -244,6 +280,6 @@ jobs:
       - name: Install PlatformIO
         run: pip install platformio
       - name: Build
-        run: pio run -e ${{ matrix.env }}
+        run: pio run -e esp32s3
       - name: Launcher must fit its slot (95 % of 1344 KB)
-        run: test "$(stat -c %s .pio/build/${{ matrix.env }}/firmware.bin)" -le 1307443
+        run: test "$(stat -c %s .pio/build/esp32s3/firmware.bin)" -le 1307443

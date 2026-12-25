@@ -194,7 +194,11 @@ static esp_err_t save_config(bool keep_prev) {
 }
 
 esp_err_t rlp_cfg_save(void) { return save_config(true); }
-esp_err_t rlp_cfg_save_scrubbed(void) { return save_config(false); }
+esp_err_t rlp_cfg_save_scrubbed(void) {
+    const esp_err_t err = save_config(false);
+    if (err == ESP_OK) rlp_vault_scrub_later();
+    return err;
+}
 
 esp_err_t rlp_cfg_reset_defaults(void) {
     rlp_cfg_reset_keep_touch(&s_cfg);
@@ -308,6 +312,7 @@ esp_err_t rlp_sec_set_github_token(const char *token) {
     }
     if (err == ESP_OK) err = nvs_commit(h);
     nvs_close(h);
+    if (err == ESP_OK) rlp_vault_scrub_later();
     rlp_log_event(RLP_LOG_INFO, "sec", "GitHub token updated (present=%d)", (token && token[0]) ? 1 : 0);
     return err;
 }
@@ -352,6 +357,7 @@ esp_err_t rlp_sec_set_web_pin(const char *pin) {
     err = nvs_set_str(h, RLP_NVS_KEY_PIN, pin);
     if (err == ESP_OK) err = nvs_commit(h);
     nvs_close(h);
+    if (err == ESP_OK) rlp_vault_scrub_later();
     rlp_log_event(RLP_LOG_INFO, "sec", "Custom Web Admin PIN updated");
     return err;
 }
@@ -387,6 +393,7 @@ esp_err_t rlp_sec_clear_web_pin(void) {
     nvs_erase_key(h, RLP_NVS_KEY_PIN);
     err = nvs_commit(h);
     nvs_close(h);
+    if (err == ESP_OK) rlp_vault_scrub_later();
     rlp_log_event(RLP_LOG_INFO, "sec", "Custom Web Admin PIN cleared (random per-boot)");
     return err;
 }

@@ -61,6 +61,7 @@ typedef struct {
     uint8_t         block;      /* RLP_RADIO_WIFI, RLP_RADIO_BT: set after rlp_fix_init() */
     const uint8_t  *monitor;    /* k_monitor_image, NULL: no monitor. Set after rlp_fix_init() */
     uint32_t        monitor_len;
+    uint32_t        touch[2];   /* From rlp_cal_touch(), 0: the monitor takes no touches */
     uint32_t        room;       /* Bytes behind the code, a multiple of 16. 0: none. Only with the monitor */
     uint32_t        room_at;    /* Result: where they start in the written app. 0: the app has no code in flash */
     uint32_t        room_addr;  /* Result: their address when the app runs, a multiple of 16 */

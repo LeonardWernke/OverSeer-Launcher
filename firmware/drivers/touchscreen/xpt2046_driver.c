@@ -15,13 +15,12 @@
 #include "logging_manager/logging_manager.h"
 #include "lvgl.h"
 
-#if !RLP_TOUCH_CAP && !RLP_TOUCH_SOFT_SPI
 static spi_device_handle_t s_touch = NULL;
-#endif
 static uint16_t s_xmin = 300, s_xmax = 3900, s_ymin = 300, s_ymax = 3900;
 static bool s_inv_x = false, s_inv_y = false, s_swap_xy = false;
 
-#if !RLP_TOUCH_CAP
+static bool is_xpt(void) { return g_board.touch == RLP_TOUCH_XPT_SHARED || g_board.touch == RLP_TOUCH_XPT_OWN; }
+
 static int cmp_u16(const void *a, const void *b) {
     uint16_t va = *(const uint16_t *)a;
     uint16_t vb = *(const uint16_t *)b;
@@ -34,8 +33,8 @@ static int cmp_i32(const void *a, const void *b) {
     return (va > vb) - (va < vb);
 }
 
-#if RLP_TOUCH_SOFT_SPI
-static bool touch_transfer(const uint8_t *tx, uint8_t *rx, size_t len) {
+/* Pins of its own and no free SPI controller */
+static bool soft_transfer(const uint8_t *tx, uint8_t *rx, size_t len) {
     gpio_set_level(RLP_TOUCH_PIN_CS, 0);
     for (size_t i = 0; i < len; ++i) {
         uint8_t in = 0;
@@ -50,8 +49,9 @@ static bool touch_transfer(const uint8_t *tx, uint8_t *rx, size_t len) {
     gpio_set_level(RLP_TOUCH_PIN_CS, 1);
     return true;
 }
-#else
+
 static bool touch_transfer(const uint8_t *tx, uint8_t *rx, size_t len) {
+    if (g_board.touch == RLP_TOUCH_XPT_OWN) return soft_transfer(tx, rx, len);
     if (!s_touch) return false;
     spi_transaction_t t;
     memset(&t, 0, sizeof(t));
@@ -61,12 +61,11 @@ static bool touch_transfer(const uint8_t *tx, uint8_t *rx, size_t len) {
     t.rx_buffer = rx;
     return spi_device_polling_transmit(s_touch, &t) == ESP_OK;
 }
-#endif
 
 /* Matches LovyanGFX Touch_XPT2046 57-byte burst: keeps ADC/Vref on (PD0=1)
  * and finishes with 0x80 to re-enable PENIRQ cleanly. Does NOT hard-block on
  * GPIO36 IRQ so clone PCBs with weak/floating T_IRQ still register touches. */
-static bool touch_raw(rlp_touch_diag_t *out) {
+static bool xpt_raw(rlp_touch_diag_t *out) {
     /* Static, word-aligned and a multiple of 4 bytes: otherwise the SPI driver allocates a DMA
      * copy on every poll, which fragments the heap and fails when memory is low.
      * Only the main task polls touch. The three extra bytes after 0x80 are ignored. */
@@ -135,7 +134,7 @@ static bool touch_raw(rlp_touch_diag_t *out) {
     return (mz >> 8) > 0;
 }
 
-esp_err_t rlp_touch_init(void) {
+static esp_err_t xpt_init(void) {
     gpio_config_t irq_cfg = {
         .pin_bit_mask = (1ULL << RLP_TOUCH_PIN_IRQ),
         .mode = GPIO_MODE_INPUT,
@@ -145,40 +144,38 @@ esp_err_t rlp_touch_init(void) {
     };
     gpio_config(&irq_cfg);
 
-#if RLP_TOUCH_SOFT_SPI
-    gpio_config_t out_cfg = {
-        .pin_bit_mask = (1ULL << RLP_TOUCH_PIN_CS) | (1ULL << RLP_TOUCH_PIN_SCLK) | (1ULL << RLP_TOUCH_PIN_MOSI),
-        .mode = GPIO_MODE_OUTPUT,
-    };
-    gpio_config(&out_cfg);
-    gpio_set_level(RLP_TOUCH_PIN_CS, 1);
-    gpio_set_level(RLP_TOUCH_PIN_SCLK, 0);
-    gpio_config_t in_cfg = { .pin_bit_mask = 1ULL << RLP_TOUCH_PIN_MISO, .mode = GPIO_MODE_INPUT };
-    gpio_config(&in_cfg);
-#else
-    spi_device_interface_config_t devcfg = {
-        .clock_speed_hz = RLP_TOUCH_CLK_HZ,
-        .mode = 0,
-        .spics_io_num = RLP_TOUCH_PIN_CS,
-        .queue_size = 2,
-    };
-    esp_err_t err = spi_bus_add_device(RLP_TOUCH_SPI_HOST, &devcfg, &s_touch);
-    if (err != ESP_OK) return err;
-
-#endif
+    if (g_board.touch == RLP_TOUCH_XPT_OWN) {
+        gpio_config_t out_cfg = {
+            .pin_bit_mask = (1ULL << RLP_TOUCH_PIN_CS) | (1ULL << RLP_TOUCH_PIN_SCLK) | (1ULL << RLP_TOUCH_PIN_MOSI),
+            .mode = GPIO_MODE_OUTPUT,
+        };
+        gpio_config(&out_cfg);
+        gpio_set_level(RLP_TOUCH_PIN_CS, 1);
+        gpio_set_level(RLP_TOUCH_PIN_SCLK, 0);
+        gpio_config_t in_cfg = { .pin_bit_mask = 1ULL << RLP_TOUCH_PIN_MISO, .mode = GPIO_MODE_INPUT };
+        gpio_config(&in_cfg);
+    } else {
+        spi_device_interface_config_t devcfg = {
+            .clock_speed_hz = RLP_TOUCH_CLK_HZ,
+            .mode = 0,
+            .spics_io_num = RLP_TOUCH_PIN_CS,
+            .queue_size = 2,
+        };
+        esp_err_t err = spi_bus_add_device(RLP_LCD_SPI_HOST, &devcfg, &s_touch);
+        if (err != ESP_OK) return err;
+    }
 
     rlp_touch_diag_t d = {0};
-    touch_raw(&d);
+    xpt_raw(&d);
     rlp_log_event(RLP_LOG_INFO, "touch", "XPT2046 burst OK (CS=%d IRQ=%d(lvl=%d) Z1=%u Z2=%u)",
                   RLP_TOUCH_PIN_CS, RLP_TOUCH_PIN_IRQ, d.irq_level, d.z1, d.z2);
     return ESP_OK;
 }
 
-#else /* RLP_TOUCH_CAP */
-
 /* Finger positions times 8 have about the range of the resistive chip, so the calibration works the
  * same way. It also finds out how the touch glass is turned, which differs between boards. */
 static bool touch_raw(rlp_touch_diag_t *out) {
+    if (is_xpt()) return xpt_raw(out);
     uint16_t x = 0, y = 0;
     if (!rlp_cap_read(&x, &y)) return false;
     if (out) {
@@ -189,9 +186,10 @@ static bool touch_raw(rlp_touch_diag_t *out) {
     return true;
 }
 
-esp_err_t rlp_touch_init(void) { return rlp_cap_init(); }
-
-#endif
+esp_err_t rlp_touch_init(void) {
+    if (g_board.touch == RLP_TOUCH_NONE) return ESP_ERR_NOT_FOUND;
+    return is_xpt() ? xpt_init() : rlp_cap_init();
+}
 
 void rlp_touch_set_transform(const uint16_t cal[4], bool inv_x, bool inv_y, bool swap_xy) {
     if (cal && cal[1] > cal[0] + 200 && cal[3] > cal[2] + 200) {
@@ -464,7 +462,7 @@ bool rlp_touch_run_calibration(uint16_t out_cal[4], bool *out_swap_xy,
 
 bool rlp_touch_calibrate_and_save(void) {
     rlp_config_t *cfg = rlp_cfg_get();
-    if (!cfg) return false;
+    if (!cfg || g_board.touch == RLP_TOUCH_NONE) return false;
     uint16_t cal[4] = {0};
     bool swap = false, ix = false, iy = false;
     if (!rlp_touch_run_calibration(cal, &swap, &ix, &iy)) {

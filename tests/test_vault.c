@@ -526,6 +526,17 @@ static void test_empty(void) {
 }
 
 /* An argument runs one part only, so that the parts can run at the same time. */
+/* Vault off, a network was forgotten: the next start cleans, once. */
+static void test_scrub_later(void) {
+    s_cut = s_fail_write = -1;
+    memset(s_nvs, 0, sizeof(s_nvs));
+    CHECK(!restart());
+    rlp_vault_scrub_later();
+    rlp_vault_scrub_later();
+    CHECK(!rlp_vault_on() && restart() && !rlp_vault_on() && !rlp_vault_locked());
+    CHECK(rlp_vault_scrub_done() == ESP_OK && !restart());
+}
+
 int main(int argc, char **argv) {
     const int part = argc > 1 ? atoi(argv[1]) : -1;
     srand(1);
@@ -538,6 +549,7 @@ int main(int argc, char **argv) {
         test_tries();
         test_old_launcher();
         test_empty();
+        test_scrub_later();
     }
     if (part < 0 || part == 1) test_cuts(OP_ON);
     if (part < 0 || part == 2) test_cuts(OP_OFF);

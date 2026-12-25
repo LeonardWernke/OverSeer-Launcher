@@ -158,6 +158,10 @@ CONFIG_COMPILER_OPTIMIZATION_ASSERTIONS_SILENT=y
 # CONFIG_MBEDTLS_SSL_RENEGOTIATION is not set
 # CONFIG_VFS_SUPPORT_TERMIOS is not set
 # CONFIG_LV_USE_SNAPSHOT is not set
+# select() is only used with sockets, and lwIP has its own
+# CONFIG_VFS_SUPPORT_SELECT is not set
+# CONFIG_LWIP_DHCPS_STATIC_ENTRIES is not set
+# CONFIG_MBEDTLS_PK_PARSE_EC_EXTENDED is not set
 
 # Small printf and scanf. They cannot print 64-bit numbers or %z: the host tests check that.
 CONFIG_NEWLIB_NANO_FORMAT=y

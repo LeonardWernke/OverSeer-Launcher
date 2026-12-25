@@ -144,7 +144,23 @@ static void test_record_encode_decode(void) {
     assert(rlp_bkp_store_encode(&bad, buf, sizeof(buf)) == 0U);
 }
 
+/* Test builds share a version number: each gets its own name, and all stay names of this version. */
+static void test_same_version(void) {
+    char a[RLP_BKP_NAME_MAX + 1U], v[33];
+    uint32_t b = 0;
+    assert(rlp_bkp_build_filename_nth("2.5.0", 250, 1, a, sizeof(a)) && !strcmp(a, "launcher-2.5.0-b250.bin"));
+    assert(rlp_bkp_build_filename_nth("2.5.0", 250, 2, a, sizeof(a)) && !strcmp(a, "launcher-2.5.0-2-b250.bin"));
+    assert(rlp_bkp_name_matches(a) && rlp_bkp_parse_filename(a, v, sizeof(v), &b) && b == 250U);
+    assert(!rlp_bkp_build_filename_nth("", 250, 2, a, sizeof(a)) && !rlp_bkp_build_filename_nth(NULL, 250, 2, a, sizeof(a)));
+    assert(!rlp_bkp_build_filename_nth("2.5.0", 250, 2, a, 10));
+    char lng[80];
+    memset(lng, '1', sizeof(lng));
+    lng[62] = '\0';
+    assert(!rlp_bkp_build_filename_nth(lng, 250, 9, a, sizeof(a)));
+}
+
 int main(void) {
+    test_same_version();
     test_build_and_match_names();
     test_layout_and_move_home();
     test_record_encode_decode();

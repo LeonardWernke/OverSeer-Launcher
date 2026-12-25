@@ -2,7 +2,7 @@
 
 ## First start
 
-1. Power the board over USB. If no calibration is stored, tap the four corners.
+1. Power the board over USB. If no calibration is stored, tap the four corners. On a board without touch, press **BOOT** shortly to go to the next button and hold it to press.
 2. **Settings > Wi-Fi > Scan**, pick a network, enter the password, **Join**. Four networks are remembered.
 3. **Get apps**, or put `.bin` files into `/firmware` on a FAT32 card and open **My apps**.
 
@@ -106,7 +106,7 @@ Without the vault, saved passwords are readable in the board's memory, for anyon
 
 **Autostart** still works: the time runs on the passphrase screen, and a touch stops it. **Remote lock and erase** work only after the passphrase. The right passphrase also counts as a check-in for the self-destruct timer. If that timer runs out while the vault is locked and the board does not know the time, the board locks and erases nothing.
 
-**Lock now** closes the vault again with a restart. **Auto** does the same after 10, 30 or 60 minutes without use; it is off at first. After that the web page is gone until somebody enters the passphrase at the board.
+**Lock now**, or **System > Lock the vault** on the web page, closes the vault again with a restart. **Auto** does the same after 10, 30 or 60 minutes without use; it is off at first. After that the web page is gone until somebody enters the passphrase at the board.
 
 **Change passphrase** and **Turn vault off** are in the same place and ask for the passphrase. After turning it off, all passwords are readable again.
 
@@ -125,7 +125,7 @@ The words come from the [EFF short word list](https://www.eff.org/dice) (CC BY 3
 
 1. **Settings > Web access**: choose **Wi-Fi** or **Hotspot**. The screen shows the address, the PIN and the certificate fingerprint. For the hotspot it also shows the network name and password. **Edit** changes them, makes a new random password, or hides the name. If the hotspot is on, it starts again and your devices have to join again. The web page has the same settings on its **Wi-Fi** tab.
 2. Open the address. The browser warns because the board made its own certificate. Compare the fingerprint with the screen, then continue.
-3. Enter the PIN. The page stays signed in while it is open, for up to 8 hours, and for 30 minutes after you close or leave it. Starting an app or restarting the board from the page does not sign you out. Five wrong PINs lock the login for a minute.
+3. Enter the PIN. The page stays signed in while it is open, for up to 8 hours, and for 30 minutes after you close or leave it. Starting an app or restarting the board from the page does not sign you out. Five wrong PINs lock your device out for a minute, longer after each further one. Many wrong ones from several devices lock everybody out.
 
 The page can install apps, manage SD files, edit small text files, join Wi-Fi, change settings, and edit NVS values of apps. It cannot turn on unsigned apps, approve an update key, or use **Wipe device**. It can lock the board once a code is set, see [Lock](#lock), and erase it only if you allowed that at the screen, see [Self-destruct](#self-destruct). While the board downloads, the page is offline; follow the progress on the screen.
 
@@ -172,9 +172,13 @@ New, off by default, and tried with two apps so far. Only for the `ESP32-2432S02
    - Open `tools/app_screen.html` from this project in such a browser. It needs no network.
    - `python scripts/app_screen.py --port COM5` on that computer, then open the address it prints in any browser. With `--lan`, phones and other computers in your network can watch, too. The address contains a key: share it only with people who may watch and end the app.
 
-**Back to OverSeer:** hold **BOOT** for 4 seconds, or use **End the app** on the page. Both work whatever the app does, also when RESET stays in the app. The monitor shows the picture only; use the app at the board.
+**Back to OverSeer:** hold **BOOT** for 4 seconds, or use **End the app** on the page. Both work whatever the app does, also when RESET stays in the app. Without **Apps: touch** the monitor shows the picture only; use the app at the board.
 
 If an app does not start with the monitor, press RESET, switch it off and install the app again.
+
+#### Touch in the browser
+
+New, off by default. Set **Settings > Advanced > Apps: touch** to **Browser**, or switch on **Touch in the browser** on the web page, together with the monitor. Then install the app, or install it again. The page says **Tap the picture to use the app** if the app has it. Tap, hold and drag as on the board. Over Wi-Fi a tap takes a little longer. Everybody who sees the picture can then use the app, too. If the app does not react, it reads the touch chip in a way that the monitor cannot answer: see [Known issues](KNOWN_ISSUES.md). If taps land in the wrong place, run **Calibrate touch** and install the app again.
 
 #### The same over Wi-Fi
 
@@ -186,7 +190,7 @@ New, off by default. OverSeer can also put a small module into the app that send
 
 Works with apps made with Arduino-ESP32 2.0.11 to 2.0.17 that contain a web server, for example many of the small network displays and NerdMiner. Newer Arduino versions, ESP-IDF apps and apps so large that a part of them lies on the SD card get the monitor over USB only.
 
-The app must be in a network itself. While it scans or changes the channel, the picture stops. The module needs about 8 KB of the app's memory. Every install makes a new key. Everybody who has the address can watch the app and end it, and the picture is not encrypted: use it only in networks that you trust.
+The app must be in a network itself. While it scans or changes the channel, the picture stops. The module needs about 9 KB of the app's memory. Every install makes a new key. Everybody who has the address can watch the app and end it, and use it if **Apps: touch** was on. The picture and the commands are encrypted, so somebody who only listens in the network sees nothing. The page itself comes over plain HTTP: somebody who can change what the network carries could send another page and get the key. In networks that you do not trust, use the USB cable.
 
 ## Launcher updates
 
@@ -199,5 +203,6 @@ Set the source under **Advanced > Update source**, then use **Launcher update**.
 - **Colors are wrong** (like a photo negative, or red and blue changed over): tap **Settings > Advanced > Screen colors** until they are right.
 - **Touch is off:** hold **BOOT** for 3 seconds while the launcher runs to calibrate.
 - **The launcher does not start well:** hold **BOOT** at power-on for **Recovery**. It offers rollback and the launcher backup from the SD card (`/launcher`).
+- **Recovery says `The settings cannot be read`:** try **Restart** first. **Erase settings** deletes all settings, saved networks, the vault and the lock code. Apps stay.
 - **"SD card needed" after RESET:** a large app is in flash and OverSeer is on the card. Insert the card, or press **BOOT** to start the app again.
 - **Wipe device** (Advanced) erases settings, Wi-Fi, keys, the launcher's files, and the installed app with its data. The launcher and the SD card stay.

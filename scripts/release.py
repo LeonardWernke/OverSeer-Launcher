@@ -5,6 +5,7 @@ SOURCE -> BUILD -> TEST -> MANIFEST -> HASH -> SIGN -> RELEASE BUNDLE
 
 Outputs release/:
   firmware.bin
+  bootloader.bin         (for scripts/check_board.py, not used by updates)
   manifest.json
   firmware.bin.sig       (when --key provided)
   release_pub.pem        (when --key provided; NEVER release_priv.pem!)
@@ -34,8 +35,8 @@ def sha256_file(path: Path) -> str:
 
 def main() -> int:
     ap = argparse.ArgumentParser()
-    ap.add_argument("--version", default="2.4.0")
-    ap.add_argument("--build", type=int, default=240)
+    ap.add_argument("--version", default="2.5.0")
+    ap.add_argument("--build", type=int, default=250)
     ap.add_argument("--channel", choices=["stable", "beta", "dev"], default="stable")
     ap.add_argument("--key", help="Path to offline ECDSA P-256 private PEM (never copied to release/)")
     ap.add_argument("--out-dir", default=str(ROOT / "release"))
@@ -74,6 +75,8 @@ def main() -> int:
     # 3. Copy firmware.bin into release bundle
     fw_dst = out_dir / "firmware.bin"
     shutil.copy2(BIN_SRC, fw_dst)
+    # Not used by updates: scripts/check_board.py compares a board with it
+    shutil.copy2(BIN_SRC.with_name("bootloader.bin"), out_dir / "bootloader.bin")
 
     # 4. Generate manifest + optional detached ECDSA P-256 signature
     cmd = [

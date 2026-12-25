@@ -59,6 +59,26 @@ class FakeBoard:
         return True
 
 
+def test_crypt() -> None:
+    """RFC 8439, 2.8.2 has additional data, so this compares with values that OpenSSL made."""
+    key, nonce = bytes(range(32)), bytes(range(12))
+    want = ("89fa0a032d12a347bf8a35f89410006cd961a0f44561bbaefe8e35de69ddb823cca10ed0c23b97bf1f1b5cf349b9a10c4eb5"
+            "9b47c91d8eac2a81e33cac72a0e93939fe8ea1516aae8c5f07f7543192be8a8f15613b3fa669560eaa5584205ce02dbf0e90"
+            "ea8c31f2c549d9f8c26c82fd3d277e13")
+    assert a.seal_slow(key, nonce, bytes(range(100))).hex() == want == a.seal(key, nonce, bytes(range(100))).hex()
+    # The same values as in tests/test_app_net_module.c
+    session = a.session_key("ABCDEFGHIJKLMNOPQRSTUV", bytes(range(16)))
+    assert a.proof(session, 1, b"w") == "01000000c05f4e0a86a2665ab84107c98ad0e05e9b"
+    assert a.open_proof(session, a.proof(session, 5, b"x")) == (5, b"x")
+    down = a.proof(session, 2, bytes([116, 172, 162, 150]))
+    assert down == "0200000095b8ef73f715dfcc739d6811ba2aa50c6c4fe1f1"
+    assert a.open_proof(session, down) == (2, bytes([116, 172, 162, 150]))
+    for text in ("zz", "", down[:-2], down + "00", down[:-1] + ("0" if down[-1] != "0" else "1"), a.proof(session, 5, b"xx")):
+        assert a.open_proof(session, text) == (-1, b""), text
+    assert all(a.allowed(k) for k in (b"a", b"x", b"t\x80\x80\x80"))
+    assert not any(a.allowed(k) for k in (b"", b"s", b"t", b"k", b"tx\x80\x80", b"x\x80\x80\x80"))
+
+
 def test_server() -> None:
     pic, board = a.Picture(), FakeBoard()
     srv = a.Server(("127.0.0.1", 0), board, pic, "secret")
@@ -69,18 +89,37 @@ def test_server() -> None:
         c.request(method, path, headers={"X-Key": key} if key else {})
         return c.getresponse()
 
+    def watch() -> tuple[bytes, http.client.HTTPResponse]:
+        k = a.session_key("secret", ask("GET", "/hello").read())
+        return k, ask("GET", "/stream", a.proof(k, 0, b"s"))
+
+    def piece(k: bytes, r: http.client.HTTPResponse, number: int) -> bytes:
+        n = int.from_bytes(r.read(2), "little")
+        sealed = r.read(n + 16)
+        nonce = a.struct.pack("<III", 2, number, 0)
+        data = a.seal(k, nonce, sealed[:n])[:n]
+        assert a.seal(k, nonce, data) == sealed
+        return data
+
     assert b"<canvas" in ask("GET", "/").read()
-    assert ask("GET", "/stream").status == 403 and ask("GET", "/stream", "wrong").status == 403
-    assert ask("POST", "/key?c=x").status == 403 and board.sent == b""
-    assert ask("POST", "/key?c=x", "secret").status == 204 and board.sent == b"x"
-    assert ask("POST", "/key?c=k", "secret").status == 400 and ask("POST", "/key?c=xx", "secret").status == 400
-    assert ask("GET", "/../scripts/app_screen.py", "secret").status == 404
+    assert ask("GET", "/stream").status == 403 and ask("GET", "/stream", "secret").status == 403
+    assert ask("POST", "/key").status == 403 and board.sent == b""
+    assert ask("GET", "/../scripts/app_screen.py").status == 404 and ask("POST", "/other").status == 404
     p1, p2 = row(1, 1, b"\1\1"), row(2, 1, b"\2\2")
     pic.add([p1])
-    one, two = ask("GET", "/stream", "secret"), ask("GET", "/stream", "secret")
-    assert one.read(len(p1)) == p1 and two.read(len(p1)) == p1, "both viewers get the picture so far"
+    k1, one = watch()
+    k2, two = watch()
+    assert k1 != k2
+    assert piece(k1, one, 0) == p1 and piece(k2, two, 0) == p1, "both viewers get the picture so far"
     pic.add([p2])
-    assert one.read(len(p2)) == p2 and two.read(len(p2)) == p2
+    assert piece(k1, one, 1) == p2 and piece(k2, two, 1) == p2
+    assert ask("GET", "/stream", a.proof(k1, 0, b"s")).status == 403, "a recorded request does nothing"
+    assert ask("POST", "/key", a.proof(k2, 1, b"x")).status == 204 and board.sent == b"x"
+    assert ask("POST", "/key", a.proof(k2, 1, b"x")).status == 403 and board.sent == b"x"
+    assert ask("POST", "/key", a.proof(k1, 1, b"w")).status == 204 and board.sent == b"xw"
+    assert ask("POST", "/key", a.proof(k1, 2, b"k")).status == 403 and board.sent == b"xw"
+    assert ask("POST", "/key", a.proof(k1, 3, b"t\x81\x82\x90")).status == 204 and board.sent == b"xwt\x81\x82\x90"
+    assert ask("POST", "/key", a.proof(k1, 3, b"t\x81\x82\x80")).status == 403 and board.sent == b"xwt\x81\x82\x90"
     srv.shutdown()
 
 

@@ -8,6 +8,7 @@ sdkconfig.old
 /sdkconfig.*
 managed_components/
 dependencies.lock
+firmware/configs/rlp_build_id.h
 __pycache__/
 *.pyc
 *.pem
@@ -15,3 +16,4 @@ __pycache__/
 *.sig
 .env
 .env.*
+site/generated/

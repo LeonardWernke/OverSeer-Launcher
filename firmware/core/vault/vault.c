@@ -566,4 +566,10 @@ esp_err_t rlp_vault_load(bool *scrub) {
     return err;
 }
 
+void rlp_vault_scrub_later(void) {
+    uint8_t sc = 0;
+    if (get_num(KEY_SCRUB, &sc) == ESP_OK && sc != 0U) return;
+    if (put_num(KEY_SCRUB, 1) != ESP_OK) rlp_log_event(RLP_LOG_WARN, "vault", "Old entries stay in flash for now");
+}
+
 esp_err_t rlp_vault_scrub_done(void) { return put_num(KEY_SCRUB, 0); }

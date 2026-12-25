@@ -115,6 +115,13 @@ bool rlp_bkp_build_filename(const char *version,
     return rlp_bkp_name_matches(out);
 }
 
+bool rlp_bkp_build_filename_nth(const char *version, uint32_t build_num, unsigned nth, char *out, size_t out_sz) {
+    if (nth <= 1U) return rlp_bkp_build_filename(version, build_num, out, out_sz);
+    char v[RLP_BKP_NAME_MAX + 1U];
+    const int n = version && version[0] ? snprintf(v, sizeof(v), "%s-%u", version, nth) : -1;
+    return n > 0 && (size_t)n < sizeof(v) && rlp_bkp_build_filename(v, build_num, out, out_sz);
+}
+
 bool rlp_bkp_parse_filename(const char *name,
                             char *out_ver,
                             size_t ver_sz,

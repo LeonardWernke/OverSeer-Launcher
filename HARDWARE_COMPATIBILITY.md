@@ -1,29 +1,49 @@
 # Hardware Compatibility
 
+There is one firmware for each chip. It finds out at the start which board it runs on.
+
 | Board | Build target | Display | Touch | State |
 | :--- | :--- | :--- | :--- | :--- |
-| `ESP32-2432S024R`, also `2432W328R` | `cyd_2432s024r_phase1` | ILI9341 320x240 | XPT2046 | **S024R tested on hardware** |
-| `ESP32-2432S028R`, one USB socket | `cyd_2432s028r` | ILI9341 320x240 | XPT2046, own pins | Builds |
-| `ESP32-2432S028R`, two USB sockets | `cyd_2432s028r_2usb` | like above, inverted | XPT2046, own pins | Builds |
-| `ESP32-2432W328C`, `2432S024C` | `cyd_2432w328c` | ILI9341 320x240 | CST816, CST820 | Builds |
-| `ESP32-2432S032R` | `cyd_2432s032r` | ST7789 320x240 | XPT2046 | Builds |
-| `ESP32-2432S032C` | `cyd_2432s032c` | ST7789 320x240 | GT911 | Builds |
-| `ESP32-3248S035R` | `cyd_3248s035r` | ST7796 480x320 | XPT2046 | Builds |
-| `ESP32-3248S035C` | `cyd_3248s035c` | ST7796 480x320 | GT911 | Builds |
-| LCDWIKI `ES3C28P` (ESP32-S3, 16 MB) | `es3c28p` | ILI9341 320x240 | FT6336 | Builds |
-| LilyGO T-Deck (ESP32-S3, 16 MB) | `tdeck` | ST7789 320x240 | GT911 | Builds |
+| `ESP32-2432S024R`, also `2432W328R` | `cyd_2432s024r_phase1` | ILI9341 320x240 | XPT2046 | **S024R tested on hardware.** With the common firmware so far only: install over USB, choice of the picture, touch calibration, restarts |
+| `ESP32-2432S028R`, one USB socket | same | ILI9341 320x240 | XPT2046, own pins | Builds |
+| `ESP32-2432S028R`, two USB sockets | same | like above, inverted | XPT2046, own pins | Builds |
+| `ESP32-2432W328C`, `2432S024C` | same | ILI9341 320x240 | CST816, CST820 | Builds |
+| `ESP32-2432S032R` | same | ST7789 320x240 | XPT2046 | Builds |
+| `ESP32-2432S032C` | same | ST7789 320x240 | GT911 | Builds |
+| `ESP32-3248S035R` | same | ST7796 480x320 | XPT2046 | Builds |
+| `ESP32-3248S035C` | same | ST7796 480x320 | GT911 | Builds |
+| LCDWIKI `ES3C28P` (ESP32-S3, 16 MB) | `esp32s3` | ILI9341 320x240 | FT6336 | Builds |
+| LilyGO T-Deck (ESP32-S3, 16 MB) | `esp32s3` | ST7789 320x240 | GT911 | Builds |
 
 **"Builds" means exactly that: nobody has started it on the board yet.** The pins come from the board files of [bmorcelli/Launcher](https://github.com/bmorcelli/Launcher). Keep a backup of the original firmware (`esptool read_flash`) before you try one. Reports are welcome.
 
 ```powershell
-pio run -e cyd_2432s028r -t upload --upload-port COM5
+pio run -t upload --upload-port COM5              # every ESP32 board
+pio run -e esp32s3 -t upload --upload-port COM5   # every ESP32-S3 board
 ```
 
-- The first start asks for four taps in the corners. That also finds out how the touch glass is turned.
-- Wrong colors: **Settings > Advanced > Screen colors**.
-- An update made for one board is refused by the others: `generate_manifest.py --board <id>`, with the id from the board's header in `hardware/`.
+One file for both chips is not possible: they run different machine code.
+
+## How the board is found
+1. **Touch chip:** the launcher asks on all places where one of these boards has it. The answer also tells which pin the light is on.
+2. **Panel:** its identification tells the driver and the size of the screen.
+3. **The panel does not say what it is:** at the first start the launcher shows four pictures in turn, six seconds each. Press **BOOT** when one is right, or touch the screen. Right means: white text on black, not mirrored.
+
+The result is kept, in case a part does not answer at a later start. **Settings > Advanced > Board** shows it. Tap it twice to look for everything again at the next start.
+
+## How the board is controlled
+| Found | Control |
+| :--- | :--- |
+| A touch chip | Touch. The first start asks for four taps in the corners, which also finds out how the touch glass is turned |
+| T-Deck | Its keyboard types, its trackball moves a frame and presses. Together with touch, or alone if the touch chip does not answer |
+| Neither | The **BOOT** button: a short press moves the frame to the next button, holding it for 0.6 seconds presses |
+
+Mouse and keyboard of a computer work on every board through **Screen** on the web page. The ESP32 has no USB for a keyboard or mouse of its own. The ESP32-S3 has, but the launcher does not use it.
+
+- Wrong colors: **Settings > Advanced > Screen colors**. The two kinds of `2432S028R` cannot always be told apart, so this can be needed there.
+- An update made for one chip is refused by the other: `generate_manifest.py --board <id>`, with `RLP_HW_COMPAT_ID` from `hardware/board.h`. For the ESP32 it is `ESP32-2432S024R` on all boards, so that launchers from before the common firmware accept the update.
 - **Large apps** (more than 2624 KB with data) and the **display fixes** work only on the S024R. The 16 MB boards have 14912 KB for apps instead.
-- The T-Deck's keyboard, trackball and radio, and PSRAM on both ESP32-S3 boards, are not used.
+- The T-Deck's radio, and PSRAM on both ESP32-S3 boards, are not used.
 - New board: see the comment in `hardware/board.h`.
 
 # The tested board: `ESP32-2432S024R`

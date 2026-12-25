@@ -98,7 +98,7 @@ What the firmware supports today (`firmware/core/update_manager/crypto_verify.c`
 **What is missing in the code today:**
 
 - There is **no** LCD button, Web API endpoint, or signed revocation-list update wired to `rlp_crypto_revoke_key()`. You cannot add a leaked key to NVS `rlp_keys/revoked` at runtime without changing firmware.
-- `rlp_crypto_verify_key_rotation()` exists as a helper, but **nothing** calls it during staging or OTA.
+- There is no signed change from one key to the next: a new key always needs **`Approve Key`** at the board.
 - The board trusts only **one** active public key at a time (no multi-key ring or M-of-N approval).
 - Because flash encryption is off, anyone with physical flash access can read or replace `/storage/release_pub.pem` directly.
 
@@ -122,3 +122,4 @@ These ESP32 hardware features are **not enabled**:
 - **Irreversible eFuses:** Enabling either feature burns permanent one-time **eFuses** inside the ESP32 chip. That change cannot be undone.
 - **What could go wrong:** Losing the signing key, burning the wrong key, or flashing a mismatched bootloader/config can permanently lock out the chip. Serial debugging and unsigned flashing stop working.
 - **Current status:** Both remain **OFF** on OverSeer. Because flash is unencrypted, anyone with physical access to the board can read flash contents directly.
+- **Secrets vault:** encrypts saved passwords, the GitHub token, the web PIN and the TLS private key without burning eFuses. It is off by default. It does not protect the trusted signing key and does not stop a changed launcher or bootloader. See [Security model](SECURITY_MODEL.md#secrets-vault).

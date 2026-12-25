@@ -86,6 +86,8 @@ esp_err_t rlp_vault_rng_seed(const uint8_t *seed, size_t len);
 esp_err_t rlp_vault_random(void *out, size_t len);
 /* For keys and passwords outside the vault: esp_fill_random() alone is weak while Wi-Fi is off. */
 void rlp_vault_fill_random(void *out, size_t len);
+/* A secret was deleted or replaced: the next start overwrites what is left of it, also with the vault off. */
+void rlp_vault_scrub_later(void);
 
 /* Overwrites the data key in RAM. The vault is locked then. */
 void rlp_vault_forget(void);

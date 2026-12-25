@@ -16,11 +16,17 @@
  *
  * Output: A5 5A | type | row | length, 2 bytes | data | Fletcher-16 of type to data, 2 bytes. Low byte first.
  *   'R' a row: 0 or 1 for a wide picture, then packed as in live_logic.c
- *   'S' state, twice a second: version, MADCTL, wide, 1 = the app keeps the bus busy
+ *   'S' state, twice a second: version, MADCTL, wide, 1 = the app keeps the bus busy, 1 = takes touches
  * Input: 'k' at least every 3 s, 'x' back to OverSeer, 'a' 'w' 'u' picture automatic, wide, upright,
  *   'f' send all rows again.
  *
- * With the module of app_net/ in the app, output and input go through mon_net instead, to the app's Wi-Fi.
+ * Touch: 't' and three bytes with the highest bit set, 7 bits of each count, the lowest first: x (9 bits) and y
+ * (9 bits) in the picture, 1 = down. Works if the installer has filled in mon_touch. While a finger is down, this
+ * code also runs when the app selects the touch chip, and answers in its place (touch_run()).
+ *
+ * With the module of app_net/ in the app, output and input go through mon_net instead, to the app's Wi-Fi. The
+ * rows then go into the app's memory as the display sends them, and the module packs them: its code runs from
+ * the cache and is much faster, and the app's interrupts do not wait for it.
  */
 #include <stdbool.h>
 #include <stdint.h>
@@ -28,10 +34,12 @@
 #include "soc/dport_reg.h"
 #include "soc/gpio_reg.h"
 #include "soc/io_mux_reg.h"
+#include "soc/pcnt_reg.h"
 #include "soc/rtc_cntl_reg.h"
 #include "soc/spi_reg.h"
 #include "soc/timer_group_reg.h"
 #include "soc/uart_reg.h"
+#include "touch_chip.h"
 
 #define VERSION     1U
 #define PAUSE_US    5000U          /* While nobody watches. Also in vectors.S */
@@ -45,8 +53,11 @@
 #define STATE_US    500000U
 #define FORCE_US    25000U         /* A display that is never at rest is read anyway */
 #define BUSY_US     150000U
+#define HELD_US     1500000U       /* A finger that the viewer does not confirm for so long goes up */
 #define PIECE       112U           /* Pixels to pack in one run */
-#define SPI_DIVIDER 4U             /* 80 MHz / 4 = 20 MHz. On the board 26.7 MHz still read right, 40 MHz did not */
+/* 80 MHz / 3 = 26.7 MHz, or / 4 = 20 MHz if a row reads differently that way. On the board 40 MHz read wrong. */
+#define CLOCK(n) ((((n) - 1U) << SPI_CLKCNT_N_S) | (((n) / 2U - 1U) << SPI_CLKCNT_H_S) | (((n) - 1U) << SPI_CLKCNT_L_S))
+#define CHECKS      32U            /* So many rows are read both ways at first, then one after as many runs */
 #define LONG_SIDE   320U
 #define PIXELS      (240U * 320U)
 #define FIFO        120U
@@ -81,8 +92,15 @@ _Static_assert(PIN_SCLK == 14 && PIN_MOSI == 13 && PIN_MISO == 12 && PIN_CS == 1
 #define ASKED_ADDR 0x50001FC0UL    /* RTC slow memory: both cores of the launcher can read it */
 #define ASKED_MARK 0x4B434142UL    /* "BACK" */
 
+#define SLOW __attribute__((section(".slow,\"aw\",@nobits#")))
+
 uint32_t mon_regs[19];
-volatile uint32_t mon_ready, mon_busy; /* vectors.S clears both before the first run */
+/* None of these is volatile: vectors.S and the module never run while the C code here does */
+uint32_t mon_ready;       /* vectors.S clears it before the first run, and `busy` and `armed` */
+struct { uint32_t keep_a2, keep_a3, busy, armed, core1, stopped; } mon_nmi_data;
+/* How the touch chip measures along the 320 and the 240 pixels of the panel: the value at 0 in 12 bits, bit 15 of
+ * the first word if X of the chip runs along the short side, and from bit 16 the step per pixel, times 256 */
+extern const uint32_t mon_touch[2];
 
 static struct {
     uint32_t rx_low, boot_low, quiet, state_wait, busy; /* Microseconds */
@@ -90,6 +108,7 @@ static struct {
     uint32_t clkdiv, conf0, int_ena;
     uint32_t spi[4];
     uint32_t sum_a, sum_b, hash;
+    uint32_t touch, held;          /* The bits of a 't' so far. Microseconds since the last one */
     uint16_t out_len, out_at;      /* The part that is being sent */
     uint16_t in_len;               /* Bytes in the part that is being filled */
     uint16_t row, col, hit, heal;
@@ -97,19 +116,32 @@ static struct {
     enum { LOOK, UP, DOWN } way;
     uint8_t  force;                /* 0 automatic, 1 wide, 2 upright */
     uint8_t  madctl;
+    uint8_t  checks;
+    uint8_t  touch_left;           /* So many bytes of a 't' are still to come */
     uint8_t  fill;                 /* Number of the part that is being filled */
+    bool     slow;                 /* Only 20 MHz reads right */
     bool     watched, wide, send_state, full, boot_up, packing;
 } m;
 /* The module inside the app (app_net/module.c) watches through this instead of UART0. Both run on core 0.
- * It gives a ring of mask + 1 bytes and takes the output from there. */
-volatile struct { uint32_t on, ring, mask, wr, rd, key; } mon_net;
+ * It takes the output from the places below. A place is one word, 'R' or 'S'
+ * in the lowest byte, and for 'R' the pixels with 3 bytes each. */
+struct { uint32_t on, ring, places, wr, rd, key; } mon_net;
+
 static bool net;
-static uint16_t sums[LONG_SIDE];
-static uint32_t raw[PIECE * 3U / 4U]; /* As the display sends it: 3 bytes a pixel */
-#define px ((uint16_t *)raw)          /* The same place after pixels_of() */
+static uint16_t sums[LONG_SIDE] SLOW;
 #define HEAD 6U
-static uint8_t  part[2][HEAD + 1U + LONG_SIDE * 2U + 10U];
-static uint8_t  state[HEAD + 4U];
+/* Never touch the memory of the app while core 1 stands still: it can stand in the middle of an atomic access
+ * (s32c1i) and keep the bus, and then this core waits for ever. So the rows for Wi-Fi wait here for the module.
+ * Without Wi-Fi the two packets for the serial port take the same bytes. */
+#define PLACES 3U
+static union {
+    uint32_t places[PLACES][1U + LONG_SIDE * 3U / 4U];
+    uint8_t  part[2][HEAD + 1U + LONG_SIDE * 2U + 10U]; /* One is being sent while the other is being filled */
+} buf SLOW;
+static uint32_t raw[PIECE * 3U / 4U]; /* As the display sends it: 3 bytes a pixel. Too slow in the other memory */
+#define part buf.part
+#define px ((uint16_t *)raw)          /* The same place after pixels_of() */
+static uint8_t  state[HEAD + 5U];
 static const uint8_t *sending;
 
 /* ---- output ---- */
@@ -133,11 +165,8 @@ static void start_sending(const uint8_t *o, uint32_t len) {
 static bool sent(void) { return m.out_at >= m.out_len + 2U; }
 
 static void send_some(void) {
-    uint32_t wr = mon_net.wr;
-    const uint32_t mask = mon_net.mask;
-    uint32_t used = net ? wr - mon_net.rd : (REG_READ(UART_STATUS_REG(0)) >> UART_TXFIFO_CNT_S) & 0xFFU;
-    const uint32_t most = net ? mask : FIFO;
-    for (; !sent() && used < most; ++used, ++m.out_at) {
+    uint32_t used = (REG_READ(UART_STATUS_REG(0)) >> UART_TXFIFO_CNT_S) & 0xFFU;
+    for (; !sent() && used < FIFO; ++used, ++m.out_at) {
         uint32_t b;
         if (m.out_at < m.out_len) {
             b = sending[m.out_at];
@@ -150,10 +179,14 @@ static void send_some(void) {
         } else {
             b = m.out_at == m.out_len ? m.sum_a : m.sum_b;
         }
-        if (net) ((volatile uint8_t *)mon_net.ring)[wr++ & mask] = (uint8_t)b;
-        else REG_WRITE(UART_FIFO_AHB_REG(0), b);
+        REG_WRITE(UART_FIFO_AHB_REG(0), b);
     }
-    mon_net.wr = wr;
+}
+
+/* The next free place for the module, or 0 */
+static uint32_t *place(void) {
+    const uint32_t wr = mon_net.wr;
+    return wr - mon_net.rd >= PLACES ? 0 : buf.places[wr % PLACES];
 }
 
 /* Same packing as firmware/core/web_ui/live_logic.c */
@@ -181,6 +214,11 @@ static uint32_t pack(uint32_t n, uint8_t *o) {
         *head = (uint8_t)(127U + len);
     }
     return (uint32_t)(o - start);
+}
+
+static void forget_rows(void) {
+    /* The value of a real row is never this one: see next_piece() */
+    for (uint32_t i = 0; i < LONG_SIDE; ++i) sums[i] = 0xFFFFU;
 }
 
 /* ---- display ---- */
@@ -226,8 +264,7 @@ static void take_spi(void) {
     SPI(O(SPI_SLAVE_REG)) = 0;                 /* Master, and no interrupt for the app */
     SPI(O(SPI_CTRL_REG)) = 0;
     SPI(O(SPI_CTRL2_REG)) = 0;
-    SPI(O(SPI_CLOCK_REG)) = ((SPI_DIVIDER - 1U) << SPI_CLKCNT_N_S) | ((SPI_DIVIDER / 2U - 1U) << SPI_CLKCNT_H_S) |
-                            ((SPI_DIVIDER - 1U) << SPI_CLKCNT_L_S);
+    SPI(O(SPI_CLOCK_REG)) = m.slow ? CLOCK(4U) : CLOCK(3U);
     SPI(O(SPI_USER1_REG)) = 7U << SPI_USR_DUMMY_CYCLELEN_S;
     SPI(O(SPI_USER2_REG)) = 0;
     SPI(O(SPI_PIN_REG)) = SPI_CS0_DIS | SPI_CS1_DIS | SPI_CS2_DIS;
@@ -278,9 +315,13 @@ static bool bus_idle(void) {
            !(REG_READ(SPI_CMD_REG(3)) & SPI_USR) && (same || m.busy > FORCE_US);
 }
 
+static void wait_spi(void) {
+    while (SPI(0) & SPI_USR) {}
+}
+
 static void go(void) {
     SPI(0) = SPI_USR;
-    while (SPI(0) & SPI_USR) {}
+    wait_spi();
 }
 
 /* `bits` of data, lowest byte first */
@@ -294,7 +335,7 @@ static void put(uint32_t v, uint32_t bits) {
 static void get(uint32_t bits, uint32_t dummy) {
     SPI(O(SPI_USER_REG)) = SPI_USR_MISO | dummy;
     SPI(O(SPI_MISO_DLEN_REG)) = bits - 1U;
-    go();
+    SPI(0) = SPI_USR;
 }
 
 static void command(uint32_t c) {
@@ -341,36 +382,61 @@ static void end_reading(void) {
     go_core1();
 }
 
-/* Reads n pixels, adds them to the hash, and keeps them if `to` is given. */
+/* Reads n pixels, adds them to the hash, and keeps them if `to` is given. Each block is worked on while the
+ * next one comes in. */
 static void read_piece(uint32_t *to, uint32_t x, uint32_t y, uint32_t n) {
     if (x == 0U) {
         command(0x0BU); /* Read MADCTL: tells whether the app draws wide or upright */
         get(8, 0);
+        wait_spi();
         m.madctl = (uint8_t)SPI_W(0);
         HIGH(PIN_CS);
     }
     range(0x2AU, x, x + n - 1U);
     range(0x2BU, y, y);
     command(0x2EU);
-    uint32_t h = m.hash, dummy = SPI_USR_DUMMY;
-    for (uint32_t left = n * 3U; left > 0U;) {
-        const uint32_t bytes = left < 64U ? left : 64U;
-        get(bytes * 8U, dummy);
-        dummy = 0;
-        left -= bytes;
-        const uint32_t *w = (const uint32_t *)SPI_W0_REG(DISPLAY_SPI), *const end = w + (bytes + 3U) / 4U;
+    uint32_t h = m.hash, left = n * 3U, bytes = left < 64U ? left : 64U;
+    uint32_t *d = to ? to : raw;
+    get(bytes * 8U, SPI_USR_DUMMY);
+    while (bytes > 0U) {
+        const uint32_t words = (bytes + 3U) / 4U;
+        const uint32_t *const w = (const uint32_t *)SPI_W0_REG(DISPLAY_SPI);
+        wait_spi();
         __asm__ volatile("memw");
-        while (w < end) {
-            const uint32_t v = *w++;
-            h = (h ^ v) * 0x01000193U;
+        for (uint32_t i = 0; i < words; ++i) d[i] = w[i];
+        __asm__ volatile("memw");
+        left -= bytes;
+        bytes = left < 64U ? left : 64U;
+        if (bytes > 0U) get(bytes * 8U, 0);
+        for (uint32_t i = 0; i < words; ++i) {
+            h = (h ^ d[i]) * 0x01000193U;
             h ^= h >> 15;
-            if (to) *to++ = v;
         }
+        if (to) d += words;
     }
     m.hash = h;
     HIGH(PIN_CS);
 }
+
+/* Not every display may keep up with the faster clock. The app stands still here, so both ways must give the same. */
+static void check_clock(void) {
+    if (m.slow || (++m.checks > CHECKS && m.checks <= 2U * CHECKS)) return;
+    if (m.checks > CHECKS) m.checks = CHECKS;
+    uint32_t h[2];
+    for (uint32_t i = 0; i < 2U; ++i) {
+        m.hash = 0;
+        read_piece(0, 0, m.row, PIXELS / LONG_SIDE);
+        h[i] = m.hash;
+        SPI(O(SPI_CLOCK_REG)) = i ? CLOCK(3U) : CLOCK(4U);
+    }
+    if (h[0] == h[1]) return;
+    m.slow = true;
+    SPI(O(SPI_CLOCK_REG)) = CLOCK(4U);
+    m.hash = 0;
+    forget_rows();
+}
 #else
+static void check_clock(void) {}
 /* In the emulator there is no display: a picture that can be checked */
 static bool begin_reading(void) { return true; }
 static void end_reading(void) {}
@@ -395,9 +461,170 @@ static void pixels_of(uint32_t n) {
     }
 }
 
+/* ---- touch ---- */
+
+/*
+ * The app asks the touch chip over the bus of the display. While a finger is down in the browser, the input of its
+ * SPI unit gets what the unit itself sends (HSPIQ_IN or VSPIQ_IN from the MOSI pin). So after each part of the
+ * conversation the unit's memory holds what the app said, and touch_run() writes the answer of the chip over it
+ * before the app looks. The app must do that on core 1, which stands still meanwhile, and without DMA.
+ *
+ * The start of a conversation is the falling edge of the chip's select pin, as an NMI. Unit 7 of the pulse counter
+ * counts the clocks while the chip is selected: they tell a part that is over from one that has not begun.
+ */
+#ifndef MON_TEST
+_Static_assert(PCNT_U7_CONF2_REG == PCNT_U7_CONF0_REG + 8U && DPORT_PERIP_RST_EN_REG == DPORT_PERIP_CLK_EN_REG + 4U,
+               "touch_down() counts on this");
+#define COUNTER_RST PCNT_PLUS_CNT_RST_U7
+#define COUNTER_IN  79U            /* PCNT_SIG_CH0_IN7 */
+#define COUNTER_CS  81U            /* PCNT_CTRL_CH0_IN7 */
+#define VIA_MATRIX  0x80U
+#define VSPICLK     63U
+#define HSPIQ       9U
+#define VSPIQ       64U
+#define MUX_TIRQ    IO_MUX_GPIO36_REG
+#define CORE1_C1    (0x21UL << RTC_CNTL_SW_STALL_APPCPU_C1_S)
+_Static_assert(RLP_TOUCH_PIN_IRQ == 36, "MUX_TIRQ must match the pin");
+
+static struct {
+    touch_chip_t chip;
+    uint32_t line;                 /* What the chip puts out now */
+    uint32_t spi, input;           /* The app's unit and its input signal */
+    uint32_t old_input, old_pin;
+} t;
+
+static uint32_t clocks(void) { return REG_READ(PCNT_U7_CNT_REG) & 0xFFFFU; }
+static uint32_t cycles(void) { uint32_t c; __asm__ volatile("rsr %0, ccount" : "=a"(c)); return c; }
+
+static void forget_clocks(void) {
+    const uint32_t others = REG_READ(PCNT_CTRL_REG) & ~(COUNTER_RST | PCNT_CNT_PAUSE_U7);
+    REG_WRITE(PCNT_CTRL_REG, others | COUNTER_RST);
+    REG_WRITE(PCNT_CTRL_REG, others);
+}
+
+/* Core 1 stands still at the start and at the end. vectors.S lets it go on. */
+static void touch_run(void) {
+    volatile uint32_t *const spi = (volatile uint32_t *)t.spi;
+    uint32_t seen = 0;
+    for (;;) {
+        if (REG_READ(GPIO_STATUS1_REG) & 2U) {
+            REG_WRITE(GPIO_STATUS1_W1TC_REG, 2U);
+            touch_select(&t.chip);
+            t.line = 0;
+        }
+        while (spi[0] & SPI_USR) {}
+        const uint32_t now = clocks(), bits = now - seen;
+        if (bits && bits <= 512U) {
+            for (uint32_t i = 0; i < bits; ++i) {
+                volatile uint32_t *const w = spi + O(SPI_W0_REG) / 4U + i / 32U;
+                const uint32_t at = i % 32U ^ 7U, v = *w; /* Lowest byte first, highest bit first */
+                *w = (v & ~(1UL << at)) | t.line << at;
+                touch_rise(&t.chip, v >> at & 1U);
+                t.line = touch_fall(&t.chip);
+            }
+        }
+        seen = now;
+        if (REG_READ(GPIO_IN1_REG) & 2U) break;
+        REG_WRITE(RTC_CNTL_OPTIONS0_REG, mon_nmi_data.core1);
+        const uint32_t from = cycles();
+        uint32_t late = 0; /* After 1.1 ms at 240 MHz the app does something else */
+        while (!(spi[0] & SPI_USR) && !(REG_READ(GPIO_IN1_REG) & 2U) && clocks() == seen && !late) late = (cycles() - from) >> 18;
+        REG_WRITE(RTC_CNTL_OPTIONS0_REG, mon_nmi_data.core1 | 2U);
+        if (late) break;
+    }
+    forget_clocks();
+}
+
+#define G(reg)      (((volatile uint32_t *)DR_REG_GPIO_BASE)[((reg) - DR_REG_GPIO_BASE) / 4U])
+#define D(reg)      (((volatile uint32_t *)DR_REG_DPORT_BASE)[((reg) - DR_REG_DPORT_BASE) / 4U])
+#define MUX(reg)    (((volatile uint32_t *)DR_REG_IO_MUX_BASE)[((reg) - DR_REG_IO_MUX_BASE) / 4U])
+#define IN_SEL(n)   G(GPIO_FUNC0_IN_SEL_CFG_REG + 4U * (n))
+
+static void touch_up(void) {
+    if (!mon_nmi_data.armed) return;
+    D(DPORT_PRO_GPIO_INTERRUPT_NMI_MAP_REG) = 16U; /* To nowhere */
+    G(GPIO_PIN33_REG) = t.old_pin;
+    G(GPIO_STATUS1_W1TC_REG) = 2U;
+    IN_SEL(t.input) = t.old_input;
+    MUX(MUX_TIRQ) |= FUN_IE;
+    mon_nmi_data.armed = 0;
+    REG_WRITE(RTC_CNTL_OPTIONS0_REG, mon_nmi_data.core1);
+    REG_CLR_BIT(RTC_CNTL_SW_CPU_STALL_REG, RTC_CNTL_SW_STALL_APPCPU_C1_M);
+}
+
+static void touch_down(void) {
+    MUX(MUX_SCLK) |= FUN_IE;
+    MUX(MUX_MOSI) |= FUN_IE;
+    MUX(MUX_TCS) |= FUN_IE;
+    /* In the middle of a conversation the app would get half of it from here */
+    for (uint32_t i = 0; i < 2000U && !(G(GPIO_IN1_REG) & 2U); ++i) {}
+    /* Bit 1 of the other register then stops core 1 alone */
+    mon_nmi_data.core1 = REG_READ(RTC_CNTL_OPTIONS0_REG);
+    REG_SET_BIT(RTC_CNTL_SW_CPU_STALL_REG, CORE1_C1);
+    REG_WRITE(RTC_CNTL_OPTIONS0_REG, mon_nmi_data.core1 | 2U);
+    volatile uint32_t *unit = &D(DPORT_PERIP_CLK_EN_REG);
+    __asm__("" : "+r"(unit));
+    unit[0] |= DPORT_PCNT_CLK_EN;
+    unit[1] &= ~DPORT_PCNT_RST;    /* DPORT_PERIP_RST_EN_REG */
+    /* The compiler would keep an address of its own for each of the two */
+    volatile uint32_t *in = &IN_SEL(COUNTER_IN);
+    __asm__("" : "+r"(in));
+    in[0] = VIA_MATRIX | PIN_SCLK;
+    in[COUNTER_CS - COUNTER_IN] = VIA_MATRIX | RLP_TOUCH_PIN_CS;
+    volatile uint32_t *conf = (volatile uint32_t *)PCNT_U7_CONF0_REG;
+    __asm__("" : "+r"(conf));
+    conf[0] = 1UL << PCNT_CH0_POS_MODE_U7_S | 2UL << PCNT_CH0_HCTRL_MODE_U7_S;
+    conf[2] = 0x80007FFFU;         /* Count as far as it goes */
+    forget_clocks();
+    t.spi = SPI_CMD_REG(2);
+    t.input = HSPIQ;
+    if ((G(GPIO_FUNC14_OUT_SEL_CFG_REG) & 0x1FFU) == VSPICLK) {
+        t.spi = SPI_CMD_REG(3);
+        t.input = VSPIQ;
+    }
+    t.old_input = IN_SEL(t.input);
+    IN_SEL(t.input) = VIA_MATRIX | PIN_MOSI;
+    t.old_pin = G(GPIO_PIN33_REG);
+    G(GPIO_STATUS1_W1TC_REG) = 2U;
+    G(GPIO_PIN33_REG) = 2UL << GPIO_PIN33_INT_TYPE_S | 8UL << GPIO_PIN33_INT_ENA_S;
+    D(DPORT_PRO_GPIO_INTERRUPT_NMI_MAP_REG) = 14U; /* NMI_LINE */
+    MUX(MUX_TIRQ) &= ~FUN_IE; /* A pin without its input reads as low: the chip says that a finger is there */
+    mon_nmi_data.armed = 1;
+}
+
+static uint32_t measured(uint32_t how, uint32_t at) {
+    return ((how & 0xFFFU) + (uint32_t)(((int32_t)how >> 16) * (int32_t)at >> 8)) & 0xFFFU;
+}
+
+static void touch_word(uint32_t v) {
+    const uint32_t how = mon_touch[0];
+    if (!how) return;
+    if (!(v >> 18 & 1U)) {
+        touch_up();
+        return;
+    }
+    const uint32_t x = v & 0x1FFU, y = v >> 9 & 0x1FFU;
+    uint32_t col = x, row = y;
+    if (m.madctl & 0x20U) {
+        col = y;
+        row = x;
+    }
+    if (m.madctl & 0x40U) col = 239U - col;
+    if (m.madctl & 0x80U) row = 319U - row;
+    const uint32_t a = measured(how, row), b = measured(mon_touch[1], col);
+    if (how & 0x8000U) touch_put(&t.chip, b, a, 1U); else touch_put(&t.chip, a, b, 1U);
+    m.held = 0;
+    if (!mon_nmi_data.armed) touch_down();
+}
+#else
+static void touch_up(void) {}
+static void touch_word(uint32_t v) { (void)v; }
+#endif
+
 /* ---- control ---- */
 
 static void back_to_launcher(void) {
+    touch_up(); /* What stops core 1 outlasts the reset */
     REG_WRITE(RTC_CNTL_TIME_UPDATE_REG, RTC_CNTL_TIME_UPDATE);
     for (uint32_t i = 0; i < 100000U && !(REG_READ(RTC_CNTL_TIME_UPDATE_REG) & RTC_CNTL_TIME_VALID); ++i) {}
     const uint32_t units = (REG_READ(RTC_CNTL_TIME0_REG) >> 17) | (REG_READ(RTC_CNTL_TIME1_REG) << 15);
@@ -405,11 +632,6 @@ static void back_to_launcher(void) {
     *(volatile uint32_t *)ASKED_ADDR = ASKED_MARK;
     REG_SET_BIT(RTC_CNTL_OPTIONS0_REG, RTC_CNTL_SW_SYS_RST_M);
     for (;;) {}
-}
-
-static void forget_rows(void) {
-    /* The value of a real row is never this one: see next_piece() */
-    for (uint32_t i = 0; i < LONG_SIDE; ++i) sums[i] = 0xFFFFU;
 }
 
 static void start_over(void) {
@@ -478,6 +700,7 @@ static void attach(void) {
 
 static void detach(void) {
     m.watched = false;
+    touch_up();
     if (net) return;
     REG_WRITE(UART_CLKDIV_REG(0), m.clkdiv);
     REG_WRITE(UART_CONF0_REG(0), m.conf0);
@@ -488,8 +711,20 @@ static void take_input(void) {
     uint32_t n = net ? mon_net.key != 0U : REG_READ(UART_STATUS_REG(0)) & 0xFFU;
     m.quiet = !net ? m.quiet + m.since : mon_net.on ? 0U : LEAVE_US + 1U;
     while (n--) {
-        const uint32_t c = net ? mon_net.key : REG_READ(UART_FIFO_REG(0)) & 0xFFU;
-        if (net) mon_net.key = 0;
+        uint32_t c = net ? mon_net.key : REG_READ(UART_FIFO_REG(0)) & 0xFFU;
+        if (net) {
+            mon_net.key = 0;
+            if ((c & 0xFFU) == 't') { /* All in one word */
+                touch_word((c >> 8 & 0x7FU) | (c >> 9 & 0x3F80U) | (c >> 10 & 0x1FC000U));
+                continue;
+            }
+        }
+        if (c & 0x80U) { /* No letter looks like this, so a lost byte does no harm */
+            m.touch = m.touch >> 7 | (c & 0x7FU) << 14;
+            if (m.touch_left && --m.touch_left == 0U) touch_word(m.touch);
+            continue;
+        }
+        m.touch_left = c == 't' ? 3U : 0U;
         if (c == 'x') back_to_launcher();
         if (c == 'a') m.force = 0;
         if (c == 'w') m.force = 1;
@@ -506,8 +741,33 @@ static uint32_t short_hash(void) {
     return sum == 0xFFFFU ? 0 : sum; /* That one stands for "send it" */
 }
 
+/* The app turned the picture: everything starts again */
+static bool turned(void) {
+    const bool wide = m.force ? m.force == 1U : (m.madctl & 0x20U) != 0U;
+    if (wide == m.wide) return false;
+    m.wide = wide;
+    start_over();
+    forget_rows();
+    return true;
+}
+
+/* One row for the module. It is read once, and stays if it changed. */
+static void next_place(uint32_t *o) {
+    const uint32_t w = m.wide ? LONG_SIDE : PIXELS / LONG_SIDE, row = m.row;
+    m.hash = HASH_START;
+    read_piece(o + 1, 0, row, w);
+    if (turned()) return;
+    const uint32_t sum = short_hash();
+    const bool changed = sum != sums[row];
+    sums[row] = (uint16_t)sum;
+    next_row(changed, PIXELS / w);
+    if (!changed) return;
+    o[0] = 'R' | (m.wide ? 0x100U : 0U) | row << 16;
+    mon_net.wr++;
+}
+
 /* First reads a whole row only to see whether it changed. Most have not. One that has is read again
- * in pieces and packed, and then waits in its part to be sent. The bus takes most of the time: 480 of
+ * in pieces and packed, and is sent before the next one. The bus takes most of the time: 480 of
  * the 558 us for a row of 320 pixels, measured on the board. */
 static void next_piece(void) {
     uint8_t *const o = part[m.fill];
@@ -516,13 +776,7 @@ static void next_piece(void) {
     const uint32_t n = !m.packing ? w : w - m.col < PIECE ? w - m.col : PIECE;
     if (m.col == 0U) m.hash = HASH_START;
     read_piece(m.packing ? raw : 0, m.col, row, n);
-    const bool wide = m.force ? m.force == 1U : (m.madctl & 0x20U) != 0U;
-    if (m.col == 0U && wide != m.wide) {
-        m.wide = wide;
-        start_over();
-        forget_rows();
-        return;
-    }
+    if (m.col == 0U && turned()) return;
     if (!m.packing) {
         m.packing = short_hash() != sums[row];
         if (!m.packing) next_row(false, PIXELS / w);
@@ -560,8 +814,9 @@ static void send_next(void) {
             state[HEAD + 1U] = m.madctl;
             state[HEAD + 2U] = m.wide;
             state[HEAD + 3U] = m.busy > BUSY_US;
-            head(state, 'S', 0, 4);
-            start_sending(state, 4);
+            state[HEAD + 4U] = mon_touch[0] != 0U;
+            head(state, 'S', 0, 5);
+            start_sending(state, 5);
         } else if (m.full) {
             start_sending(part[m.fill], m.in_len - HEAD);
             m.fill ^= 1U;
@@ -577,6 +832,8 @@ static void work(void) {
         for (uint32_t i = 0; i < sizeof(m) / 4U; ++i) p[i] = 0;
         REG_SET_BIT(IO_MUX_GPIO0_REG, FUN_IE);
         mon_net.on = 0;
+        mon_net.ring = (uint32_t)buf.places;
+        mon_net.places = PLACES;
         mon_ready = 1;
     }
 
@@ -619,6 +876,7 @@ static void work(void) {
         detach();
         return;
     }
+    if (mon_nmi_data.armed && (m.held += m.since) > HELD_US) touch_up();
     if ((m.state_wait += m.since) >= STATE_US) {
         m.state_wait = 0;
         m.send_state = true;
@@ -628,21 +886,51 @@ static void work(void) {
             m.heal = (uint16_t)((m.heal + 1U) % LONG_SIDE);
         }
     }
-    send_next();
-    if (m.full) return;
+    uint32_t *o = 0;
+    if (net) {
+        o = place();
+        if (o && m.send_state) {
+            m.send_state = false;
+            o[0] = 'S' | (m.wide ? 0x100U : 0U) | (m.busy > BUSY_US ? 0x200U : 0U) | (mon_touch[0] ? 0x400U : 0U) | (uint32_t)m.madctl << 16;
+            mon_net.wr++;
+            o = place();
+        }
+        if (!o) return;
+    } else {
+        send_next();
+        if (m.full) return;
+    }
     if (!begin_reading()) {
         m.busy += m.since;
         return;
     }
     m.busy = 0;
+    if (net || m.col == 0U) check_clock();
     do {
-        next_piece();
-        send_next();
-    } while (!m.full && time_us() < BUDGET_US);
+        if (net) {
+            next_place(o);
+            o = place();
+            if (!o) break;
+        } else {
+            next_piece();
+            send_next();
+        }
+    } while ((net || !m.full) && time_us() < BUDGET_US);
     end_reading();
 }
 
 void mon_tick(void) {
+#ifndef MON_TEST
+    if (mon_nmi_data.armed) {
+        if (G(GPIO_STATUS1_REG) & 2U) {
+            touch_run();
+            return; /* If the timer waits too, vectors.S comes back at once */
+        }
+        if (G(GPIO_IN1_REG) & 2U) {
+            forget_clocks(); /* Those of a conversation that went on without touch_run() */
+        }
+    }
+#endif
     work();
     /* The chip switches the alarm off each time. The count starts at 0 before that, so the alarm does
      * not come at once, and again after it, so it cannot be missed. */

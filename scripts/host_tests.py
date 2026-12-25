@@ -582,32 +582,31 @@ def test_no_non_ascii_string_literals() -> None:
 def test_small_printf() -> None:
     """The small printf (CONFIG_NEWLIB_NANO_FORMAT) prints rubbish for these formats."""
     bad = re.compile(r"PRI[diouxX]64|%[-+ #0]*[\d*]*(?:\.[\d*]+)?(?:ll|hh|z|j|t)[diouxX]")
+    decimal = re.compile(r"(?<!%)%[-+ #0]*[\d*]*(?:\.[\d*]+)?l?[aefgAEFG]|\b(?:strtof|strtold|atof)\(")
     for base in ("core", "ui", "drivers", "main"):
         for path in (ROOT / "firmware" / base).rglob("*.c"):
             for no, line in enumerate(path.read_text(encoding="utf-8").splitlines(), 1):
                 assert not bad.search(line), f"{path.relative_to(ROOT)}:{no}: format the small printf does not know"
-    print("  PASS printf formats (no 64-bit, size_t or char lengths)")
+                assert path.name == "small_numbers.c" or not decimal.search(line), f"{path.relative_to(ROOT)}:{no}: small_numbers.c has no decimals"
+    print("  PASS printf formats (no 64-bit, size_t or char lengths, no decimals)")
 
 
 def test_boards() -> None:
-    """Every board has all its parts, and its partition table is the one the bootloader restores."""
-    kconfig = (ROOT / "firmware" / "main" / "Kconfig.projbuild").read_text()
-    names = re.findall(r"^    config (RLP_BOARD_\w+)", kconfig, re.M)
+    """One firmware per chip, and its partition table is the one the bootloader restores."""
     ini = (ROOT / "platformio.ini").read_text()
-    picks = {}
     for f in (ROOT / "firmware" / "configs" / "boards").glob("*.defaults"):
-        picks[re.search(r"CONFIG_(RLP_BOARD_\w+)=y", f.read_text())[1]] = f.stem
         assert f"[env:{f.stem}]" in ini and f"boards/{f.name}" in ini, f"{f.stem} is not in platformio.ini"
-    assert set(names) == set(picks) | {"RLP_BOARD_S024R"}, "Kconfig.projbuild and configs/boards differ"
-    board_h = (ROOT / "hardware" / "board.h").read_text()
-    for n in picks:
-        assert "CONFIG_" + n in board_h, f"{n} is not in board.h"
-    for h in re.findall(r'#include "(board_\w+\.h)"', board_h):
-        assert (ROOT / "hardware" / h).exists(), h
-    ids = []
-    for h in (ROOT / "hardware").glob("board_*.h"):
-        ids += re.findall(r'RLP_HW_COMPAT_ID\s+"([^"]+)"', h.read_text())
-    assert len(ids) == len(names) == len(set(ids)) and all(len(i) < 24 for i in ids), ids
+    # The rules themselves: tests/test_boards.c
+    ids = re.findall(r'\.id = "([^"]+)"', (ROOT / "hardware" / "boards.c").read_text())
+    assert len(ids) == len(set(ids)) >= 10 and all(len(i) < 24 for i in ids), ids
+    assert ids[0] == "ESP32-2432S024R", "The settings of released launchers mean the first line"
+    known = (ROOT / "hardware" / "board.h").read_text()
+    assert f'RLP_HW_COMPAT_ID          "{ids[0]}"' in known, "Released launchers accept updates only for this name"
+    # What depends on the board is known only at run time
+    for path in (ROOT / "firmware").rglob("*.[ch]"):
+        for no, line in enumerate(path.read_text(encoding="utf-8").splitlines(), 1):
+            assert not (line.startswith(("#if", "#elif")) and re.search(r"RLP_(PANEL|TOUCH|LCD|BOARD)_", line)), \
+                f"{path.relative_to(ROOT)}:{no}: the board is not known when this is built"
     boot = (ROOT / "bootloader_components" / "launcher_return" / "launcher_return.c").read_text()
     space = (ROOT / "firmware" / "core" / "app_manager" / "app_space_logic.h").read_text()
     for mb, size in ((4, 0x290000), (16, 0xE90000)):
@@ -615,7 +614,7 @@ def test_boards() -> None:
         assert re.search(rf"^ota_1,.*0x170000,\s*0x{size:X},", csv, re.M), csv
         assert 0x170000 + size == mb * 0x100000
         assert f"APP_SPACE_SIZE 0x{size:X}" in boot and f"0x{size:X}U" in space
-    print(f"  PASS boards ({len(names)})")
+    print(f"  PASS boards ({len(ids)})")
 
 
 def test_fonts() -> None:
@@ -633,9 +632,8 @@ def test_fonts() -> None:
     if not build_fonts.LVGL.is_dir():
         print("  PASS symbols; SKIP fonts (LVGL not downloaded yet)")
         return
-    for size in build_fonts.SIZES:
-        assert build_fonts.path(size).read_text(encoding="utf-8") == build_fonts.build(size), \
-            f"font_{size}.c is old: run scripts/build_fonts.py"
+    for name, text in build_fonts.build().items():
+        assert (build_fonts.OUT / name).read_text(encoding="utf-8") == text, f"{name} is old: run scripts/build_fonts.py"
     print(f"  PASS fonts ({len(known)} symbols)")
 
 

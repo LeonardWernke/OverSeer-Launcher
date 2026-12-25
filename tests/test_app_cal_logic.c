@@ -44,7 +44,35 @@ static void make(uint32_t used) {
     for (uint32_t i = 0; i < used; ++i) memcpy(b + 4 * 512 + i * 32, "OTHER   TXT ", 12);
 }
 
+/* The same way as measured() in monitor.c */
+static int raw(uint32_t how, int at) { return (int)(how & 0xFFFU) + (((int32_t)how >> 16) * at >> 8); }
+
+/* A place in the launcher's wide picture must give the raw values that rlp_touch_read() turns into that place */
+static void touch(void) {
+    static const uint16_t cal[4] = { 300, 3900, 420, 3700 };
+    for (int k = 0; k < 16; ++k) {
+        const bool ix = k & 1, iy = k & 2, swap = k & 4, flip = k & 8;
+        uint32_t w[2];
+        assert(rlp_cal_touch(cal, ix, iy, swap, flip, w) && (w[0] >> 15 & 1U) == swap);
+        for (int x = 0; x < 320; x += 7) {
+            for (int y = 0; y < 240; y += 5) {
+                const int row = flip ? 319 - x : x, col = flip ? 239 - y : y;
+                const int a = raw(w[0], row), b = raw(w[1], col);
+                assert(a >= 0 && a <= 4095 && b >= 0 && b <= 4095);
+                int gx = (a - cal[0]) * 320 / (cal[1] - cal[0]), gy = (b - cal[2]) * 240 / (cal[3] - cal[2]);
+                if (ix) gx = 319 - gx;
+                if (iy) gy = 239 - gy;
+                assert(abs(gx - x) <= 2 && abs(gy - y) <= 2);
+            }
+        }
+    }
+    static const uint16_t bad[3][4] = { { 0, 100, 300, 3900 }, { 300, 3900, 3900, 300 }, { 300, 5000, 300, 3900 } };
+    uint32_t w[2];
+    for (int i = 0; i < 3; ++i) assert(!rlp_cal_touch(bad[i], false, false, false, false, w));
+}
+
 int main(int argc, char **argv) {
+    touch();
     const uint16_t cal[4] = { 316, 3553, 217, 3625 };
     char t[96];
     const size_t n = rlp_cal_text(cal, t, sizeof(t));

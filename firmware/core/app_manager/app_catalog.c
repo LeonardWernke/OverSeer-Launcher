@@ -209,6 +209,7 @@ static esp_err_t start_cat_job(cat_job_t *j) {
 esp_err_t rlp_cat_load_list(const char *query, rlp_cat_order_t order, uint8_t page) {
     if (page == 0) page = 1;
 #if RLP_HAS_APP_FIX
+    if (order == RLP_CAT_PICKS && !RLP_BOARD_TUNED) order = RLP_CAT_BY_DOWNLOADS;
     if (order == RLP_CAT_PICKS) {
         rlp_cat_l_item_t *buf = (rlp_cat_l_item_t *)calloc(RLP_CAT_PAGE_ITEMS, sizeof(*buf));
         if (!buf) return ESP_ERR_NO_MEM;
@@ -265,12 +266,12 @@ esp_err_t rlp_cat_load_list(const char *query, rlp_cat_order_t order, uint8_t pa
     int n;
     if (enc_q[0]) {
         n = snprintf(j->url, sizeof(j->url),
-                     "%s?category=" RLP_CATALOG "&order_by=%s&page=%u&q=%s",
-                     RLP_CAT_API_BASE, ord, srv_page, enc_q);
+                     "%s?category=%s&order_by=%s&page=%u&q=%s",
+                     RLP_CAT_API_BASE, g_board.catalog, ord, srv_page, enc_q);
     } else {
         n = snprintf(j->url, sizeof(j->url),
-                     "%s?category=" RLP_CATALOG "&order_by=%s&page=%u",
-                     RLP_CAT_API_BASE, ord, srv_page);
+                     "%s?category=%s&order_by=%s&page=%u",
+                     RLP_CAT_API_BASE, g_board.catalog, ord, srv_page);
     }
     if (n <= 0 || (size_t)n >= sizeof(j->url)) {
         free(j->items);
@@ -285,7 +286,7 @@ esp_err_t rlp_cat_load_versions(const char *fid) {
     if (!fid || !fid[0]) return ESP_ERR_INVALID_ARG;
 #if RLP_HAS_APP_FIX
     rlp_cat_l_version_t lv;
-    if (rlp_cat_direct_version(fid, &lv)) {
+    if (RLP_BOARD_TUNED && rlp_cat_direct_version(fid, &lv)) {
         rlp_cat_version_t *out = (rlp_cat_version_t *)calloc(1U, sizeof(*out));
         if (!out) return ESP_ERR_NO_MEM;
         memcpy(out->version, lv.version, sizeof(out->version));
@@ -350,7 +351,7 @@ esp_err_t rlp_cat_fetch_versions(const char *fid, rlp_cat_l_version_t *out, size
                                  bool (*should_stop)(void *)) {
     *count = 0;
 #if RLP_HAS_APP_FIX
-    if (max > 0U && rlp_cat_direct_version(fid, out)) {
+    if (RLP_BOARD_TUNED && max > 0U && rlp_cat_direct_version(fid, out)) {
         *count = 1;
         return ESP_OK;
     }

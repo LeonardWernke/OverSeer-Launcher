@@ -48,6 +48,7 @@
 #define RLP_MH_NVS_KEY_ATT        "mh_att"
 #define RLP_MH_NVS_KEY_SHA        "mh_sha"
 #define RLP_MOVE_HOME_CHUNK_SIZE  4096U
+#define RLP_MOVE_HOME_ERASE_SIZE  0x10000U /* The flash erases 64 KB at once much faster than 16 times 4 KB */
 
 static rlp_fw_meta_t    s_meta;
 static rlp_ota_status_t s_status;
@@ -499,7 +500,10 @@ esp_err_t rlp_update_move_home(rlp_move_home_progress_cb_t cb) {
         uint32_t chunk = img_len - off;
         if (chunk > RLP_MOVE_HOME_CHUNK_SIZE) chunk = RLP_MOVE_HOME_CHUNK_SIZE;
         err = esp_partition_read(running, off, buf, chunk);
-        if (err == ESP_OK) err = esp_partition_erase_range(p_ota0, off, RLP_MOVE_HOME_CHUNK_SIZE);
+        if (err == ESP_OK && off % RLP_MOVE_HOME_ERASE_SIZE == 0U) {
+            const uint32_t left = (img_len - off + RLP_MOVE_HOME_CHUNK_SIZE - 1U) & ~(RLP_MOVE_HOME_CHUNK_SIZE - 1U);
+            err = esp_partition_erase_range(p_ota0, off, left < RLP_MOVE_HOME_ERASE_SIZE ? left : RLP_MOVE_HOME_ERASE_SIZE);
+        }
         if (err == ESP_OK) err = esp_partition_write(p_ota0, off, buf, chunk);
         vTaskDelay(1);
         if (err != ESP_OK) {
@@ -909,3 +913,10 @@ rlp_wipe_mark_t rlp_update_get_wipe_mark(void) {
 esp_err_t rlp_update_set_wipe_mark(rlp_wipe_mark_t mark) {
     return write_marks(0U, mark <= RLP_WIPE_MARK_LAST ? k_wipe_marks[mark] : 0U);
 }
+
+#if __has_include("rlp_build_id.h")
+#include "rlp_build_id.h" /* scripts/build_id.py */
+#else
+#define RLP_BUILD_COMMIT "unknown"
+#endif
+const char *rlp_build_commit(void) { return RLP_BUILD_COMMIT; }

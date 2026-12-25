@@ -19,7 +19,7 @@ SRC = ROOT / "monitor"
 BOARD = ROOT / "hardware" / "board_cyd_2432s024r.h"
 HEADER = ROOT / "firmware" / "core" / "app_manager" / "monitor_image.h"
 CODE_AT = 0x400C0400
-MAX_SIZE = 0x1060  # As in monitor.ld
+MAX_SIZE = 0x17C0  # As in monitor.ld
 
 
 def source_hash() -> str:
@@ -78,6 +78,7 @@ def main() -> None:
     rows = "".join("    " + "".join(f"0x{b:02x}," for b in img[i:i + 24]) + "\n" for i in range(0, len(img), 24))
     HEADER.write_text("#pragma once\n/* Made by scripts/build_monitor.py from monitor/. Do not edit.\n"
                       f" * Sources: {source_hash()} */\n#include <stdint.h>\n\n"
+                      f"#define MONITOR_NET_BOX 0x{struct.unpack_from('<I', img, 20)[0]:08x}U /* Address of mon_net (monitor/vectors.S) */\n\n"
                       f"static const uint8_t k_monitor_image[{len(img)}] = {{\n{rows}}};\n", encoding="ascii", newline="\n")
     print(f"monitor: {len(img)} B")
 

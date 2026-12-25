@@ -29,6 +29,6 @@ The board calls itself `OverSeer`, without a version. If you use the app list on
 - Logs and the report have no network names and no IP addresses. **Settings > Privacy > Clear logs** deletes them.
 - **Settings > Advanced > Wipe device** erases everything, also the secret that the made-up addresses come from.
 
-The app monitor sends the picture of a running app over the USB cable, to whoever holds the other end. `scripts/app_screen.py` keeps it on that computer, unless you start it with `--lan`: then it goes through your network without encryption, to devices that have the address with its key.
+The app monitor sends the picture of a running app over the USB cable, to whoever holds the other end. `scripts/app_screen.py` keeps it on that computer, unless you start it with `--lan`: then it goes through your network, encrypted with the key in the address, to devices that have that address. With **Apps: touch** on, they can also use the app.
 
 Installed apps are separate programs. None of this applies to them while they run.

@@ -7,12 +7,19 @@ cd OverSeer
 .\scripts\build_and_flash.ps1
 ```
 
-After a change in `firmware/core/web_ui/page` run `python scripts/build_web_page.py`, after one in `monitor` run `python scripts/build_monitor.py`. `scripts/host_tests.py` reports outdated files.
+After a change in `firmware/core/web_ui/page` run `python scripts/build_web_page.py` (with `pip install zopfli` the page takes 1 KB less flash), after one in `monitor` run `python scripts/build_monitor.py`. `scripts/host_tests.py` reports outdated files.
 
 ## Build, Flash & Monitor (`COM5`)
 ```powershell
 .\scripts\build_and_flash.ps1 -Port COM5 -Flash -Monitor
 ```
+
+## Web installer
+`site/` installs OverSeer from the browser and shows features, apps and these documents. Build both firmwares (`pio run`, then `pio run -e esp32s3`), then:
+```powershell
+python scripts/build_site.py --serve
+```
+Open `http://localhost:8000` in Chrome or Edge. Brave needs `brave://flags` > Web Serial. The workflow **Web installer** builds both and publishes the page on GitHub Pages. It starts only by hand.
 
 ## Standalone ESP-IDF (`idf.py`)
 ```powershell

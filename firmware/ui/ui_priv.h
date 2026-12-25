@@ -250,3 +250,8 @@ rlp_view_t ui_home_view(void);
 rlp_live_state_t ui_live_state(void);
 bool ui_live_input_ok(void);
 void ui_live_key(uint8_t key);
+/* The same from a keyboard at the board itself */
+void ui_key(uint8_t key);
+/* A text field and its keyboard are open */
+bool ui_text_open(void);
+bool ui_screen_asleep(void);

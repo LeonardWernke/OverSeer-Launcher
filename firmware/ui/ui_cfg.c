@@ -23,6 +23,7 @@
 #include "update_manager/update_manager.h"
 #include "vault/vault.h"
 #include "board.h"
+#include "hardware_manager/board_find.h"
 #include "network_manager/http_stream.h"
 #include "web_ui/web_server.h"
 #include "web_ui/web_tls.h"
@@ -33,7 +34,7 @@
 #else
 #define RLP_HAS_LCD_BOOST 0
 #endif
-#define ADV_ROWS (17U + (RLP_HAS_LCD_BOOST ? 1U : 0U) + (RLP_HAS_APP_FIX ? 4U : 0U) + (RLP_HAS_RGB ? 1U : 0U))
+#define ADV_ROWS (18U + (RLP_HAS_LCD_BOOST ? 1U : 0U) + (RLP_HAS_APP_FIX ? 5U : 0U) + (RLP_HAS_RGB ? 1U : 0U))
 static uint16_t s_set_pg      = 0;
 static uint16_t s_adv_pg      = 0;
 static uint16_t s_wifi_pg     = 0;
@@ -1256,7 +1257,19 @@ void ui_render_releases(void) {
 /* =========================================================================
  * ADVANCED (Logs, Sys info, Calibrate, PIN, Source, Layout, Backup, Recovery, Reset, Wipe)
  * ========================================================================= */
-static void on_adv_cal(lv_event_t *e) { (void)e; if (ui_at_board()) g_need_cal = true; }
+static void on_adv_cal(lv_event_t *e) {
+    (void)e;
+    if (!ui_at_board()) return;
+    if (g_board.touch == RLP_TOUCH_NONE) ui_show_toast("No touch chip found");
+    else g_need_cal = true;
+}
+static void on_adv_board(lv_event_t *e) {
+    if (!ui_at_board()) return;
+    if (!ui_confirm_tap(e, ui_pal().surface, ui_pal().text, "Tap again", "Looks for all parts anew")) return;
+    rlp_board_forget();
+    ui_show_toast("At the next start");
+}
+
 static void on_adv_live(lv_event_t *e) {
     (void)e;
     if (!ui_at_board()) return;
@@ -1335,6 +1348,10 @@ static void on_adv_app_mon(lv_event_t *e) {
     ui_show_toast(v == RLP_APP_MON_NET ? "USB and Wi-Fi from the next install" : v ? "USB from the next install" : "Not in new installs");
     g_refresh_view = true;
 }
+static void on_adv_app_touch(lv_event_t *e) {
+    (void)e;
+    flip(RLP_PREF_APP_TOUCH, rlp_pref_get(RLP_PREF_APP_MON) ? "Counts from the next install" : "Needs Apps: monitor, too", "Not in new installs");
+}
 static void on_adv_turn(lv_event_t *e) {
     (void)e;
     const uint32_t on = rlp_pref_get(RLP_PREF_TURN_APPS) ? 0U : 1U;
@@ -1343,11 +1360,22 @@ static void on_adv_turn(lv_event_t *e) {
     g_refresh_view = true;
 }
 #endif
+/* These change apps, and only one board is known well enough for that. */
+static bool for_tuned(lv_event_cb_t cb) {
+#if RLP_HAS_APP_FIX
+    return cb == on_adv_app_wifi || cb == on_adv_app_bt || cb == on_adv_app_mon ||
+           cb == on_adv_app_touch || cb == on_adv_turn;
+#else
+    (void)cb;
+    return false;
+#endif
+}
+static uint16_t adv_rows(void) { return (uint16_t)(ADV_ROWS - (RLP_HAS_APP_FIX && !RLP_BOARD_TUNED ? 5U : 0U)); } /* As in for_tuned() */
 static void on_adv_prev(lv_event_t *e) { (void)e; if (s_adv_pg > 0U) s_adv_pg--; ui_open_view(RLP_VIEW_ADVANCED); }
 static void on_adv_next(lv_event_t *e) {
     (void)e;
     uint8_t per = ui_per_page();
-    uint16_t n_pages = (uint16_t)((ADV_ROWS + per - 1U) / per);
+    uint16_t n_pages = (uint16_t)((adv_rows() + per - 1U) / per);
     if (s_adv_pg + 1U < n_pages) s_adv_pg++;
     ui_open_view(RLP_VIEW_ADVANCED);
 }
@@ -1369,10 +1397,11 @@ void ui_render_advanced(void) {
     } else {
         snprintf(v_sd, sizeof(v_sd), "On");
     }
-    const struct { const char *name; const char *val; rlp_view_t v; lv_event_cb_t cb; } items[ADV_ROWS] = {
+    const struct { const char *name; const char *val; rlp_view_t v; lv_event_cb_t cb; } items[] = {
         { "Logs",                "View",  RLP_VIEW_LOGS,         NULL },
         { "System info",         "View",  RLP_VIEW_SYS_INFO,     NULL },
         { "Calibrate touch",     "Run",   RLP_VIEW_ADVANCED,     on_adv_cal },
+        { "Board", strncmp(g_board.id, "ESP32-", 6) == 0 ? g_board.id + 6 : g_board.id, RLP_VIEW_ADVANCED, on_adv_board },
         { "Web PIN",             "Edit",  RLP_VIEW_PIN,          NULL },
         { "Update source",       "Edit",  RLP_VIEW_REPO,         NULL },
         { "Flash layout",        "View",  RLP_VIEW_FLASH_LAYOUT, NULL },
@@ -1388,6 +1417,7 @@ void ui_render_advanced(void) {
         { "Apps: Wi-Fi", rlp_pref_get(RLP_PREF_APP_WIFI) ? "Allowed" : "Blocked", RLP_VIEW_ADVANCED, on_adv_app_wifi },
         { "Apps: Bluetooth", rlp_pref_get(RLP_PREF_APP_BT) ? "Allowed" : "Blocked", RLP_VIEW_ADVANCED, on_adv_app_bt },
         { "Apps: monitor", rlp_pref_get(RLP_PREF_APP_MON) == RLP_APP_MON_NET ? "USB+Wi-Fi" : rlp_pref_get(RLP_PREF_APP_MON) ? "USB" : "Off", RLP_VIEW_ADVANCED, on_adv_app_mon },
+        { "Apps: touch", rlp_pref_get(RLP_PREF_APP_TOUCH) ? "Browser" : "Off", RLP_VIEW_ADVANCED, on_adv_app_touch },
         { "Turn new apps", rlp_pref_get(RLP_PREF_TURN_APPS) ? "180 deg" : "Off", RLP_VIEW_ADVANCED, on_adv_turn },
 #endif
 #if RLP_HAS_RGB
@@ -1400,15 +1430,18 @@ void ui_render_advanced(void) {
         { "Reset settings",      "Clear", RLP_VIEW_ADVANCED,     on_adv_reset },
         { "Wipe device",         "Erase", RLP_VIEW_ADVANCED,     on_adv_wipe },
     };
+    _Static_assert(sizeof(items) / sizeof(items[0]) == ADV_ROWS, "ADV_ROWS must match the list");
     uint8_t per = ui_per_page();
-    uint16_t n_pages = (uint16_t)((ADV_ROWS + per - 1U) / per);
+    uint8_t show[ADV_ROWS], n_show = 0;
+    for (uint8_t i = 0; i < ADV_ROWS; ++i) if (RLP_BOARD_TUNED || !for_tuned(items[i].cb)) show[n_show++] = i;
+    uint16_t n_pages = (uint16_t)((n_show + per - 1U) / per);
     if (s_adv_pg >= n_pages) s_adv_pg = 0;
     size_t start = (size_t)s_adv_pg * per;
     lv_coord_t bh = ui_btn_h();
     lv_coord_t rh = ui_is_big() ? 52 : 44;
 
-    for (size_t i = 0; i < per && (start + i) < ADV_ROWS; ++i) {
-        size_t idx = start + i;
+    for (size_t i = 0; i < per && (start + i) < n_show; ++i) {
+        size_t idx = show[start + i];
         ui_value_row(body, 0, 6 + (lv_coord_t)i * (rh + UI_GAP), cw, rh,
                      items[idx].name, items[idx].val,
                      items[idx].cb ? items[idx].cb : ui_on_nav,
@@ -2156,7 +2189,7 @@ void ui_cfg_update_live(void) {
         rlp_lcd_boost_str(lcd, sizeof(lcd));
         ui_set_san_fmt(g_dyn_lbl,
             "%s r%u.%u  [%s]\n"
-            "v%s  Slot: %s (%u%%)\n"
+            "v%s (%s)  Slot: %s (%u%%)\n"
             "Heap: %luK (min %luK)\n"
             "Boot #%lu  Fails: %lu\n"
             "Last update: %s\n"
@@ -2164,7 +2197,7 @@ void ui_cfg_update_live(void) {
             "Display: %s",
             hw->chip_model, (unsigned)(hw->chip_revision / 100U), (unsigned)(hw->chip_revision % 100U),
             rlp_diag_health_str(rep->overall),
-            fw->version, ota->active_slot, (unsigned)ota->active_used_pct,
+            fw->version, rlp_build_commit(), ota->active_slot, (unsigned)ota->active_used_pct,
             (unsigned long)(rep->free_heap_bytes / 1024U),
             (unsigned long)(rep->min_heap_bytes / 1024U),
             (unsigned long)bs->boot_count, (unsigned long)bs->consecutive_fails,

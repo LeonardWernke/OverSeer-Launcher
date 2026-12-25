@@ -3,6 +3,8 @@ idf_component_register(
         "main.c"
         "../core/logging_manager/logging_manager.c"
         "../core/logging_manager/err_names.c"
+        "../../hardware/boards.c"
+        "../core/hardware_manager/board_find.c"
         "../core/hardware_manager/hardware_manager.c"
         "../core/configuration_manager/config_logic.c"
         "../core/configuration_manager/configuration_manager.c"
@@ -48,6 +50,7 @@ idf_component_register(
         "../core/system_manager/destruct_logic.c"
         "../core/system_manager/clock.c"
         "../core/system_manager/system_manager.c"
+        "../core/system_manager/small_numbers.c"
         "../core/web_ui/web_tls_logic.c"
         "../core/web_ui/web_tls.c"
         "../core/web_ui/live_logic.c"
@@ -59,11 +62,14 @@ idf_component_register(
         "../ui/fonts/font_12.c"
         "../ui/fonts/font_14.c"
         "../ui/fonts/font_20.c"
+        "../ui/fonts/font_kern.c"
         "../ui/ui_text.c"
         "../ui/boot/eye_render.c"
         "../ui/boot/ui_boot.c"
         "../ui/app_ui.c"
         "../ui/live_view.c"
+        "../ui/pad_logic.c"
+        "../ui/pad.c"
         "../ui/ui_apps.c"
         "../ui/ui_cfg.c"
         "../ui/ui_vault.c"
@@ -112,6 +118,9 @@ target_compile_definitions(${COMPONENT_LIB} PRIVATE
 
 # The names of all errors of ESP-IDF take 8 KB. err_names.c has those that the log needs.
 target_link_libraries(${COMPONENT_LIB} INTERFACE "-Wl,--wrap=esp_err_to_name")
+
+# Reading and printing decimal numbers takes 14 KB. small_numbers.c does what the JSON needs.
+target_link_libraries(${COMPONENT_LIB} INTERFACE "-Wl,--wrap=strtod")
 
 # Build the parts of LVGL that draw for speed. Everything else is built for size.
 idf_component_get_property(rlp_lvgl_lib lvgl__lvgl COMPONENT_LIB)

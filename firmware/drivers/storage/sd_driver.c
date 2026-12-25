@@ -36,7 +36,7 @@ static esp_err_t mount_card(const char *mount_point, bool make_fs) {
         .quadwp_io_num = -1,
         .quadhd_io_num = -1,
         /* On some boards the display uses the same wires, and this comes first. */
-        .max_transfer_sz = RLP_LCD_WIDTH * 24 * 2 + 16,
+        .max_transfer_sz = RLP_LCD_MAX_WIDTH * 24 * 2 + 16,
     };
     esp_err_t err = spi_bus_initialize(host.slot, &bus_cfg, SPI_DMA_CH_AUTO);
     if (err != ESP_OK && err != ESP_ERR_INVALID_STATE) {

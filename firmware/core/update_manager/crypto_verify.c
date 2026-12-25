@@ -278,14 +278,6 @@ esp_err_t rlp_crypto_reject_pending_pubkey(void) {
     return ESP_ERR_NOT_FOUND;
 }
 
-bool rlp_crypto_verify_key_rotation(const uint8_t *new_pem, size_t new_len,
-                                    const uint8_t *auth_sig, size_t sig_len) {
-    if (!new_pem || new_len == 0 || !auth_sig || sig_len == 0) return false;
-    uint8_t digest[32] = {0};
-    mbedtls_sha256(new_pem, new_len, digest, 0);
-    return rlp_crypto_verify_ecdsa(digest, auth_sig, sig_len) == RLP_SIG_VERIFIED;
-}
-
 rlp_sig_status_t rlp_crypto_verify_ecdsa(
     const uint8_t sha256_digest[32],
     const uint8_t *sig_der,

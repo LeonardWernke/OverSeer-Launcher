@@ -1,2 +1,0 @@
-# ESP32-2432W328C / S024C (capacitive touch)
-CONFIG_RLP_BOARD_W328C=y

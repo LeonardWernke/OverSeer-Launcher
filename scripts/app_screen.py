@@ -6,7 +6,9 @@
 
 Reads the picture over the USB cable (921600 baud) and offers it as a web page. The app must have been
 installed with "Apps: monitor" on. Without --lan only this computer can open the page. With --lan every
-device in the network can, if it has the address with its key: the picture is then sent unencrypted.
+device in the network can, if it has the address with its key. The picture and the commands are encrypted
+with that key, as app_net/module.c describes. The page itself is not: somebody who can change what the
+network carries could send another page.
 
 Python 3.9 or newer. The protocol is described in monitor/monitor.c.
 """
@@ -16,19 +18,95 @@ import argparse
 import hmac
 import secrets
 import socket
+import struct
 import sys
 import threading
 import time
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
-from urllib.parse import parse_qs, urlsplit
+from urllib.parse import urlsplit
 
 PAGE = Path(__file__).resolve().parents[1] / "tools" / "app_screen.html"
 BAUD = 921600
 MAX_DATA = 1000
 MAX_VIEWERS = 8
-KEYS = "awufx"
+PIECE = 512
+KEYS = (b"a", b"w", b"u", b"f", b"x")
 STATE_ROW = -1
+
+
+def cha_rounds(key: bytes, last: bytes) -> tuple[list[int], list[int]]:
+    """The start and the end of the 20 rounds of ChaCha20."""
+    start = list(struct.unpack("<16I", b"expand 32-byte k" + key + last))
+    x = start[:]
+    for _ in range(10):
+        for a, b, c, d in ((0, 4, 8, 12), (1, 5, 9, 13), (2, 6, 10, 14), (3, 7, 11, 15),
+                           (0, 5, 10, 15), (1, 6, 11, 12), (2, 7, 8, 13), (3, 4, 9, 14)):
+            for p, q, r, n in ((a, b, d, 16), (c, d, b, 12), (a, b, d, 8), (c, d, b, 7)):
+                x[p] = (x[p] + x[q]) & 0xFFFFFFFF
+                v = x[r] ^ x[p]
+                x[r] = (v << n | v >> (32 - n)) & 0xFFFFFFFF
+    return start, x
+
+
+def session_key(key: str, salt: bytes) -> bytes:
+    """HChaCha20: a key for one session from the key of the address and 16 random bytes."""
+    _, x = cha_rounds(key.encode().ljust(32, b"\0"), salt)
+    return struct.pack("<8I", *x[:4], *x[12:])
+
+
+def seal_slow(key: bytes, nonce: bytes, data: bytes) -> bytes:
+    """ChaCha20-Poly1305 (RFC 8439) without additional data: the encrypted bytes and their tag."""
+    def block(n: int) -> bytes:
+        start, x = cha_rounds(key, struct.pack("<I", n) + nonce)
+        return struct.pack("<16I", *((a + b) & 0xFFFFFFFF for a, b in zip(start, x)))
+    size = len(data)
+    pad = b"".join(block(1 + i) for i in range((size + 63) // 64))[:size]
+    out = (int.from_bytes(data, "little") ^ int.from_bytes(pad, "little")).to_bytes(size, "little")
+    first, h = block(0), 0
+    r = int.from_bytes(first[:16], "little") & 0x0FFFFFFC0FFFFFFC0FFFFFFC0FFFFFFF
+    text = out + bytes(-size % 16) + struct.pack("<QQ", 0, size)
+    for i in range(0, len(text), 16):
+        h = (h + int.from_bytes(text[i:i + 16] + b"\1", "little")) * r % ((1 << 130) - 5)
+    return out + ((h + int.from_bytes(first[16:32], "little")) % (1 << 128)).to_bytes(16, "little")
+
+
+try:  # Faster, if it is there: it comes with esptool
+    from cryptography.hazmat.primitives.ciphers.aead import ChaCha20Poly1305
+
+    def seal(key: bytes, nonce: bytes, data: bytes) -> bytes:
+        return ChaCha20Poly1305(key).encrypt(nonce, data, None)
+except ImportError:
+    seal = seal_slow
+
+
+def proof(key: bytes, number: int, letter: bytes) -> str:
+    """The header X-Key: a number, one encrypted letter (or four bytes with a position) and their tag."""
+    n = struct.pack("<I", number)
+    return (n + seal(key, struct.pack("<III", 1, number, 0), letter)).hex()
+
+
+def open_proof(key: bytes, text: str) -> tuple[int, bytes]:
+    """The number and the letter (or the four bytes) of a proof that was made with this key, or (-1, b"")."""
+    try:
+        raw = bytes.fromhex(text)
+    except ValueError:
+        return -1, b""
+    if len(raw) not in (21, 24):
+        return -1, b""
+    number = struct.unpack("<I", raw[:4])[0]
+    nonce, size = struct.pack("<III", 1, number, 0), len(raw) - 20
+    plain = seal(key, nonce, raw[4:4 + size])[:size]  # Encrypting twice gives the text back
+    if not hmac.compare_digest(seal(key, nonce, plain), raw[4:]):
+        return -1, b""
+    return number, plain
+
+
+def allowed(keys: bytes) -> bool:
+    """A letter, or 't' with a position: monitor/monitor.c."""
+    if len(keys) == 1:
+        return keys in KEYS
+    return keys[:1] == b"t" and all(b & 0x80 for b in keys[1:])
 
 
 def fletcher(data: bytes) -> tuple[int, int]:
@@ -189,54 +267,60 @@ class Handler(BaseHTTPRequestHandler):
                          "style-src 'unsafe-inline'; connect-src 'self'; frame-ancestors 'none'; "
                          "base-uri 'none'; form-action 'none'")
 
-    def allowed(self) -> bool:
-        """The key is a header: another web site cannot send it, and it stands in no log."""
-        return hmac.compare_digest(self.headers.get("X-Key", "").encode(), self.server.key.encode())
+    def proof(self) -> str:
+        """In a header: another web site cannot send it."""
+        text = self.headers.get("X-Key", "")
+        return text if text.isascii() else ""
 
     def do_GET(self) -> None:
         path = urlsplit(self.path).path
         if path == "/":
             self.reply(200, self.server.page, "text/html; charset=utf-8")
+        elif path == "/hello":
+            self.reply(200, self.server.salt, "application/octet-stream")
         elif path != "/stream":
             self.reply(404)
-        elif not self.allowed():
+        elif not (session := self.server.open_session(self.proof())):
             self.reply(403)
         elif not self.server.places.acquire(blocking=False):
+            self.server.sessions.pop(session, None)
             self.reply(503)
         else:
             try:
-                self.stream()
+                self.stream(session)
             except OSError:
                 pass  # The viewer closed the page
             finally:
                 self.server.places.release()
+                self.server.sessions.pop(session, None)
                 self.close_connection = True
 
-    def stream(self) -> None:
+    def stream(self, session: bytes) -> None:
         self.connection.settimeout(20)
         self.send_response(200)
         self.common("application/octet-stream")
         self.send_header("Connection", "close")
         self.end_headers()
-        seen = 0
+        seen = pieces = 0
         while True:
             seen, data = self.server.picture.since(seen, 5)
-            if data:
-                self.wfile.write(data)
-            else:
-                self.wfile.write(b"\0")  # The page skips it. Shows whether the viewer is still there.
+            data = data or b"\0"  # The page skips it. Shows whether the viewer is still there.
+            out = []
+            for i in range(0, len(data), PIECE):
+                part = data[i:i + PIECE]
+                out += struct.pack("<H", len(part)), seal(session, struct.pack("<III", 2, pieces, 0), part)
+                pieces += 1
+            self.wfile.write(b"".join(out))
             time.sleep(0.03)
 
     def do_POST(self) -> None:
         self.close_connection = True
-        url = urlsplit(self.path)
-        key = parse_qs(url.query).get("c", [""])[0]
-        if not self.allowed():
+        if urlsplit(self.path).path != "/key":
+            self.reply(404)
+        elif not (key := self.server.command(self.proof())):
             self.reply(403)
-        elif url.path != "/key" or len(key) != 1 or key not in KEYS:
-            self.reply(400)
         else:
-            self.reply(204 if self.server.board.send(key.encode()) else 503)
+            self.reply(204 if self.server.board.send(key) else 503)
 
 
 class Server(ThreadingHTTPServer):
@@ -246,7 +330,29 @@ class Server(ThreadingHTTPServer):
         self.board, self.picture, self.key = board, picture, key
         self.page = PAGE.read_bytes()
         self.places = threading.BoundedSemaphore(MAX_VIEWERS)
+        self.salt = secrets.token_bytes(16)
+        self.sessions: dict[bytes, int] = {}  # Key of the session and the number of its last request
+        self.lock = threading.Lock()
         super().__init__(address, Handler)
+
+    def open_session(self, text: str) -> bytes:
+        with self.lock:
+            session = session_key(self.key, self.salt)
+            number, letter = open_proof(session, text)
+            if letter != b"s":
+                return b""
+            self.salt = secrets.token_bytes(16)  # Never the same session key again
+            self.sessions[session] = number
+            return session
+
+    def command(self, text: str) -> bytes:
+        with self.lock:
+            for session, last in self.sessions.items():
+                number, keys = open_proof(session, text)
+                if keys and allowed(keys) and number > last:
+                    self.sessions[session] = number
+                    return keys
+            return b""
 
     def handle_error(self, request, client_address) -> None:
         if not isinstance(sys.exc_info()[1], OSError):  # A closed page is no error
@@ -291,7 +397,7 @@ def main() -> int:
     host = lan_address() if args.lan else "127.0.0.1"
     print(f"Open this address: http://{host}:{args.http}/#key={key}")
     if args.lan:
-        print("Everybody in this network who has the address can watch and end the app. It is not encrypted.")
+        print("Everybody in this network who has the address can watch and end the app, and use it if it takes touches.")
     board.start()
     try:
         server.serve_forever()

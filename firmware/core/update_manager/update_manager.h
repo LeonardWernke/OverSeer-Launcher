@@ -49,6 +49,7 @@ typedef struct {
 esp_err_t rlp_update_init(void);
 bool rlp_update_is_launcher_name(const char *name);
 const rlp_fw_meta_t *rlp_update_get_meta(void);
+const char *rlp_build_commit(void); /* Of the source it was built from, "+" behind it: with changes */
 const rlp_ota_status_t *rlp_update_get_status(void);
 void rlp_update_mark_healthy(void);
 esp_err_t rlp_update_move_home(rlp_move_home_progress_cb_t cb);

@@ -15,7 +15,6 @@
 #include "vault/vault.h"
 
 #define SECTOR   4096U
-#define MON_BOX  20U        /* In the monitor: address of mon_net (monitor/vectors.S) */
 #define FAR_BACK 0x4000U    /* A module of another version can have another size */
 
 /* Changes a few bytes in flash. buf: one sector */
@@ -85,7 +84,7 @@ esp_err_t rlp_net_add(const esp_partition_t *part, uint32_t app_len, uint32_t ro
     }
     char key[NET_KEY_LEN];
     new_key(key);
-    rlp_net_build(mod, &f, room_addr, rd32(k_monitor_image + MON_BOX), key);
+    rlp_net_build(mod, &f, room_addr, MONITOR_NET_BOX, key);
     /* The room holds an even number of 0xFF, which count nothing in the checksum */
     for (uint32_t i = 0; i < size; ++i) sum ^= ((const uint8_t *)mod)[i];
     const uint32_t entry = rlp_net_entry(room_addr);
