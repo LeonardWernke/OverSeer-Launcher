@@ -1,5 +1,19 @@
 # CHANGELOG
 
+## [Unreleased]
+### Added
+- **Themes on the web page:** **Settings > Colors > Theme** offers the four themes of the board.
+
+### Changed
+- **Own colors reach the board:** colors chosen on the web page now apply to all screens, not only to the web page. Text, buttons and edges are made readable if the chosen colors are too close to each other.
+- **Messages no longer cover buttons:** at the board they show in place of the title, so the button that says **Tap again** stays in view.
+- **Easier to see and tap:** buttons, rows and fields at the board have edges with a contrast of 3:1 or more, disabled buttons look the same everywhere, and the keyboard follows the theme. On the web page and the installer, controls are at least 44 pixels high.
+- **Web page:** all tabs fit on a phone, and the arrow keys change tabs.
+
+### Fixed
+- Long names in text fields at the board showed their end instead of their start.
+- With large buttons, the second line of rows touched the edge.
+
 ## [2.5.0] — 2026-12-24 OverSeer
 ### Added
 - **Touch in the browser for running apps, off by default:** with **Settings > Advanced > Apps: touch** (web page: **Settings > Apps > Touch in the browser**), apps that you install from then on can be used from the picture: tap, hold and drag, over USB and over Wi-Fi. The app needs no change: the monitor answers in place of the touch chip. Only on the `ESP32-2432S024R`. A test program on the board read 600 of 600 positions right; not tried with a finished app yet. See [Known issues](KNOWN_ISSUES.md) for apps where it cannot work.

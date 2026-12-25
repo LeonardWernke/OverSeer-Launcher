@@ -39,6 +39,7 @@ typedef struct {
     uint32_t muted;
     uint32_t border;
     uint32_t accent_fg;
+    uint32_t line;      /* Edge of controls: 3:1 or more, as on the web page. Set by ui_pal() */
 } ui_palette_t;
 
 typedef struct {
@@ -101,6 +102,7 @@ extern char       g_last_inst_name[RLP_INST_NAME_MAX + 1U];
 
 /* Core helpers (app_ui.c) */
 const ui_palette_t *ui_presets(size_t *out_count);
+int                 ui_preset_idx(void); /* -1: own colours from the web page */
 ui_palette_t        ui_pal(void);
 bool                ui_is_big(void);
 lv_coord_t          ui_btn_h(void);
@@ -153,6 +155,7 @@ lv_obj_t *ui_btn_danger(lv_obj_t *par, lv_coord_t x, lv_coord_t y,
 lv_obj_t *ui_label(lv_obj_t *par, lv_coord_t x, lv_coord_t y, lv_coord_t w,
                    const lv_font_t *font, uint32_t col, const char *txt);
 lv_obj_t *ui_letter_sq(lv_obj_t *par, lv_coord_t sz, char ch, uint32_t bg);
+void ui_field_set(lv_obj_t *ta, const char *txt);
 lv_obj_t *ui_row_btn(lv_obj_t *par, lv_coord_t x, lv_coord_t y,
                      lv_coord_t w, lv_coord_t h, const ui_row_t *r,
                      lv_event_cb_t cb, void *ud);

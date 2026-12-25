@@ -17,10 +17,11 @@ button,input,select,textarea{font:inherit;color:inherit;border-radius:0}
 .top{position:sticky;top:0;z-index:2;background:var(--sf);border-bottom:1px solid var(--bd)}
 .in{max-width:760px;margin:0 auto;padding:0 12px}
 .bar{display:flex;align-items:center;gap:10px;min-height:52px}
-h1{margin:0;font-size:18px;flex:1;min-width:0;display:flex;align-items:center;gap:6px;white-space:nowrap}
-#net{font-size:13px;color:var(--mu);text-align:right;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+h1{margin:0;font-size:18px;flex:none;display:flex;align-items:center;gap:6px;white-space:nowrap}
+#net{flex:1;font-size:13px;color:var(--mu);text-align:right;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 nav{display:flex;overflow-x:auto}
 nav button{flex:1;min-width:64px;min-height:44px;padding:0 8px;background:none;border:0;border-bottom:3px solid transparent;color:var(--mu);font-weight:600;cursor:pointer}
+@media(max-width:480px){nav{margin:0 -12px}nav button{flex:1 1 auto;min-width:0;padding:0 2px;font-size:13px}}
 nav button[aria-selected=true]{color:var(--tx);border-color:var(--ac)}
 main.in{padding-top:14px;padding-bottom:80px}
 .c{position:relative;background:var(--sf);border:1px solid var(--bd);padding:14px;margin-bottom:12px}
@@ -28,10 +29,10 @@ main.in{padding-top:14px;padding-bottom:80px}
 .c:before{top:1px;left:3px}.c:after{bottom:1px;right:3px}
 h2,summary{margin:0 0 10px;font-size:16px;font-weight:600}
 h2:before,summary:before{content:"// ";font-family:var(--mono);color:var(--ac)}
-summary{margin:0;cursor:pointer;list-style:none;min-height:24px}
+summary{margin:-14px;padding:14px;cursor:pointer;list-style:none}
 summary::-webkit-details-marker{display:none}
 summary:after{content:"[+]";float:right;font-family:var(--mono);color:var(--mu)}
-details[open]>summary{margin-bottom:10px}details[open]>summary:after{content:"[-]"}
+details[open]>summary{margin-bottom:-4px}details[open]>summary:after{content:"[-]"}
 h3{margin:16px 0 6px;font-size:14px}
 p{margin:0 0 10px}.mu{color:var(--mu);font-size:13px}.big{font-size:18px;font-weight:600;word-break:break-word}
 .er{color:var(--er)}.ok{color:var(--ok)}
@@ -43,19 +44,20 @@ input[type=range]{width:100%;height:32px;accent-color:var(--ac)}
 input[type=color]{width:100%;height:44px;padding:3px;background:var(--bg);border:1px solid var(--ln)}
 .k{display:flex;align-items:center;gap:10px;min-height:44px;cursor:pointer}
 .k input{width:22px;height:22px;margin:0;accent-color:var(--ac);flex:none}
-.bs{display:flex;flex-wrap:wrap;gap:8px}
+.bs{display:flex;flex-wrap:wrap;gap:8px}.bs+p{margin-top:10px}
 .b,.drop{position:relative}
-.b{display:inline-flex;align-items:center;justify-content:center;min-height:44px;padding:8px 16px;background:var(--bg);border:1px solid var(--ln);font-weight:600;cursor:pointer}
-.b:hover{border-color:var(--ac)}.b:disabled{opacity:.45;cursor:default;border-color:var(--bd)}
+.b{display:inline-flex;align-items:center;justify-content:center;min-height:44px;padding:8px 16px;background:var(--bg);border:1px solid var(--ln);color:var(--tx);text-decoration:none;font-weight:600;cursor:pointer}
+.b:hover{border-color:var(--ac)}
 .a{background:var(--ac);border-color:var(--ac);color:var(--on)}
 .r{background:#991b1b;border-color:#991b1b;color:#fff}
-.sm{min-height:40px;padding:4px 10px;font-size:14px}
+.b:disabled{background:none;border-color:var(--bd);color:var(--mu);opacity:.7;cursor:default}
+.sm{padding:4px 10px;font-size:14px}
 .seg{display:flex;margin-bottom:12px}.seg button{flex:1;min-height:44px;background:var(--bg);border:1px solid var(--ln);font-weight:600;cursor:pointer}
 .seg button+button{border-left:0}.seg [aria-selected=true]{background:var(--ac);color:var(--on);border-color:var(--ac)}
 .drop{display:block;border:1px dashed var(--mu);padding:18px 12px;text-align:center;cursor:pointer;margin-bottom:6px;word-break:break-word}
 .drop.on,.drop:hover{border-color:var(--ac)}.drop:focus-within{outline:2px solid var(--ac)}
 a{color:var(--ac)}.vh{position:absolute;left:0;top:0;width:1px!important;height:1px;min-height:0!important;padding:0!important;opacity:0;overflow:hidden}
-.pg{font:14px var(--mono);color:var(--ac);white-space:nowrap;overflow:hidden;margin:8px 0 2px}
+.pg{font:14px var(--mono);color:var(--ac);white-space:nowrap;overflow:hidden;margin:8px 0}
 .l{border-top:1px solid var(--bd);margin-top:12px}
 .dl{display:flex;gap:8px;align-items:center;padding:8px 0;border-bottom:1px solid var(--bd)}.dl>div{flex:1;min-width:0;overflow-wrap:anywhere}.dl p{margin:0}
 .i{display:flex;align-items:center;gap:8px;flex-wrap:wrap;padding:8px 0;border-bottom:1px solid var(--bd)}
@@ -66,9 +68,9 @@ button.n{background:none;border:0;padding:8px 0;cursor:pointer}button.n:hover{co
 .g>div{background:var(--bg);border:1px solid var(--bd);padding:8px 10px;word-break:break-word}
 .g small{display:block;color:var(--mu)}.g4{grid-template-columns:repeat(4,1fr)}
 .two{display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:0 12px}
-pre{margin:0 0 10px;font:12px/1.5 var(--mono);white-space:pre-wrap;word-break:break-word;background:var(--bg);border:1px solid var(--bd);padding:8px;max-height:320px;overflow:auto}
+pre{margin:0 0 10px;font:13px/1.5 var(--mono);white-space:pre-wrap;word-break:break-word;background:var(--bg);border:1px solid var(--bd);padding:8px;max-height:320px;overflow:auto}
 .cr{font-family:var(--mono);font-size:14px;margin-bottom:10px;word-break:break-all}
-.cr button{background:none;border:0;padding:6px 2px;color:var(--ac);cursor:pointer}
+.cr button{background:none;border:0;min-height:44px;min-width:24px;padding:6px 2px;color:var(--ac);cursor:pointer}
 #login{max-width:360px;margin:0 auto;text-align:center}
 .eye{position:relative;overflow:hidden;user-select:none}
 .eye pre{position:absolute;inset:0;margin:0;padding:0;border:0;background:none;overflow:hidden;white-space:pre;font:700 4px/1 Consolas,Menlo,"DejaVu Sans Mono",monospace;color:var(--tx)}
@@ -86,12 +88,12 @@ dialog::backdrop{background:#000a}dialog .bs{justify-content:flex-end;margin-top
 </style>
 </head>
 <body>
-<div class="top"><div class="in">
+<header class="top"><div class="in">
 <div class="bar"><h1><span id="mini" class="eye" aria-hidden="true" hidden><pre></pre><pre></pre><pre></pre></span>OverSeer</h1><span id="net"></span><button class="b sm" id="lock" hidden>Sign out</button></div>
 <nav id="tabs" role="tablist" hidden>
 <button role="tab" data-t="apps">Apps</button><button role="tab" data-t="search">Search</button><button role="tab" data-t="screen">Screen</button><button role="tab" data-t="files">Files</button><button role="tab" data-t="wifi">Wi-Fi</button><button role="tab" data-t="settings">Settings</button><button role="tab" data-t="system">System</button>
 </nav></div>
-<div id="off" role="status" hidden>No answer from the board. Trying again...</div></div>
+<div id="off" role="status" hidden>No answer from the board. Trying again...</div></header>
 
 <main class="in">
 <div id="run" class="c" role="status" hidden><h2 id="rname"></h2><p id="rtext"></p><div class="bs"><a class="b a" id="rlink" target="_blank" rel="noopener noreferrer">Open the app's web page</a><a class="b" id="rlive" target="_blank" rel="noopener noreferrer">Live screen (OverSeer Link apps)</a><a class="b a" id="rnet" target="_blank" rel="noopener noreferrer" hidden>Show the screen over Wi-Fi</a><button class="b" id="rmon" hidden>Show the screen over USB</button></div>
@@ -199,7 +201,7 @@ dialog::backdrop{background:#000a}dialog .bs{justify-content:flex-end;margin-top
 <label class="k"><input id="bigm" type="checkbox">Large buttons</label>
 <label class="k"><input id="auto" type="checkbox">Check for launcher updates</label>
 <div class="bs"><button class="b a" id="ssave">Save</button><button class="b" id="ssleep">Screen off</button></div></div>
-<div class="c"><h2>Colors</h2><div class="g g4">
+<div class="c"><h2>Colors</h2><label class="f"><span>Theme</span><select id="cth"></select></label><div class="g g4">
 <label class="mu">Background<input id="cbg" type="color"></label><label class="mu">Panels<input id="csf" type="color"></label><label class="mu">Accent<input id="cac" type="color"></label><label class="mu">Text<input id="ctx" type="color"></label></div>
 <button class="b a" id="csave">Save</button></div>
 <div class="c"><h2>Web access</h2>
@@ -244,7 +246,7 @@ dialog::backdrop{background:#000a}dialog .bs{justify-content:flex-end;margin-top
 <label class="f"><span>Branch</span><input id="gb"></label><label class="f"><span>Channel</span><select id="gc"><option>stable<option>beta<option>dev</select></label></div>
 <label class="f"><span>Access token (only for private repositories)</span><input id="gt" type="password" autocomplete="off"></label>
 <div class="bs"><button class="b a" id="gsave">Save</button><button class="b" id="gclr">Delete token</button></div></details>
-<details class="c" id="logs"><summary>Log</summary><pre id="log"></pre><button class="b" id="lref">Refresh</button></details>
+<details class="c" id="logs"><summary>Log</summary><pre id="log" tabindex="0" aria-label="Log"></pre><button class="b" id="lref">Refresh</button></details>
 <details class="c" id="nvs"><summary>App settings (NVS)</summary>
 <p class="mu">Values that apps keep in the board's flash. A wrong value can break an app.</p>
 <label class="k" id="nshl" hidden><input id="nsh" type="checkbox">Show the shared area: settings of apps that have no area of their own</label>
@@ -283,7 +285,7 @@ function span(s){const d=Math.floor(s/86400),h=Math.floor(s/3600)%24,m=Math.floo
 function dleft(m){const d=Math.floor(m/1440),h=Math.floor(m/60)%24,x=m%60;return(d?d+" d "+h+" h":h?h+" h "+x+" min":x+" min")+" left"}
 function mmss(s){s=Math.max(0,s|0);return String(Math.floor(s/60)).padStart(2,"0")+":"+String(s%60).padStart(2,"0")}
 let tt;function toast(m,bad){const t=$("toast");t.textContent=m;t.className=bad?"er":"";t.hidden=false;clearTimeout(tt);tt=setTimeout(()=>t.hidden=true,bad?6000:3500)}
-function ask(title,body,o={}){const d=$("dlg"),i=$("di"),i2=$("di2"),has1=o.value!=null,has2=o.label2!=null;$("dt").textContent=title;$("dx").textContent=body||"";show("df1",has1);text("dl1",o.label||"");i.required=has1;i.type=o.type||"text";i.inputMode=o.mode||"";i.maxLength=o.max||100;i.placeholder=o.ph||"";i.value=o.value||"";show("df2",has2);text("dl2",o.label2||"");i2.required=has2;i2.placeholder=o.ph2||"";i2.value="";$("dok").textContent=o.ok||"OK";$("dok").className="b "+(o.danger?"r":"a");d.returnValue="";d.showModal();if(has1)i.select();return new Promise(r=>d.onclose=()=>{const a=i.value.trim(),b=i2.value.trim();i.value="";i2.value="";r(d.returnValue?(has2?{a,b}:has1?a:true):null)})}
+function ask(title,body,o={}){const d=$("dlg"),i=$("di"),i2=$("di2"),has1=o.value!=null,has2=o.label2!=null;$("dt").textContent=title;$("dx").textContent=body||"";show("df1",has1);text("dl1",o.label||"Name");i.required=has1;i.type=o.type||"text";i.inputMode=o.mode||"";i.maxLength=o.max||100;i.placeholder=o.ph||"";i.value=o.value||"";show("df2",has2);text("dl2",o.label2||"");i2.required=has2;i2.placeholder=o.ph2||"";i2.value="";$("dok").textContent=o.ok||"OK";$("dok").className="b "+(o.danger?"r":"a");d.returnValue="";d.showModal();if(has1)i.select();return new Promise(r=>d.onclose=()=>{const a=i.value.trim(),b=i2.value.trim();i.value="";i2.value="";r(d.returnValue?(has2?{a,b}:has1?a:true):null)})}
 
 /* ---- one request at a time: the board has room for only three connections ---- */
 let chain=Promise.resolve();
@@ -305,12 +307,21 @@ $("login").onsubmit=e=>{e.preventDefault();busy($("unlock"),async()=>{text("lmsg
 on("lock",async()=>{await api("/api/logout",{});signOut()});
 
 /* ---- tabs ---- */
-function go(t){if(!$("t-"+t))t="apps";tab=t;history.replaceState(null,"","#"+t);document.querySelectorAll("#tabs button").forEach(b=>{const s=b.dataset.t==t;b.setAttribute("aria-selected",s);show("t-"+b.dataset.t,s)});if(!ss.getItem("rt"))return;if(t=="apps"&&last)app();if(t=="files")files();if(t=="wifi")wifi();if(t=="system"&&$("logs").open)logs()}
-document.querySelectorAll("#tabs button").forEach(b=>b.onclick=()=>{go(b.dataset.t);scrollTo(0,0)});
+function go(t){if(!$("t-"+t))t="apps";tab=t;history.replaceState(null,"","#"+t);document.querySelectorAll("#tabs button").forEach(b=>{const s=b.dataset.t==t;b.setAttribute("aria-selected",s);b.tabIndex=s?0:-1;show("t-"+b.dataset.t,s)});if(!ss.getItem("rt"))return;if(t=="apps"&&last)app();if(t=="files")files();if(t=="wifi")wifi();if(t=="system"&&$("logs").open)logs()}
+document.querySelectorAll("#tabs button").forEach(b=>{const s=$("t-"+b.dataset.t);b.id="b-"+b.dataset.t;b.setAttribute("aria-controls",s.id);s.setAttribute("role","tabpanel");s.setAttribute("aria-labelledby",b.id);b.onclick=()=>{go(b.dataset.t);scrollTo(0,0)}});
+/* Arrow keys, Home and End change the tab */
+document.querySelectorAll("[role=tablist]").forEach(l=>l.onkeydown=e=>{const a=[...l.children],i=a.indexOf(e.target),n={ArrowRight:i+1,ArrowLeft:i-1,Home:0,End:-1}[e.key];if(i<0||n==null)return;e.preventDefault();const b=a.at(n%a.length);b.click();b.focus()});
 
 /* ---- status ---- */
-function theme(t){const s=document.documentElement.style;for(const[k,v]of[["--bg",t.bg],["--sf",t.surface],["--ac",t.accent],["--tx",t.text]])s.setProperty(k,v);const lit=c=>{const n=parseInt(c.slice(1),16);return(n>>16)*.3+(n>>8&255)*.59+(n&255)*.11>120};s.setProperty("--on",lit(t.accent)?"#0b0f14":"#fff");const l=lit(t.surface);s.colorScheme=l?"light":"dark";for(const[k,d,w]of[["--er","#f87171","#b91c1c"],["--ok","#4ade80","#15803d"],["--wa","#f59e0b","#b45309"]])s.setProperty(k,l?w:d)}
-function fill(d){$("br").value=d.brightness;bright();$("bigm").checked=!!d.bigMode;$("auto").checked=!!d.repo.autoCheck;$("pmac").checked=!!d.privateMac;$("aclk").checked=!!d.autoClock;$("awf").checked=!!d.appWifi;$("abt").checked=!!d.appBt;$("seye").checked=!!d.startEye;$("aled").checked=!!d.appLed;show("aledl",d.rgb);show("awfl",d.swap);show("abtl",d.swap);$("kapp").checked=!!d.keepApps;$("amon").checked=!!d.appMon;$("anet").checked=d.appMon==2;$("atou").checked=!!d.appTouch;show("amonl",d.swap);$("cbg").value=d.theme.bg;$("csf").value=d.theme.surface;$("cac").value=d.theme.accent;$("ctx").value=d.theme.text;$("go").value=d.repo.owner;$("gr").value=d.repo.repo;$("gb").value=d.repo.branch;$("gc").value=d.repo.channel;filled=true}
+/* The themes of the board, k_presets in app_ui.c. Own colors are made readable in the same way as there. */
+const THEMES={Dark:["#0b0f14","#151c26","#22d3ee","#f1f5f9"],Light:["#f1f5f9","#ffffff","#0369a1","#0f172a"],Amber:["#120d06","#20180b","#f59e0b","#fef3c7"],"High contrast":["#000000","#0a0a0a","#ffff00","#ffffff"]},CP=["cbg","csf","cac","ctx"];
+const rgb=c=>[1,3,5].map(i=>parseInt(c.slice(i,i+2),16)),mix=(a,b,p)=>{const y=rgb(b);return"#"+rgb(a).map((v,i)=>Math.round(v+(y[i]-v)*p).toString(16).padStart(2,"0")).join("")};
+const lum=c=>rgb(c).reduce((s,v,i)=>s+(v<11?v/3295:((v/255+.055)/1.055)**2.4)*[.2126,.7152,.0722][i],.05),con=(a,b)=>{const x=lum(a),y=lum(b);return x>y?x/y:y/x};
+function readable(c,to,min){const w=x=>Math.min(...to.map(b=>con(x,b))),end=w("#ffffff")>w("#000000")?"#ffffff":"#000000";let r=c;for(let p=.1;p<=1&&w(r)<min;p+=.1)r=mix(c,end,p);return r}
+function themeName(){const v=CP.map(i=>$(i).value)+"";$("cth").value=Object.keys(THEMES).find(k=>THEMES[k]+""==v)||""}
+$("cth").append(...Object.keys(THEMES).map(k=>new Option(k)),new Option("Own colors",""));$("cth").onchange=()=>{const v=THEMES[$("cth").value];if(v)CP.forEach((i,n)=>$(i).value=v[n])};CP.forEach(i=>$(i).oninput=themeName);
+function theme(t){const s=document.documentElement.style,on=[t.bg,t.surface],tx=readable(t.text,on,7),ac=readable(t.accent,on,4.5);for(const[k,v]of[["--bg",t.bg],["--sf",t.surface],["--ac",ac],["--tx",tx],["--mu",readable(mix(t.surface,tx,.65),on,4.5)],["--on",con(ac,"#0b0f14")>con(ac,"#ffffff")?"#0b0f14":"#ffffff"]])s.setProperty(k,v);const l=con(t.surface,"#000000")>con(t.surface,"#ffffff");s.colorScheme=l?"light":"dark";for(const[k,d,w]of[["--er","#f87171","#b91c1c"],["--ok","#4ade80","#15803d"],["--wa","#f59e0b","#b45309"]])s.setProperty(k,readable(l?w:d,on,4.5))}
+function fill(d){$("br").value=d.brightness;bright();$("bigm").checked=!!d.bigMode;$("auto").checked=!!d.repo.autoCheck;$("pmac").checked=!!d.privateMac;$("aclk").checked=!!d.autoClock;$("awf").checked=!!d.appWifi;$("abt").checked=!!d.appBt;$("seye").checked=!!d.startEye;$("aled").checked=!!d.appLed;show("aledl",d.rgb);show("awfl",d.swap);show("abtl",d.swap);$("kapp").checked=!!d.keepApps;$("amon").checked=!!d.appMon;$("anet").checked=d.appMon==2;$("atou").checked=!!d.appTouch;show("amonl",d.swap);$("cbg").value=d.theme.bg;$("csf").value=d.theme.surface;$("cac").value=d.theme.accent;$("ctx").value=d.theme.text;themeName();$("go").value=d.repo.owner;$("gr").value=d.repo.repo;$("gb").value=d.repo.branch;$("gc").value=d.repo.channel;filled=true}
 function stats(d){show("vlock",d.vault);const g=$("stat"),rows=[["Health",d.health],["Launcher","v"+d.version+" (build "+d.build+", "+d.commit+")"],["Launcher slot",d.otaUsedPct+"% of "+size(d.otaSizeBytes)],["Free memory",size(d.heap)+", lowest "+size(d.minHeap)],["Running for",span(d.uptime)],["Starts",d.bootCount+(d.fails?", "+d.fails+" failed":"")],["SD card",d.sdOk?"Ready":"Not found"],["Secrets vault",d.vault?"On, open"+(d.vaultIdle?"; locks after "+d.vaultIdle+" min without use":""):"Off"],["Unsigned apps",d.allowUnsigned?"On":"Off"]];g.replaceChildren(...rows.map(r=>{const e=el("div");e.append(el("small","",r[0]),r[1]);return e}))}
 let blocked=false;async function poll(){const d=await api("/api/status");if(d.down)return;if(d.theme)theme(d.theme);if(d.locked){signOut("Your session ended. Enter the PIN again.");view();return}blocked=!!d.boardLocked;show("blk",blocked);show("secs",!blocked);show("tabs",!blocked);if(blocked){text("net","Locked");destruct(d.destruct);show("bfire",!!d.destruct.remote);show("edit",false);$("etext").value="";filled=false;last=null;return}last=d;if(!filled)fill(d);
 text("net",d.wifiConnected?d.ip+" "+signal(d.rssi):"Hotspot");if(d.safeMode)text("net","Safe mode");syncPicks();
@@ -360,7 +371,7 @@ async function newest(u){try{const l=await builds(u.a);u.v=l.reduce((m,v)=>!m||d
 on("aupd",async()=>{const v=upd.v;if(await ask("Install version "+(str(v.version)||"?")+"?",inst.fid?"The app keeps its settings if it can still read them.":"This replaces the installed app.",{ok:"Install"}))await fetchApp(upd.a,v,ver(v).bare?2:0,"Download started")});
 on("avers",()=>{source("list");detail(upd.a);$("cd").scrollIntoView()});
 document.querySelectorAll("#src button").forEach(b=>b.onclick=()=>source(b.dataset.s));
-function source(s){src=s;document.querySelectorAll("#src button").forEach(b=>b.setAttribute("aria-selected",b.dataset.s==s));show("s-list",s=="list");show("s-own",s!="list");show("s-file",s=="file");show("s-url",s=="url");if(s=="list"&&!apps.length&&ss.getItem("rt"))list();text("igo",s=="url"&&$("isave").checked?"Save":"Install");gate(false)}
+function source(s){src=s;document.querySelectorAll("#src button").forEach(b=>{b.setAttribute("aria-selected",b.dataset.s==s);b.tabIndex=b.dataset.s==s?0:-1});show("s-list",s=="list");show("s-own",s!="list");show("s-file",s=="file");show("s-url",s=="url");if(s=="list"&&!apps.length&&ss.getItem("rt"))list();text("igo",s=="url"&&$("isave").checked?"Save":"Install");gate(false)}
 $("isave").onchange=()=>{const s=$("isave").checked;$("istart").disabled=$("iskip").disabled=s;source("url")};
 /* ---- app list: this page reads it straight from LauncherHub ---- */
 const HUB="https://api.launcherhub.net/firmwares",space=()=>last&&last.space||0x290000,room=()=>inst&&inst.space||space(),INFO={/*APP_INFO*/};

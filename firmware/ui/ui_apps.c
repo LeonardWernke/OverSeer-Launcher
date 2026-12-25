@@ -1267,7 +1267,7 @@ void ui_render_get_app_detail(void) {
     /* The arrows change the version: beside it, or upright below it. */
     const bool tall = ui_is_tall();
     const bool many = s_ver_total > 1U;
-    const lv_coord_t aw = tall ? 56 : 36;
+    const lv_coord_t aw = tall ? 56 : 40;
     const lv_coord_t vx = many && !tall ? aw + UI_GAP : 0;
     for (size_t i = 0; i < s_ver_cnt; ++i) {
         const rlp_cat_version_t *v = &s_ver_page[i];
@@ -1325,10 +1325,10 @@ void ui_render_get_app_detail(void) {
     ui_note(fl);
 
     lv_coord_t act_y = ch - bh - 4;
-    lv_coord_t bw = (cw - 2 * UI_GAP) / 3;
-    lv_obj_t *ib = ui_btn_accent(body, 0, act_y, bw + 12, bh, "Install", on_cat_install, NULL);
+    const lv_coord_t bw = (cw - 2 * UI_GAP) / 3 + (tall ? 0 : 12);
+    lv_obj_t *ib = ui_btn_accent(body, 0, act_y, bw, bh, "Install", on_cat_install, NULL);
     if (too_big) ui_disable_btn(ib);
-    ui_btn_surface(body, bw + 12 + UI_GAP, act_y, cw - (bw + 12 + UI_GAP) - 52 - UI_GAP, bh,
+    ui_btn_surface(body, bw + UI_GAP, act_y, cw - (bw + UI_GAP) - 52 - UI_GAP, bh,
                    "Download", on_cat_save_sd, NULL);
     ui_btn_surface(body, cw - 52, act_y, 52, bh, "More", ui_on_nav, (void *)(uintptr_t)RLP_VIEW_GET_APP_INFO);
 }
@@ -1659,7 +1659,7 @@ void ui_render_files(void) {
     if (s_fm_mkdir_open) {
         lv_coord_t bw = 68;
         lv_coord_t iw = cw - 2 * (bw + UI_GAP);
-        g_ta_a = ui_input(body, 0, 14, iw, bh, "Folder name", "", false);
+        g_ta_a = ui_input(body, 0, 14, iw, bh, ui_is_tall() ? "Name" : "Folder name", "", false);
         ui_btn_surface(body, iw + UI_GAP, 14, bw, bh, "Cancel", on_fm_mkdir_cancel, NULL);
         ui_btn_accent(body, cw - bw, 14, bw, bh, "Create", on_fm_mkdir_save, NULL);
         g_kb = ui_attach_kb(false, on_fm_mkdir_save, on_fm_mkdir_cancel);
@@ -1723,7 +1723,7 @@ void ui_render_files(void) {
         ui_btn_accent(body, cw - vw, nav_y, vw, bh, "Paste", on_fm_paste, NULL);
     } else {
         const bool tall = ui_is_tall();
-        lv_coord_t uw = tall ? 30 : 46, pw = tall ? 42 : 54, nw = pw, gw = tall ? 26 : 38, fw = cw - uw - pw - nw - gw - 4 * UI_GAP;
+        lv_coord_t uw = tall ? 36 : 46, pw = tall ? 42 : 54, nw = pw, gw = tall ? 26 : 38, fw = cw - uw - pw - nw - gw - 4 * UI_GAP;
         lv_obj_t *ub = ui_btn_surface(body, 0, nav_y, uw, bh, "Up", on_fm_up, NULL);
         if (strcmp(s_fm_dir, "/sdcard") == 0) ui_disable_btn(ub);
         lv_obj_t *pb = ui_btn_surface(body, uw + UI_GAP, nav_y, pw, bh, "Prev", on_fm_prev, NULL);
@@ -1735,7 +1735,7 @@ void ui_render_files(void) {
         lv_obj_set_style_text_align(pg, LV_TEXT_ALIGN_CENTER, 0);
         lv_obj_t *nb = ui_btn_surface(body, uw + pw + gw + 3 * UI_GAP, nav_y, nw, bh, "Next", on_fm_next, NULL);
         if (s_fm_pg + 1U >= n_pages) ui_disable_btn(nb);
-        ui_btn_accent(body, cw - fw, nav_y, fw, bh, "+Folder", on_fm_mkdir_open, NULL);
+        ui_btn_accent(body, cw - fw, nav_y, fw, bh, tall ? "+ " LV_SYMBOL_DIRECTORY : "+Folder", on_fm_mkdir_open, NULL);
     }
 }
 
