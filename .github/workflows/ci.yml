@@ -32,7 +32,7 @@ jobs:
         with:
           node-version: "22"
       - name: Web installer and relay tests
-        run: node tests/test_site.mjs && node tests/test_site_setup.mjs && node tests/test_relay.mjs
+        run: node tests/test_site.mjs && node tests/test_site_setup.mjs && node tests/test_site_files.mjs && node tests/test_relay.mjs
       - name: Link app tool test
         run: python3 tests/test_link_app.py
       - name: Test of the tool that opens encrypted files
@@ -277,6 +277,19 @@ jobs:
             firmware/core/configuration_manager/config_logic.c \
             -o /tmp/test_crash_logic
           /tmp/test_crash_logic
+          gcc -std=gnu11 -Wall -Wextra -Werror \
+            -Ifirmware/core \
+            tests/test_find_logic.c \
+            firmware/core/github_manager/find_logic.c \
+            firmware/core/app_manager/app_download_logic.c \
+            -o /tmp/test_find_logic
+          /tmp/test_find_logic
+          gcc -std=gnu11 -Wall -Wextra -Werror \
+            -Ifirmware/core \
+            tests/test_usb_frame.c \
+            firmware/core/storage_manager/usb_frame.c \
+            -o /tmp/test_usb_frame
+          /tmp/test_usb_frame
       - name: Vault tests with the real mbedTLS (the version in ESP-IDF 5.5.3)
         run: |
           git clone -q --depth 1 -b v3.6.5 https://github.com/Mbed-TLS/mbedtls /tmp/mbedtls

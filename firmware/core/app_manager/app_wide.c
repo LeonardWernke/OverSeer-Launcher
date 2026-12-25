@@ -8,6 +8,7 @@
 #include "app_manager/app_prefs.h"
 #include "app_manager/app_space.h"
 #include "app_manager/loader_image.h"
+#include "app_manager/parts.h"
 #include "configuration_manager/configuration_manager.h"
 #include "board.h"
 #include "display/ili9341_driver.h"
@@ -95,23 +96,43 @@ FILE *rlp_wide_create(void) {
     return fopen(RLP_WIDE_APP_PATH, "wb");
 }
 
-static esp_err_t loader_write(uint8_t *buf) {
+/* Is the loader of this version in flash already? */
+static bool loader_there(uint8_t *buf) {
     const esp_partition_t *reg = rlp_space_region();
-    bool same = true;
-    for (uint32_t at = 0U; same && at < sizeof(k_loader_image); at += CHUNK) {
+    mbedtls_sha256_context sha;
+    uint8_t is[32];
+    bool ok = reg != NULL;
+    mbedtls_sha256_init(&sha);
+    mbedtls_sha256_starts(&sha, 0);
+    for (uint32_t at = 0U; ok && at < sizeof(k_loader_image); at += CHUNK) {
         const uint32_t n = sizeof(k_loader_image) - at < CHUNK ? sizeof(k_loader_image) - at : CHUNK;
-        same = esp_partition_read(reg, LDR_REGION + at, buf, n) == ESP_OK && memcmp(buf, k_loader_image + at, n) == 0;
+        ok = esp_partition_read(reg, LDR_REGION + at, buf, n) == ESP_OK;
+        mbedtls_sha256_update(&sha, buf, n);
     }
-    if (same) return ESP_OK;
+    mbedtls_sha256_finish(&sha, is);
+    mbedtls_sha256_free(&sha);
+    return ok && rlp_part_is(RLP_PART_LOADER, is);
+}
+
+static esp_err_t loader_write(uint8_t *buf) {
+    if (loader_there(buf)) return ESP_OK;
+    uint8_t *const img = rlp_part_load(RLP_PART_LOADER); /* Before the erase */
+    if (!img) return ESP_ERR_NOT_FOUND;
+    const esp_partition_t *reg = rlp_space_region();
     esp_err_t err = esp_partition_erase_range(reg, LDR_REGION, LDR_DESC_OFFSET);
-    for (uint32_t at = 0U; err == ESP_OK && at < sizeof(k_loader_image); at += CHUNK) {
-        const uint32_t n = sizeof(k_loader_image) - at < CHUNK ? sizeof(k_loader_image) - at : CHUNK;
-        memcpy(buf, k_loader_image + at, n);
-        err = esp_partition_write(reg, LDR_REGION + at, buf, n);
-        if (err == ESP_OK) err = esp_partition_read(reg, LDR_REGION + at, buf, n);
-        if (err == ESP_OK && memcmp(buf, k_loader_image + at, n) != 0) err = ESP_ERR_INVALID_CRC;
-    }
-    return err;
+    if (err == ESP_OK) err = esp_partition_write(reg, LDR_REGION, img, sizeof(k_loader_image));
+    free(img);
+    return err == ESP_OK && !loader_there(buf) ? ESP_ERR_INVALID_CRC : err;
+}
+
+bool rlp_wide_has_loader(void) {
+    uint8_t *buf = malloc(CHUNK);
+    bool ok = buf && loader_there(buf);
+    free(buf);
+    if (ok) return true;
+    void *img = rlp_part_load(RLP_PART_LOADER);
+    free(img);
+    return img != NULL;
 }
 
 static esp_err_t file_sha(const char *path, uint32_t len, uint8_t *buf, uint8_t out[32]) {

@@ -2,7 +2,7 @@
 "use strict";
 const assert=require("assert"),fs=require("fs"),path=require("path"),root=path.join(__dirname,"..");
 const src=fs.readFileSync(path.join(root,"firmware/core/web_ui/page/search.js"),"utf8");
-const s=new Function(src+";return{guess,words,typos,near,parseQuery,rank,cardName,kindOf,ext,EXT_KIND,urlName}")();
+const s=new Function(src+";return{guess,words,typos,near,parseQuery,rank,cardName,kindOf,ext,EXT_KIND,urlName,projectOf,fileOf}")();
 const find=(items,q)=>s.rank(items,s.parseQuery(q)).map(i=>i.name);
 
 /* The board accepts exactly the endings that the page offers */
@@ -29,6 +29,9 @@ assert.deepStrictEqual(find(L,"zzzzqq"),[]);assert.deepStrictEqual(find([],"x"),
 assert.equal(s.guess(L,s.parseQuery("tertis")),"tetri");assert.equal(s.guess(L,s.parseQuery("tetris")),"");assert.equal(s.guess(L,s.parseQuery("samsnug tv")),"samsung tv");assert.equal(s.guess(L,s.parseQuery("qqqqqq")),"");
 /* The name of what lies at an address */
 for(const[u,n]of[["https://a.example/games/snake.html","snake.html"],["https://a.example/","a.example.html"],["https://a.example/My%20Tool.bin?raw=1#x","My Tool.bin"],["https://a.example/about","about.html"],["https://a.example/100%.html","100%.html"],["https://a.example/x.exe","x.exe.html"],["https://",""]])assert.equal(s.urlName(u),n,u);
+/* Addresses on GitHub: a project, or one file in it */
+for(const[u,n]of[["https://github.com/a-b/c.d","a-b/c.d"],["http://www.github.com/a/b.git","a/b"],["https://github.com/a/b/","a/b"],["https://github.com/a/b/tree/main/x/y","a/b"],["https://github.com/a/b/releases/tag/v1","a/b"],["https://github.com/a/b?tab=readme#x","a/b"],["https://github.com/a/b/blob/main/x.html",""],["https://github.com/a/b/releases/download/v1/x.bin",""],["https://github.com/a",""],["https://github.com/a/..",""],["https://evil.example/github.com/a/b",""],["https://github.com.evil.example/a/b",""]])assert.equal(s.projectOf(u),n,u);
+assert.equal(s.fileOf("https://github.com/a/b/blob/main/x/y.html"),"https://raw.githubusercontent.com/a/b/main/x/y.html");assert.equal(s.fileOf("https://x.example/a/b/blob/c"),"https://x.example/a/b/blob/c");
 /* The same words: the more useful one first */
 assert.deepStrictEqual(find([{name:"a clock.json",boost:.1},{name:"b clock.bin",boost:1}],"clock"),["b clock.bin","a clock.json"]);
 /* A rare word counts more than a common one */

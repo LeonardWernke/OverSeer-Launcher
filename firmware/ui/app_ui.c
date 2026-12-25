@@ -872,6 +872,8 @@ static void on_back(lv_event_t *e) {
     if (g_view == RLP_VIEW_DESTRUCT && ui_destruct_handle_back()) return;
     if (g_view == RLP_VIEW_VAULT && ui_vault_handle_back()) return;
     if (g_view == RLP_VIEW_GROUP && ui_group_back()) return;
+    if (g_view == RLP_VIEW_FIND && ui_find_back()) return;
+    if (g_view == RLP_VIEW_USB && ui_usb_back()) return;
     ui_open_view(g_back_view);
 }
 
@@ -1221,6 +1223,8 @@ void ui_open_view(rlp_view_t v) {
         case RLP_VIEW_GROUP:          ui_render_group(); break;
         case RLP_VIEW_SELFTEST:       ui_render_selftest(); break;
         case RLP_VIEW_APP_OPTIONS:    ui_render_app_options(); break;
+        case RLP_VIEW_FIND:           ui_render_find(); break;
+        case RLP_VIEW_USB:            ui_render_usb(); break;
         case RLP_VIEW_LOGS:           ui_render_logs(); break;
         case RLP_VIEW_SYS_INFO:       ui_render_sys_info(); break;
         case RLP_VIEW_PIN:            ui_render_pin(); break;
@@ -1625,6 +1629,8 @@ void rlp_app_ui_tick(void) {
 
     ui_apps_tick_fast();
     ui_peer_tick();
+    ui_find_tick();
+    ui_usb_tick();
 
     if (g_was_scanning && !rlp_net_is_scanning()) {
         g_was_scanning = false;
