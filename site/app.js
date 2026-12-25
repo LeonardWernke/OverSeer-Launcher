@@ -93,6 +93,7 @@ function explain(e) {
   if (e?.name == "NotFoundError") return "No port was chosen. If the list was empty, see It does not work below.";
   if (/Failed to open|already open|InvalidState/i.test(m) || e?.name == "NetworkError" && !/lost/i.test(m)) return "The port is in use. Close other programs that use it, such as a serial monitor, and try again.";
   if (/lost|disconnected/i.test(m)) return "The connection broke. Check the cable and try again.";
+  if (/serial data|noise|SLIP|damaged\.$/i.test(m)) return `Bytes got lost between the board and the computer, also at the slowest speed. Use another USB cable or socket, without a hub, and try again. (${m})`;
   if (/connect|sync|timeout/i.test(m)) return `The board does not answer. Hold BOOT while you click Install, or choose a slower speed under Options. (${m})`;
   return m;
 }

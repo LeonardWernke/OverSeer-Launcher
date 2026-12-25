@@ -2,6 +2,8 @@
 import { ESPLoader, Transport } from "./vendor/esptool-0.7.1.js";
 
 const SLOT = 0x10000, SLOT_SIZE = 0x150000, MB = 1048576;
+const SPEEDS = [460800, 230400, 115200];
+const GONE = /device has been lost|disconnected/i, NOISE = /serial|noise|corruption|SLIP|invalid response/i;
 const hex = b => [...b].map(v => v.toString(16).padStart(2, "0")).join("");
 const text = b => { const end = b.indexOf(0); return new TextDecoder().decode(end < 0 ? b : b.subarray(0, end)); };
 
@@ -53,36 +55,66 @@ export async function loadParts(board) {
 export class Board {
   constructor(port, baud, log) { this.port = port; this.baud = baud; this.log = log; }
 
-  async connect() {
-    this.transport = new Transport(this.port, false);
+  async open(baud) {
+    this.transport = new Transport(this.port, false); this.faults = 0;
     const line = s => this.log(String(s).trimEnd());
-    this.loader = new ESPLoader({ transport: this.transport, baudrate: this.baud, romBaudrate: 115200, terminal: { clean() {}, writeLine: line, write: line } });
+    // The browser keeps only 255 bytes if nobody asks for more, and loses the rest.
+    this.loader = new ESPLoader({ transport: this.transport, baudrate: baud, romBaudrate: 115200, serialOptions: { bufferSize: 65536 }, terminal: { clean() {}, writeLine: line, write: line } });
+    this.loader.FLASH_READ_TIMEOUT = 3000; // Not 100 s: read() tries again
     await this.loader.main();
+    if (!this.loader.IS_STUB) throw new Error("The helper program does not start on this chip. Nothing was changed.");
+  }
+
+  /** Start again at the next lower speed. Says false if there is none. */
+  async slower() {
+    const next = SPEEDS.find(b => b < this.loader.baudrate); if (!next) return false;
+    this.log(`Going on with ${next} baud.`);
+    await this.close(); await this.open(next); return true;
+  }
+
+  /** Bytes got lost? Try again, and more slowly if that goes on. */
+  async retry(work) {
+    for (let n = 1; ; n++) {
+      try { return await work(); } catch (e) {
+        if (GONE.test(e?.message) || e?.name == "NetworkError") throw e;
+        this.log(`${e?.message || e} Trying again.`);
+        if ((++this.faults >= 3 || n % 2 == 0) && await this.slower()) continue;
+        if (n >= 4) throw e;
+        // The helper program may still wait for the end of a read. A wrong answer ends it.
+        await this.transport.write(new Uint8Array(1)); await this.transport.drainInput(150, 2000);
+      }
+    }
+  }
+
+  async connect() {
+    try { await this.open(this.baud); } catch (e) {
+      if (this.baud <= 115200 || !NOISE.test(e?.message)) throw e;
+      this.log(`${e.message} Going on with 115200 baud.`); await this.close(); await this.open(115200);
+    }
     this.chip = this.loader.chip.CHIP_NAME;
     this.flashMB = parseInt(await this.loader.detectFlashSize()) || 0;
-    if (!this.loader.IS_STUB) throw new Error("The helper program does not start on this chip. Nothing was changed.");
     this.layout = layoutOf(parseTable(await this.read(0x8000, 0xc00)));
     const head = await this.read(SLOT, 256);
     const known = head[0] == 0xe9 && ["overseer", "rl_phantom_24"].includes(text(head.subarray(80, 112)));
     this.installed = known ? text(head.subarray(48, 80)) : "";
   }
 
-  // Small pieces: the browser's serial buffer overflows with large ones.
+  /** Every piece is compared with the board. */
   async read(at, size, progress) {
     const out = new Uint8Array(size), STEP = 0x4000;
     for (let i = 0; i < size; i += STEP) {
-      out.set(await this.loader.readFlash(at + i, Math.min(STEP, size - i)), i);
-      progress?.(Math.min(size, i + STEP) / size);
+      const n = Math.min(STEP, size - i);
+      out.set(await this.retry(async () => {
+        const d = await this.loader.readFlash(at + i, n);
+        if (d.length != n || (await this.loader.flashMd5sum(at + i, n)).toLowerCase() != md5(d)) throw new Error("A piece arrived damaged.");
+        return d;
+      }), i);
+      progress?.((i + n) / size);
     }
     return out;
   }
 
-  async backup(progress) {
-    const all = await this.read(0, this.flashMB * MB, progress);
-    for (let i = 0; i < all.length; i += MB)
-      if ((await this.loader.flashMd5sum(i, MB)).toLowerCase() != md5(all.subarray(i, i + MB))) throw new Error("The copy differs from the board. Nothing was changed. Choose a slower speed and try again.");
-    return all;
-  }
+  backup(progress) { return this.read(0, this.flashMB * MB, progress); }
 
   erase() { return this.loader.eraseFlash(); }
 
@@ -91,10 +123,10 @@ export class Board {
     const total = parts.reduce((n, p) => n + p.data.length, 0);
     let done = 0;
     for (const p of parts) {
-      await this.loader.writeFlash({
+      await this.retry(() => this.loader.writeFlash({
         fileArray: [{ data: p.data, address: p.offset }], flashMode: "keep", flashFreq: "keep", flashSize: "keep", eraseAll: false, compress: true,
         calculateMD5Hash: md5, reportProgress: (_, sent, all) => progress?.((done + p.data.length * sent / all) / total),
-      });
+      }));
       done += p.data.length;
     }
   }
