@@ -5,7 +5,7 @@
     python scripts/build_site.py --require-all   fail if a build is missing (used by CI)
     python scripts/build_site.py --serve         also open http://localhost:8000
 
-Build first: pio run -e cyd_2432s024r_phase1, then pio run -e esp32s3
+Build first, one after the other: pio run -e cyd_2432s024r_phase1, -e esp32s3, -e headless, -e headless_s3
 Browsers allow Web Serial only on https:// and on localhost, so a double click on index.html is not enough.
 """
 from __future__ import annotations
@@ -35,6 +35,8 @@ FLASH_CODE = {4: 2, 16: 4}  # Size in MB -> upper half of byte 3 of an image
 BUILDS = [
     ("cyd_2432s024r_phase1", "ESP32", 4),
     ("esp32s3", "ESP32-S3", 16),
+    ("headless", "ESP32", 4),
+    ("headless_s3", "ESP32-S3", 16),
 ]
 
 # File, title and group in the Read tab
@@ -43,6 +45,7 @@ DOCS = [
     ("docs/FEATURES.md", "All features", "Use it"),
     ("docs/APPS_AND_SLOTS.md", "Apps and signing", "Use it"),
     ("docs/REMOTE_ACCESS.md", "Remote access", "Use it"),
+    ("docs/HEADLESS.md", "Boards without a screen", "Use it"),
     ("docs/APP_LINK.md", "Live screen for apps", "Use it"),
     ("docs/PRIVACY.md", "Privacy", "Trust it"),
     ("docs/SECURITY_MODEL.md", "Security model", "Trust it"),

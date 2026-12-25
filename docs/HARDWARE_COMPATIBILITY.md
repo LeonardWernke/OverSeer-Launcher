@@ -1,6 +1,6 @@
 # Hardware Compatibility
 
-There is one firmware for each chip. It finds out at the start which board it runs on.
+There is one firmware for each chip, and one more for boards without a screen. It finds out at the start which board it runs on.
 
 | Board | Build target | Display | Touch | State |
 | :--- | :--- | :--- | :--- | :--- |
@@ -14,6 +14,8 @@ There is one firmware for each chip. It finds out at the start which board it ru
 | `ESP32-3248S035C` | same | ST7796 480x320 | GT911 | Builds |
 | LCDWIKI `ES3C28P` (ESP32-S3, 16 MB) | `esp32s3` | ILI9341 320x240 | FT6336 | Builds |
 | LilyGO T-Deck (ESP32-S3, 16 MB) | `esp32s3` | ST7789 320x240 | GT911 | Builds |
+| Any ESP32 with 4 MB, no screen | `headless` | none | none | Tried on the S024R, with its screen dark. [More](HEADLESS.md) |
+| Any ESP32-S3 with 16 MB, no screen | `headless_s3` | none | none | Builds |
 
 **"Builds" means exactly that: nobody has started it on the board yet.** The pins come from the board files of [bmorcelli/Launcher](https://github.com/bmorcelli/Launcher). Keep a backup of the original firmware (`esptool read_flash`) before you try one. Reports are welcome.
 

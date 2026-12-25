@@ -1,0 +1,10 @@
+menu "OverSeer"
+
+    config RLP_HEADLESS
+        bool "For boards without a screen"
+        default n
+        help
+            Leaves out the screen, the touch chip and LVGL. The board is set up over USB (firmware/headless)
+            and used with the web page.
+
+endmenu

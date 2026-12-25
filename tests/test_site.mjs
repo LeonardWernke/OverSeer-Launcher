@@ -4,7 +4,7 @@ import crypto from "node:crypto";
 import fs from "node:fs";
 import { ESPLoader, Transport } from "../site/vendor/esptool-0.7.1.js";
 import { Board, layoutOf, md5, parseTable, refuse, refuseBackup } from "../site/flash.js";
-import { BOARDS, BUILDS, FEATURES } from "../site/data.js";
+import { BOARDS, BUILDS, FEATURES, HEADLESS } from "../site/data.js";
 
 for (const n of [0, 1, 55, 56, 63, 64, 65, 1000, 70000]) {
   const d = crypto.randomBytes(n);
@@ -62,7 +62,7 @@ await assert.rejects(copyWith(() => true), /serial|damaged/i);
 
 // Every build of the site exists, every board of the site is known to the firmware, and every feature leads to a document of the site.
 const ini = fs.readFileSync(new URL("../platformio.ini", import.meta.url), "utf8"), py = fs.readFileSync(new URL("../scripts/build_site.py", import.meta.url), "utf8");
-for (const [chip, env] of Object.entries(BUILDS)) assert.ok(ini.includes(`[env:${env}]`) && py.includes(`("${env}", "${chip}"`), env);
+for (const [chip, env] of [...Object.entries(BUILDS), ...Object.entries(HEADLESS)]) assert.ok(ini.includes(`[env:${env}]`) && py.includes(`("${env}", "${chip}"`), env);
 const known = fs.readFileSync(new URL("../hardware/boards.c", import.meta.url), "utf8").match(/\.id = "/g).length;
 assert.equal(BOARDS.length, known);
 const slug = s => s.toLowerCase().replace(/[^\w\- ]/g, "").replace(/ /g, "-");

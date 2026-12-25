@@ -1,5 +1,13 @@
 # CHANGELOG
 
+## [Unreleased]
+### Added
+- **Boards without a screen:** two new builds for a plain ESP32 with 4 MB and an ESP32-S3 with 16 MB of flash. The web installer sets up Wi-Fi and PIN over the USB cable, then the web page does the rest. Every setting that needs a finger on the screen elsewhere has a command over USB. `headless` was tried on one board, `headless_s3` on none. See [Boards without a screen](HEADLESS.md).
+- **Access from outside with WireGuard, off by default:** the board joins your private network by itself, without a computer at home and without an open router port. **Wi-Fi > Access from outside** on the web page. Tested with a peer written for the test, not with a real server. See [Remote access](REMOTE_ACCESS.md#tunnel-in-the-board).
+- **From one board to another:** **Settings > Other board** sends files to another OverSeer board, and shows and controls its screen. At home, or through the tunnel. The certificate of the other board is compared before the PIN is sent. Tested with a computer in the place of the other board. See [Remote access](REMOTE_ACCESS.md#from-one-board-to-another).
+- **One screen on the web page:** the **Screen** tab shows OverSeer, and the app while one runs with the monitor over USB. Before, these were two pictures below each other. New there: **Full screen** and **Save picture**. Tested in a browser with a pretended board.
+- **Update files for each kind of board:** a release can hold files for the ESP32-S3 and for boards without a screen. Older launchers ignore them. No release has them yet.
+
 ## [2.5.0] — 2026-12-24 OverSeer
 ### Added
 - **Touch in the browser for running apps, off by default:** with **Settings > Advanced > Apps: touch** (web page: **Settings > Apps > Touch in the browser**), apps that you install from then on can be used from the picture: tap, hold and drag, over USB and over Wi-Fi. The app needs no change: the monitor answers in place of the touch chip. Only on the `ESP32-2432S024R`. A test program on the board read 600 of 600 positions right; not tried with a finished app yet. See [Known issues](KNOWN_ISSUES.md) for apps where it cannot work.

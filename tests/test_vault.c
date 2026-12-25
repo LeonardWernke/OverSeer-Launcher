@@ -126,7 +126,7 @@ static void put_plain(const char *ns, const char *key, int type, const void *v, 
     change(7, key, type, v, n);
     s_open_ns[7][0] = '\0';
 }
-static uint8_t s_mac[16], s_tls[121];
+static uint8_t s_mac[16], s_tls[121], s_vpn[268];
 
 static void fresh(void) { /* A board in use, vault off */
     s_cut = s_fail_write = -1;
@@ -153,6 +153,8 @@ static void fresh(void) { /* A board in use, vault off */
     for (size_t i = 0; i < sizeof(s_mac); ++i) s_mac[i] = (uint8_t)(0xA0U + i);
     for (size_t i = 0; i < sizeof(s_tls); ++i) s_tls[i] = (uint8_t)(i * 7U + 3U);
     put_plain("rlp_sec", "mac_key", T_BLOB, s_mac, sizeof(s_mac));
+    for (size_t i = 0; i < sizeof(s_vpn); ++i) s_vpn[i] = (uint8_t)(i * 5U + 9U);
+    put_plain("rlp_sec", "vpn", T_BLOB, s_vpn, sizeof(s_vpn));
     put_plain("rlp_tls", "key", T_BLOB, s_tls, sizeof(s_tls));
     put_plain("rlp_tls", "cert", T_BLOB, "public", 6);
     put_plain("seer_web", "keep", T_BLOB, "session-token-value", 19);
@@ -165,7 +167,7 @@ static bool in_flash(const void *what, size_t n) {
 }
 static bool any_plain(void) {
     return in_flash(WIFI1, 20) || in_flash(WIFI2, 21) || in_flash("an older password", 17) || in_flash(APPW, 12) ||
-           in_flash(TOKEN, 27) || in_flash(PIN, 8) || in_flash(s_mac, 16) || in_flash(s_tls, 32) ||
+           in_flash(TOKEN, 27) || in_flash(PIN, 8) || in_flash(s_mac, 16) || in_flash(s_tls, 32) || in_flash(s_vpn, 32) ||
            in_flash("session-token", 13) || in_flash("Home", 4) || in_flash("OverSeer-abcd", 13);
 }
 /* What the launcher sees, from the vault or from the plaintext. */
@@ -185,6 +187,7 @@ static bool all_there(bool vault) {
             case RLP_SECRET_PAT:  ok &= !strcmp((char *)b, TOKEN); break;
             case RLP_SECRET_PIN:  ok &= !strcmp((char *)b, PIN); break;
             case RLP_SECRET_MAC:  ok &= n == 16U && !memcmp(b, s_mac, n); break;
+            case RLP_SECRET_VPN:  ok &= n == sizeof(s_vpn) && !memcmp(b, s_vpn, n); break;
             default:              ok &= n == sizeof(s_tls) && !memcmp(b, s_tls, n); break;
         }
     }

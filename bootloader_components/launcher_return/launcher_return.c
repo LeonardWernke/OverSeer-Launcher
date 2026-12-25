@@ -75,8 +75,9 @@ static const char *TAG = "rlp_return";
 #define STAY_ADDR      0xD000U
 #define STAY_MARK      0x59415453U
 #define BOOT_PIN       0U
-#if CONFIG_IDF_TARGET_ESP32
-#define GREEN_LED_PIN  16U /* On at low level. The supported ESP32-S3 boards have no such light */
+#if CONFIG_IDF_TARGET_ESP32 && !CONFIG_RLP_HEADLESS
+#define GREEN_LED_PIN  16U /* On at low level. The supported ESP32-S3 boards have no such light, and on a board
+                            * without a screen this pin may be anything */
 #endif
 #define BOOT_WAIT_MS   2000U
 #define BOOT_HELD_MS   40U

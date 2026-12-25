@@ -1851,6 +1851,14 @@ static void on_fs_delete(lv_event_t *e) {
     }
 }
 
+/* To another board */
+static void on_fs_send(lv_event_t *e) {
+    (void)e;
+    char full[RLP_FM_PATH_MAX + 1U];
+    if (join_path(full, sizeof(full), s_fm_dir, s_sel_file.name)) ui_peer_send(full);
+    else ui_show_toast("Path too long");
+}
+
 void ui_render_file_sheet(void) {
     ui_palette_t p = ui_pal();
     lv_coord_t cw, ch;
@@ -1868,8 +1876,10 @@ void ui_render_file_sheet(void) {
         return;
     }
 
-    lv_obj_t *nm = ui_label(body, 0, 6, cw, &lv_font_montserrat_14, p.text, s_sel_file.name);
+    const lv_coord_t sw = s_sel_file.is_dir ? 0 : 76;
+    lv_obj_t *nm = ui_label(body, 0, 6, cw - sw, &lv_font_montserrat_14, p.text, s_sel_file.name);
     ui_one_line(nm, &lv_font_montserrat_14);
+    if (sw) ui_btn_surface(body, cw - 70, 4, 70, 38, "Send", on_fs_send, NULL);
     char sz[16];
     if (s_sel_file.is_dir) snprintf(sz, sizeof(sz), "Folder");
     else fmt_bytes(sz, sizeof(sz), s_sel_file.size);

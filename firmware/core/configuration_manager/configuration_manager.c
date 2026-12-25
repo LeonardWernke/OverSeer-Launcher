@@ -9,6 +9,7 @@
 #include "nvs_flash.h"
 #include "mbedtls/platform_util.h"
 #include "vault/vault.h"
+#include "vault/vault_plain.h"
 
 #define RLP_NVS_NS       "rlp_cfg"
 #define RLP_NVS_SEC_NS   "rlp_sec"
@@ -481,4 +482,16 @@ esp_err_t rlp_sec_clear_last_app_name(void) {
     else if (e_err != ESP_ERR_NVS_NOT_FOUND) err = e_err;
     nvs_close(h);
     return err;
+}
+
+esp_err_t rlp_sec_set_vpn(const void *data, size_t len) {
+    if (rlp_vault_on()) return data ? rlp_vault_set(RLP_SECRET_VPN, data, len) : rlp_vault_del(RLP_SECRET_VPN);
+    const esp_err_t err = rlp_plain_write(RLP_SECRET_VPN, data, len);
+    if (err == ESP_OK) rlp_vault_scrub_later();
+    return err;
+}
+
+bool rlp_sec_get_vpn(void *out, size_t len) {
+    size_t n = len;
+    return (rlp_vault_on() ? rlp_vault_get(RLP_SECRET_VPN, out, &n) : rlp_plain_read(RLP_SECRET_VPN, out, &n)) == ESP_OK && n == len;
 }

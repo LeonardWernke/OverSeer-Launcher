@@ -16,7 +16,7 @@ jobs:
     runs-on: ubuntu-latest
     strategy:
       matrix:
-        env: [cyd_2432s024r_phase1, esp32s3]
+        env: [cyd_2432s024r_phase1, esp32s3, headless, headless_s3]
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5

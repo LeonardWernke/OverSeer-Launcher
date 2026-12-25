@@ -29,7 +29,7 @@
 #include "web_ui/web_server.h"
 #include "web_ui/web_tls.h"
 
-#define SET_ROWS 11U
+#define SET_ROWS 12U
 #if CONFIG_IDF_TARGET_ESP32
 #define RLP_HAS_LCD_BOOST 1 /* See lcd_boost() in ili9341_driver.c */
 #else
@@ -204,6 +204,7 @@ void ui_render_settings(void) {
     const struct { const char *name; const char *val; rlp_view_t v; bool unsign; } items[SET_ROWS] = {
         { "Wi-Fi",           v_wifi,  RLP_VIEW_WIFI,       false },
         { "Web access",      v_web,   RLP_VIEW_WEB_ACCESS, false },
+        { "Other board",     "Files, screen", RLP_VIEW_PEER, false },
         { "Privacy",         "Open",  RLP_VIEW_PRIVACY,    false },
         { "Display",         v_disp,  RLP_VIEW_DISPLAY,    false },
         { "Clock",           v_clock, RLP_VIEW_CLOCK,      false },

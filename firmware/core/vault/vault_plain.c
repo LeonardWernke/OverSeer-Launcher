@@ -14,7 +14,7 @@
 /* What is erased while the vault is on. rlp_tls keeps its certificate, which is public. */
 static const struct { const char *ns, *key; } k_keys[] = {
     { SEC_NS, "ap_pass" }, { SEC_NS, "ap_name" }, { SEC_NS, "gh_pat" }, { SEC_NS, "web_pin" },
-    { SEC_NS, "mac_key" }, { TLS_NS, "key" }, { "seer_web", "keep" },
+    { SEC_NS, "mac_key" }, { SEC_NS, "vpn" }, { TLS_NS, "key" }, { "seer_web", "keep" },
 };
 
 static esp_err_t get(const char *ns, const char *key, bool text, void *out, size_t *len) {
@@ -124,6 +124,8 @@ esp_err_t rlp_plain_read(rlp_secret_t id, void *out, size_t *len) {
             return get_text(id == RLP_SECRET_PAT ? "gh_pat" : "web_pin", out, *len);
         case RLP_SECRET_MAC:
             return get(SEC_NS, "mac_key", false, out, len);
+        case RLP_SECRET_VPN:
+            return get(SEC_NS, "vpn", false, out, len);
         case RLP_SECRET_TLS:
             return get(TLS_NS, "key", false, out, len);
         default:
@@ -162,6 +164,8 @@ esp_err_t rlp_plain_write(rlp_secret_t id, const void *data, size_t len) {
             return put(SEC_NS, "web_pin", true, data, 0);
         case RLP_SECRET_MAC:
             return put(SEC_NS, "mac_key", false, data, len);
+        case RLP_SECRET_VPN:
+            return put(SEC_NS, "vpn", false, data, len);
         case RLP_SECRET_TLS:
             return put(TLS_NS, "key", false, data, len);
         default:

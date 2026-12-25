@@ -14,8 +14,9 @@ function monView(cv,say){const g=cv.getContext("2d");let w=0;return new MonReade
    position waits meanwhile, but no tap gets lost. The app looks from time to time, so a tap lasts 100 ms at least.
    While the finger rests, the position goes out again and again: without that the monitor lifts it. */
 const monFinger=(x,y,down)=>{const v=x|y<<9|down<<18;return[116,128|v&127,128|v>>7&127,128|v>>14]};
-function monTouch(cv,link){let at=null,id=null,timer,busy=false,q=[],free=0;
-const pos=e=>{const r=cv.getBoundingClientRect(),W=cv.clientWidth,H=cv.clientHeight,s=Math.min(W/cv.width,H/cv.height),f=(v,o,len,m)=>Math.max(0,Math.min(m-1,Math.floor((v-o-(len-m*s)/2)/s)));return[f(e.clientX,r.left+cv.clientLeft,W,cv.width),f(e.clientY,r.top+cv.clientTop,H,cv.height)]};
+/* Where on the picture? In full screen it is in the middle, with black beside it. */
+function monAt(cv,e){const r=cv.getBoundingClientRect(),W=cv.clientWidth,H=cv.clientHeight,s=Math.min(W/cv.width,H/cv.height),f=(v,o,len,m)=>Math.max(0,Math.min(m-1,Math.floor((v-o-(len-m*s)/2)/s)));return[f(e.clientX,r.left+cv.clientLeft,W,cv.width),f(e.clientY,r.top+cv.clientTop,H,cv.height)]}
+function monTouch(cv,link){let at=null,id=null,timer,busy=false,q=[],free=0;const pos=e=>monAt(cv,e);
 const run=async()=>{if(busy)return;busy=true;while(q.length){const n=q[0];if(n[0]!=1){const w=free-performance.now();if(w>0)await monWait(w)}q.shift();const l=link();if(!l){q=[];break}try{await l.send(monFinger(n[1],n[2],n[0]?1:0))}catch(e){}if(n[0]!=1)free=performance.now()+(n[0]?100:60)}busy=false};
 /* 2: down, 1: still down, 0: up */
 const push=k=>{const l=q[q.length-1];if(k==1&&l&&l[0]==1)q.pop();q.push([k,...at]);run()};

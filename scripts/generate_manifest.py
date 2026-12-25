@@ -23,6 +23,7 @@ def main() -> None:
     ap.add_argument("--min-bl", type=int, default=1)
     ap.add_argument("--channel", choices=["stable", "beta", "dev"], default="stable")
     ap.add_argument("--key", help="Optional ECDSA P-256 private PEM to generate <bin>.sig")
+    ap.add_argument("--sig", help="Name of the signature file (default: <bin>.sig)")
     ap.add_argument("--out", default="manifest.json")
     args = ap.parse_args()
 
@@ -35,7 +36,7 @@ def main() -> None:
     sig_name = ""
     key_id = ""
     if args.key:
-        sig_path = bin_path.with_name(bin_path.name + ".sig")
+        sig_path = bin_path.with_name(args.sig or bin_path.name + ".sig")
         sign_script = Path(__file__).resolve().parent / "sign_release.py"
         subprocess.check_call([sys.executable, str(sign_script),
                                "--key", args.key, "--bin", str(bin_path), "--out", str(sig_path)])

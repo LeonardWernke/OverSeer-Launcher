@@ -20,6 +20,7 @@ button,input,select,textarea{font:inherit;color:inherit;border-radius:0}
 h1{margin:0;font-size:18px;flex:1;min-width:0;display:flex;align-items:center;gap:6px;white-space:nowrap}
 #net{font-size:13px;color:var(--mu);text-align:right;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 nav{display:flex;overflow-x:auto}
+.nos .sc,body:not(.nos) .hl{display:none!important}
 nav button{flex:1;min-width:64px;min-height:44px;padding:0 8px;background:none;border:0;border-bottom:3px solid transparent;color:var(--mu);font-weight:600;cursor:pointer}
 nav button[aria-selected=true]{color:var(--tx);border-color:var(--ac)}
 main.in{padding-top:14px;padding-bottom:80px}
@@ -39,6 +40,7 @@ p{margin:0 0 10px}.mu{color:var(--mu);font-size:13px}.big{font-size:18px;font-we
 .f{display:block;margin:0 0 10px}.f>span{display:block;font-size:13px;color:var(--mu);margin-bottom:3px}
 input:not([type=checkbox]):not([type=range]):not([type=color]),select,textarea{width:100%;min-height:44px;padding:8px 10px;background:var(--bg);border:1px solid var(--ln)}
 textarea{font:13px/1.5 var(--mono);min-height:260px;resize:vertical}
+#vconf{min-height:110px}
 input[type=range]{width:100%;height:32px;accent-color:var(--ac)}
 input[type=color]{width:100%;height:44px;padding:3px;background:var(--bg);border:1px solid var(--ln)}
 .k{display:flex;align-items:center;gap:10px;min-height:44px;cursor:pointer}
@@ -89,7 +91,7 @@ dialog::backdrop{background:#000a}dialog .bs{justify-content:flex-end;margin-top
 <div class="top"><div class="in">
 <div class="bar"><h1><span id="mini" class="eye" aria-hidden="true" hidden><pre></pre><pre></pre><pre></pre></span>OverSeer</h1><span id="net"></span><button class="b sm" id="lock" hidden>Sign out</button></div>
 <nav id="tabs" role="tablist" hidden>
-<button role="tab" data-t="apps">Apps</button><button role="tab" data-t="search">Search</button><button role="tab" data-t="screen">Screen</button><button role="tab" data-t="files">Files</button><button role="tab" data-t="wifi">Wi-Fi</button><button role="tab" data-t="settings">Settings</button><button role="tab" data-t="system">System</button>
+<button role="tab" data-t="apps">Apps</button><button role="tab" data-t="search">Search</button><button role="tab" data-t="screen" class="sc">Screen</button><button role="tab" data-t="files">Files</button><button role="tab" data-t="wifi">Wi-Fi</button><button role="tab" data-t="settings">Settings</button><button role="tab" data-t="system">System</button>
 </nav></div>
 <div id="off" role="status" hidden>No answer from the board. Trying again...</div></div>
 
@@ -102,6 +104,7 @@ dialog::backdrop{background:#000a}dialog .bs{justify-content:flex-end;margin-top
 <form id="login" class="c" hidden>
 <label class="f"><span>PIN from the board: Settings &gt; Web access</span>
 <input id="pin" type="password" inputmode="numeric" maxlength="12" autocomplete="off" required></label>
+<p class="mu">A board without a screen tells it over USB: type pin in its console.</p>
 <button class="b a" id="unlock">Unlock</button>
 <p id="lmsg" class="er" role="alert"></p>
 </form>
@@ -122,8 +125,8 @@ dialog::backdrop{background:#000a}dialog .bs{justify-content:flex-end;margin-top
 <div class="c" id="upds" hidden><h2>Updates</h2><p id="updt"></p><button class="b a" id="updgo">Download the updates</button></div>
 <div class="c" id="dls" hidden><h2>Downloads</h2><div class="l" id="dll"></div></div>
 <div class="c"><h2>Install an app</h2>
-<p class="note" id="unsig" hidden>Unsigned apps are off. Turn them on at the board: Settings &gt; Unsigned apps. You can still save a download to the SD card.</p>
-<div class="seg" id="src" role="tablist"><button role="tab" data-s="list">App list</button><button role="tab" data-s="file">File</button><button role="tab" data-s="url">Web address</button></div>
+<p class="note" id="unsig" hidden>Unsigned apps are off. <span class="sc">Turn them on at the board: Settings &gt; Unsigned apps.</span><span class="hl">Turn them on over USB, in the console: unsigned on.</span> You can still save a download to the SD card.</p>
+<div class="seg" id="src" role="tablist"><button role="tab" data-s="list" class="sc">App list</button><button role="tab" data-s="file">File</button><button role="tab" data-s="url">Web address</button></div>
 <div id="s-list"><div id="cl"><div class="two"><label class="f"><span>Search</span><input id="cq" type="search" autocomplete="off"></label>
 <label class="f"><span>Order</span><select id="co"><option value="downloads">Popular<option value="date">New<option value="name">Name</select></label></div>
 <p class="mu" id="cmsg"></p><button class="b" id="cretry" hidden>Try again</button><div id="clist"></div>
@@ -149,7 +152,7 @@ dialog::backdrop{background:#000a}dialog .bs{justify-content:flex-end;margin-top
 <form class="c" id="qf"><h2>Search for files</h2>
 <label class="f"><span>What are you looking for?</span><input id="qq" type="search" maxlength="100" autocomplete="off" placeholder="tetris, samsung tv remote, ext:bin clock"></label>
 <div class="two"><label class="f"><span>Type of file</span><select id="qk"><option value="">Everything useful<option value="app">Apps (.bin, .uf2, .elf)<option value="page">Web pages (.html)<option value="radio">Infrared and radio (.ir, .sub, .nfc)<option value="look">Pictures and fonts<option value="sound">Sounds<option value="script">Scripts (.js, .py, .lua)<option value="data">Data and text (.json, .csv, .txt)<option value="image">Disk images<option value="pack">Archives (.zip)<option value="code">Source code</select></label>
-<div><label class="k"><input id="qgh" type="checkbox" checked>GitHub</label><label class="k"><input id="qhub" type="checkbox" checked>App list</label><label class="k"><input id="qsd" type="checkbox" checked>SD card of the board</label></div></div>
+<div><label class="k"><input id="qgh" type="checkbox" checked>GitHub</label><label class="k sc"><input id="qhub" type="checkbox" checked>App list</label><label class="k"><input id="qsd" type="checkbox" checked>SD card of the board</label></div></div>
 <div class="bs"><button class="b a" id="qgo">Search</button><button class="b" type="button" id="qre" hidden>Read the card again</button></div>
 <p class="mu" id="qm" role="status"></p><button class="b sm" type="button" id="qdy" hidden style="margin-bottom:10px"></button>
 <p class="mu">Typing errors and similar words are found, too. Add ext:json for one ending, or -word to leave something out. What you type goes to GitHub, unless you turn it off. Nobody checks these files: use only what you trust.</p></form>
@@ -158,13 +161,11 @@ dialog::backdrop{background:#000a}dialog .bs{justify-content:flex-end;margin-top
 </section>
 
 <section id="t-screen" hidden>
-<div class="c"><h2>Screen of the board</h2><p id="lvm" role="status">Waiting for the picture...</p>
-<canvas id="cv" width="320" height="240" tabindex="0" role="img" aria-label="Live screen of the board"></canvas>
-<p class="mu">Click or drag to tap. Click a text field, then type: Enter confirms, Escape goes back. Passwords and the self-destruct screens are not shown here.</p>
-<p class="mu">This picture shows OverSeer itself and comes over the network. When an app starts it stops, because the app has the whole board then.</p></div>
-<div class="c" id="ucard"><h2>Screen of a running app</h2><p class="mu">Comes over the USB cable, from apps installed while "Monitor in new apps" is on (Settings). Works with almost any app.</p>
-<p id="usm" role="status"></p><canvas id="ucv" width="320" height="240" role="img" aria-label="Screen of the running app" hidden></canvas>
-<div class="bs"><button class="b a" id="ugo">Connect the board</button><button class="b" id="ustop" hidden>Disconnect</button><button class="b" id="uhome" hidden>End the app</button><select id="uway" hidden aria-label="Direction of the picture" style="width:auto"><option value="a">Direction: automatic<option value="w">Wide<option value="u">Upright</select></div></div>
+<div class="c" id="scard"><h2 id="sct">Screen of OverSeer</h2><p id="lvm" role="status">Waiting for the picture...</p>
+<canvas id="cv" width="320" height="240" tabindex="0" role="img" aria-label="Screen of OverSeer"></canvas><canvas id="ucv" width="320" height="240" role="img" aria-label="Screen of the running app" hidden></canvas>
+<div class="bs"><button class="b" id="sfull">Full screen</button><button class="b" id="sshot">Save picture</button><button class="b" id="uhome" hidden>End the app</button><select id="uway" hidden aria-label="Direction of the picture" style="width:auto"><option value="a">Direction: automatic<option value="w">Wide<option value="u">Upright</select><button class="b" id="ugo">Connect the USB cable</button><button class="b" id="ustop" hidden>Disconnect the cable</button></div>
+<p class="mu" id="lvh">Click or drag to tap. Click a text field, then type: Enter confirms, Escape goes back. Passwords and the self-destruct screens are not shown here.</p>
+<p class="mu">OverSeer comes over the network. An app has the board to itself, so its screen comes over the USB cable, if it was installed with "Monitor in new apps" on (Settings). The page changes between the two by itself.</p><p class="mu" id="usn" hidden>This browser cannot use the cable: it needs a Chromium browser and the https address of this page. With scripts/app_screen.py on a computer, any browser works.</p></div>
 </section>
 
 <section id="t-files" hidden>
@@ -173,6 +174,11 @@ dialog::backdrop{background:#000a}dialog .bs{justify-content:flex-end;margin-top
 <div class="pg" id="ubar" hidden></div>
 <div class="l" id="flist"></div>
 <div class="bs" id="pager" style="margin-top:12px;align-items:center"><button class="b sm" id="fprev">Prev</button><span class="mu" id="fpos"></span><button class="b sm" id="fnext">Next</button></div></div>
+<div class="c" id="peer"><h2>Another board</h2>
+<p id="pst" role="status" class="mu">Send files to the SD card of another OverSeer.</p>
+<form id="phf" class="bs"><label class="f"><span>Its address</span><input id="phost" required maxlength="63" autocomplete="off" placeholder="192.168.1.20"></label><button class="b a">Connect</button></form>
+<form id="ppf" class="bs" hidden><label class="f"><span>Its PIN</span><input id="ppin" type="password" required inputmode="numeric" maxlength="12" autocomplete="off"></label><button class="b a">Sign in</button></form>
+<button class="b" id="pcan" hidden>Cancel</button><button class="b" id="pleave" hidden>Disconnect</button></div>
 <div class="c" id="edit" hidden><h2 id="ename">Edit</h2><label class="f"><span>Text, up to 32 KB</span><textarea id="etext" spellcheck="false"></textarea></label>
 <div class="bs"><button class="b a" id="esave">Save</button><button class="b" id="eclose">Close</button></div></div>
 </section>
@@ -191,14 +197,19 @@ dialog::backdrop{background:#000a}dialog .bs{justify-content:flex-end;margin-top
 <label class="k"><input id="hsh" type="checkbox">Hide the name</label>
 <p class="mu">Hidden names must be typed on each device.</p>
 <div class="bs"><button class="b a" id="hssave">Save</button><button class="b" type="button" id="hsnew">New password</button></div></form>
+<form class="c" id="vform"><h2>Access from outside</h2>
+<p class="mu">A WireGuard tunnel: use this page from anywhere, without an open port at home. Your router or a server makes the file.</p>
+<p id="vst" role="status"></p>
+<label class="f"><span>Text of the .conf file</span><textarea id="vconf" maxlength="1536" rows="4" required spellcheck="false" autocomplete="off"></textarea></label>
+<div class="bs"><button class="b a" id="vsave">Save</button><button class="b" type="button" id="von"></button><button class="b" type="button" id="vdel">Forget</button></div></form>
 </section>
 
 <section id="t-settings" hidden>
-<div class="c"><h2>Screen</h2>
-<label class="f"><span>Brightness: <b id="brv"></b></span><input id="br" type="range" min="25" max="255"></label>
-<label class="k"><input id="bigm" type="checkbox">Large buttons</label>
+<div class="c"><h2><span class="sc">Screen</span><span class="hl">Updates</span></h2>
+<label class="f sc"><span>Brightness: <b id="brv"></b></span><input id="br" type="range" min="25" max="255"></label>
+<label class="k sc"><input id="bigm" type="checkbox">Large buttons</label>
 <label class="k"><input id="auto" type="checkbox">Check for launcher updates</label>
-<div class="bs"><button class="b a" id="ssave">Save</button><button class="b" id="ssleep">Screen off</button></div></div>
+<div class="bs"><button class="b a" id="ssave">Save</button><button class="b sc" id="ssleep">Screen off</button></div></div>
 <div class="c"><h2>Colors</h2><div class="g g4">
 <label class="mu">Background<input id="cbg" type="color"></label><label class="mu">Panels<input id="csf" type="color"></label><label class="mu">Accent<input id="cac" type="color"></label><label class="mu">Text<input id="ctx" type="color"></label></div>
 <button class="b a" id="csave">Save</button></div>
@@ -215,6 +226,7 @@ dialog::backdrop{background:#000a}dialog .bs{justify-content:flex-end;margin-top
 <p class="mu">Works with many apps made with Arduino that join your Wi-Fi. Others get the monitor over USB only. The link is on the page after Start. The picture is encrypted.</p>
 <label class="k"><input id="atou" type="checkbox">Touch in the browser</label>
 <p class="mu">For new apps with the monitor. Whoever sees the picture can then use the app, too. New: does not work with every app.</p></div>
+<label class="f"><span>After power-on, start the app by itself after this many seconds (0: never, up to 60)</span><input id="aaut" type="number" min="0" max="60" inputmode="numeric"></label>
 <button class="b a" id="asave">Save</button></div>
 <div class="c"><h2>Privacy</h2>
 <label class="k"><input id="pmac" type="checkbox">Private Wi-Fi address</label>
@@ -222,7 +234,7 @@ dialog::backdrop{background:#000a}dialog .bs{justify-content:flex-end;margin-top
 <label class="k" id="awfl"><input id="awf" type="checkbox">New apps may use Wi-Fi</label>
 <label class="k" id="abtl"><input id="abt" type="checkbox">New apps may use Bluetooth</label>
 <label class="k" id="aledl"><input id="aled" type="checkbox">Apps may use the coloured light</label>
-<label class="k"><input id="seye" type="checkbox">Start animation after power-on and RESET</label>
+<label class="k sc"><input id="seye" type="checkbox">Start animation after power-on and RESET</label>
 <label class="k"><input id="aclk" type="checkbox">Clock from the internet</label>
 <div class="bs"><button class="b a" id="prsave">Save</button><button class="b" id="clogs">Clear logs</button></div></div>
 </section>
@@ -305,23 +317,24 @@ $("login").onsubmit=e=>{e.preventDefault();busy($("unlock"),async()=>{text("lmsg
 on("lock",async()=>{await api("/api/logout",{});signOut()});
 
 /* ---- tabs ---- */
-function go(t){if(!$("t-"+t))t="apps";tab=t;history.replaceState(null,"","#"+t);document.querySelectorAll("#tabs button").forEach(b=>{const s=b.dataset.t==t;b.setAttribute("aria-selected",s);show("t-"+b.dataset.t,s)});if(!ss.getItem("rt"))return;if(t=="apps"&&last)app();if(t=="files")files();if(t=="wifi")wifi();if(t=="system"&&$("logs").open)logs()}
+const atBoard=c=>last&&last.headless?"over USB, in the console: "+c:"at the board";
+function go(t){if(!$("t-"+t)||t=="screen"&&last&&last.headless)t="apps";tab=t;history.replaceState(null,"","#"+t);document.querySelectorAll("#tabs button").forEach(b=>{const s=b.dataset.t==t;b.setAttribute("aria-selected",s);show("t-"+b.dataset.t,s)});if(!ss.getItem("rt"))return;if(t=="apps"&&last)app();if(t=="files"){files();peer()}if(t=="wifi")wifi();if(t=="system"&&$("logs").open)logs()}
 document.querySelectorAll("#tabs button").forEach(b=>b.onclick=()=>{go(b.dataset.t);scrollTo(0,0)});
 
 /* ---- status ---- */
 function theme(t){const s=document.documentElement.style;for(const[k,v]of[["--bg",t.bg],["--sf",t.surface],["--ac",t.accent],["--tx",t.text]])s.setProperty(k,v);const lit=c=>{const n=parseInt(c.slice(1),16);return(n>>16)*.3+(n>>8&255)*.59+(n&255)*.11>120};s.setProperty("--on",lit(t.accent)?"#0b0f14":"#fff");const l=lit(t.surface);s.colorScheme=l?"light":"dark";for(const[k,d,w]of[["--er","#f87171","#b91c1c"],["--ok","#4ade80","#15803d"],["--wa","#f59e0b","#b45309"]])s.setProperty(k,l?w:d)}
-function fill(d){$("br").value=d.brightness;bright();$("bigm").checked=!!d.bigMode;$("auto").checked=!!d.repo.autoCheck;$("pmac").checked=!!d.privateMac;$("aclk").checked=!!d.autoClock;$("awf").checked=!!d.appWifi;$("abt").checked=!!d.appBt;$("seye").checked=!!d.startEye;$("aled").checked=!!d.appLed;show("aledl",d.rgb);show("awfl",d.swap);show("abtl",d.swap);$("kapp").checked=!!d.keepApps;$("amon").checked=!!d.appMon;$("anet").checked=d.appMon==2;$("atou").checked=!!d.appTouch;show("amonl",d.swap);$("cbg").value=d.theme.bg;$("csf").value=d.theme.surface;$("cac").value=d.theme.accent;$("ctx").value=d.theme.text;$("go").value=d.repo.owner;$("gr").value=d.repo.repo;$("gb").value=d.repo.branch;$("gc").value=d.repo.channel;filled=true}
+function fill(d){$("br").value=d.brightness;bright();$("bigm").checked=!!d.bigMode;$("auto").checked=!!d.repo.autoCheck;$("pmac").checked=!!d.privateMac;$("aclk").checked=!!d.autoClock;$("awf").checked=!!d.appWifi;$("abt").checked=!!d.appBt;$("seye").checked=!!d.startEye;$("aled").checked=!!d.appLed;show("aledl",d.rgb);show("awfl",d.swap);show("abtl",d.swap);$("kapp").checked=!!d.keepApps;$("aaut").value=d.autoStart||0;if(d.headless&&src=="list")source("file");$("amon").checked=!!d.appMon;$("anet").checked=d.appMon==2;$("atou").checked=!!d.appTouch;show("amonl",d.swap);$("cbg").value=d.theme.bg;$("csf").value=d.theme.surface;$("cac").value=d.theme.accent;$("ctx").value=d.theme.text;$("go").value=d.repo.owner;$("gr").value=d.repo.repo;$("gb").value=d.repo.branch;$("gc").value=d.repo.channel;filled=true}
 function stats(d){show("vlock",d.vault);const g=$("stat"),rows=[["Health",d.health],["Launcher","v"+d.version+" (build "+d.build+", "+d.commit+")"],["Launcher slot",d.otaUsedPct+"% of "+size(d.otaSizeBytes)],["Free memory",size(d.heap)+", lowest "+size(d.minHeap)],["Running for",span(d.uptime)],["Starts",d.bootCount+(d.fails?", "+d.fails+" failed":"")],["SD card",d.sdOk?"Ready":"Not found"],["Secrets vault",d.vault?"On, open"+(d.vaultIdle?"; locks after "+d.vaultIdle+" min without use":""):"Off"],["Unsigned apps",d.allowUnsigned?"On":"Off"]];g.replaceChildren(...rows.map(r=>{const e=el("div");e.append(el("small","",r[0]),r[1]);return e}))}
-let blocked=false;async function poll(){const d=await api("/api/status");if(d.down)return;if(d.theme)theme(d.theme);if(d.locked){signOut("Your session ended. Enter the PIN again.");view();return}blocked=!!d.boardLocked;show("blk",blocked);show("secs",!blocked);show("tabs",!blocked);if(blocked){text("net","Locked");destruct(d.destruct);show("bfire",!!d.destruct.remote);show("edit",false);$("etext").value="";filled=false;last=null;return}last=d;if(!filled)fill(d);
+let blocked=false;async function poll(){const d=await api("/api/status");if(d.down)return;if(d.theme)theme(d.theme);if(d.locked){signOut("Your session ended. Enter the PIN again.");view();return}blocked=!!d.boardLocked;show("blk",blocked);show("secs",!blocked);show("tabs",!blocked);if(blocked){text("net","Locked");destruct(d.destruct);show("bfire",!!d.destruct.remote);show("edit",false);$("etext").value="";filled=false;last=null;return}last=d;document.body.classList.toggle("nos",!!d.headless);if(!filled)fill(d);
 text("net",d.wifiConnected?d.ip+" "+signal(d.rssi):"Hotspot");if(d.safeMode)text("net","Safe mode");syncPicks();
 text("wnow",d.wifiConnected?d.ssid:"Not connected");text("winfo",d.wifiConnected?"Address "+d.ip+"  Signal "+signal(d.rssi)+" "+d.rssi+" dBm":"You are using the board's hotspot.");show("wdisc",d.wifiConnected);
 text("pinfo",d.customPin?"You chose the PIN.":"The board makes a new random PIN at each start.");
-text("kinfo",d.hasPubkey?"A trusted key is set. A new key replaces it after you approve it at the board.":"No trusted key. Updates install only at the board, after a warning, and nobody checks who made them. To have them checked, send your key here, then approve it at the board.");
+text("kinfo",d.hasPubkey?"A trusted key is set. A new key replaces it after you approve it "+atBoard("key yes")+".":"No trusted key. Updates install only "+atBoard("update")+", after a warning, and nobody checks who made them. To have them checked, send your key here, then approve it "+atBoard("key yes")+".");
 text("gmsg",d.gh.downloading?"Downloading "+d.gh.availTag:d.gh.updAvail?"Version "+d.gh.availTag+" is ready to install.":d.gh.status||"Not checked yet.");bar("gbar",d.gh.downloading?d.gh.dlPct:null);show("gupd",d.gh.updAvail&&!d.gh.downloading);
 destruct(d.destruct);if(tab=="system")stats(d);if(tab=="apps")await app()}
 let dcard=false,doff=false,owner=false;function destruct(x){owner=!!(x&&x.owner);show("dopen",!!(x&&x.code&&x.screenLocked));dcard=!!(x&&x.card);doff=!!(x&&x.disable);const w=!!(x&&(x.warn||x.grace));show("dwarn",w);if(w)text("dwarn",x.grace?(x.deadLock?"The board locks in ":"Self-destruct countdown: ")+mmss(x.graceS)+". Check in now.":"Check in due: "+dleft(x.leftMin)+".");
-if(!x||!x.code){text("dstat","Off. Set a code at the screen: Settings > Advanced > Lock, self-destruct.");show("dnote",false);show("dlock",false);show("dchk",false);show("dfire",false);return}
-text("dstat",(x.screenLocked?"The screen is locked. ":"")+(x.grace?(x.deadLock?"Locking in ":"Erasing in ")+mmss(x.graceS)+". Check in now.":x.days>0?"On. Dead man's switch: "+x.days+(x.days==1?" day":" days")+" ("+dleft(x.leftMin)+").":"On. Dead man's switch: off.")+(x.decoy?" Red herring is on.":"")+(x.days>0&&x.deadLock?" When the time is up, the board locks.":"")+(x.lockStart?" It locks at every start.":"")+(x.lockSleep?" The screen locks when it goes dark.":"")+(x.disable?" After erasing, it needs a USB flash to start again.":"")+(x.card?" The whole SD card is erased, too.":""));
+if(!x||!x.code){text("dstat","Off. Set a code at the screen: Settings > Advanced > Lock, self-destruct.");show("dcard",!(last&&last.headless));show("dnote",false);show("dlock",false);show("dchk",false);show("dfire",false);return}
+show("dcard",true);text("dstat",(x.screenLocked?"The screen is locked. ":"")+(x.grace?(x.deadLock?"Locking in ":"Erasing in ")+mmss(x.graceS)+". Check in now.":x.days>0?"On. Dead man's switch: "+x.days+(x.days==1?" day":" days")+" ("+dleft(x.leftMin)+").":"On. Dead man's switch: off.")+(x.decoy?" Red herring is on.":"")+(x.days>0&&x.deadLock?" When the time is up, the board locks.":"")+(x.lockStart?" It locks at every start.":"")+(x.lockSleep?" The screen locks when it goes dark.":"")+(x.disable?" After erasing, it needs a USB flash to start again.":"")+(x.card?" The whole SD card is erased, too.":""));
 show("dnote",!x.remote);show("dlock",true);show("dchk",true);show("dfire",!!x.remote)}
 /* state: 0 waiting, 1 running, 2 done, 3 failed */
 const DLT="Added to the downloads. They start 10 seconds after the last one you add. Then this page is offline until they are done. The board shows the progress.";let dlk="";function downloads(l){l=l||[];show("dls",l.length>0);const k=JSON.stringify(l);if(k==dlk)return;dlk=k;const act2=(a,id)=>async()=>{await act("/api/app/action",{action:a,id});await app()};
@@ -338,10 +351,10 @@ let unsigned=true,jobOn=false;function gate(job){jobOn=job;fit();$("igo").disabl
 
 /* ---- apps ---- */
 /* run: 0 no, 1 start was sent, 2 the board is gone, so the app has it */
-on("astart",async()=>{const n=inst.appName,stay=inst.resetStay,mon=!!inst.mon,net=inst.net||"",p=mon&&!net&&!usb?await usbPort():null,j=await act("/api/app/action",{action:"start"},"Starting "+n);if(!j.ok)return;run=1;if(p||usb){go("screen");if(p)usbGo(p);setTimeout(()=>$("ucard").scrollIntoView(),100)}text("rname",n+" is running");text("rtext","OverSeer is paused. To come back, press RESET on the board"+(stay?", then hold BOOT while the light is green.":"."));$("rlink").href="http://"+location.hostname+"/";$("rlive").href="http://"+location.hostname+":8088/";$("rback").href="http://"+location.hostname+":8088/#home";const cable=!!navigator.serial&&!stay;show("rusb",cable);show("rusbt",cable);show("rmon",mon&&!!navigator.serial&&!p&&!usb);show("rlive",!mon);show("rnet",!!net);show("rnett",!!net);if(net)$("rnet").href="http://"+location.hostname+":"+inst.netPort+"/#key="+net;show("rnomon",!mon&&inst.swap);show("run",true)});
+on("astart",async()=>{const n=inst.appName,stay=inst.resetStay,mon=!!inst.mon,net=inst.net||"",p=mon&&!net&&!usb?await usbPort():null,j=await act("/api/app/action",{action:"start"},"Starting "+n);if(!j.ok)return;run=1;if(p||usb){go("screen");if(p)usbGo(p,1);setTimeout(()=>$("scard").scrollIntoView(),100)}text("rname",n+" is running");text("rtext","OverSeer is paused. To come back, press RESET on the board"+(stay?", then hold BOOT while the light is green.":"."));$("rlink").href="http://"+location.hostname+"/";$("rlive").href="http://"+location.hostname+":8088/";$("rback").href="http://"+location.hostname+":8088/#home";const cable=!!navigator.serial&&!stay;show("rusb",cable);show("rusbt",cable);show("rmon",mon&&!!navigator.serial&&!p&&!usb);show("rlive",!mon);show("rnet",!!net);show("rnett",!!net);if(net)$("rnet").href="http://"+location.hostname+":"+inst.netPort+"/#key="+net;show("rnomon",!mon&&inst.swap);show("run",true)});
 /* The serial chip of the board turns RTS into a press of RESET. The page reads and sends nothing. */
 on("rusb",async()=>{let p;try{p=await navigator.serial.requestPort()}catch(e){return}try{await p.open({baudRate:115200});await p.setSignals({dataTerminalReady:false,requestToSend:true});await new Promise(r=>setTimeout(r,150));await p.setSignals({dataTerminalReady:false,requestToSend:false});toast("RESET sent. OverSeer is back in about 10 seconds.")}catch(e){toast("The port is in use or did not answer. Press RESET on the board.",true)}finally{try{await p.close()}catch(e){}}});
-on("rhide",()=>show("run",false));on("rmon",()=>{go("screen");$("ucard").scrollIntoView();$("ugo").click()});
+on("rhide",()=>show("run",false));on("rmon",()=>{go("screen");$("scard").scrollIntoView();$("ugo").click()});
 on("aremove",async()=>{if(await ask("Remove the app?","The app, its data and its settings are deleted from the board.",{ok:"Remove",danger:1})){await act("/api/app/action",{action:"remove"});await app()}});
 on("acancel",()=>act("/api/app/action",{action:"cancel"}));
 on("dsave",async()=>{await act("/api/app/action",{action:"data_save"});await app()});
@@ -360,7 +373,7 @@ async function newest(u){try{const l=await builds(u.a);u.v=l.reduce((m,v)=>!m||d
 on("aupd",async()=>{const v=upd.v;if(await ask("Install version "+(str(v.version)||"?")+"?",inst.fid?"The app keeps its settings if it can still read them.":"This replaces the installed app.",{ok:"Install"}))await fetchApp(upd.a,v,ver(v).bare?2:0,"Download started")});
 on("avers",()=>{source("list");detail(upd.a);$("cd").scrollIntoView()});
 document.querySelectorAll("#src button").forEach(b=>b.onclick=()=>source(b.dataset.s));
-function source(s){src=s;document.querySelectorAll("#src button").forEach(b=>b.setAttribute("aria-selected",b.dataset.s==s));show("s-list",s=="list");show("s-own",s!="list");show("s-file",s=="file");show("s-url",s=="url");if(s=="list"&&!apps.length&&ss.getItem("rt"))list();text("igo",s=="url"&&$("isave").checked?"Save":"Install");gate(false)}
+function source(s){if(s=="list"&&last&&last.headless)s="file";src=s;document.querySelectorAll("#src button").forEach(b=>b.setAttribute("aria-selected",b.dataset.s==s));show("s-list",s=="list");show("s-own",s!="list");show("s-file",s=="file");show("s-url",s=="url");if(s=="list"&&!apps.length&&ss.getItem("rt"))list();text("igo",s=="url"&&$("isave").checked?"Save":"Install");gate(false)}
 $("isave").onchange=()=>{const s=$("isave").checked;$("istart").disabled=$("iskip").disabled=s;source("url")};
 /* ---- app list: this page reads it straight from LauncherHub ---- */
 const HUB="https://api.launcherhub.net/firmwares",space=()=>last&&last.space||0x290000,room=()=>inst&&inst.space||space(),INFO={/*APP_INFO*/};
@@ -414,7 +427,7 @@ const[tree,rel]=await Promise.allSettled([gh(base+"/git/trees/"+encodeURICompone
 for(const v of rel.value||[])for(const[n,u,b]of v.files)out.push(item(n,u,b,{topic,text:about+" "+v.tag,from:from+", version "+v.tag}));
 for(const[p,b]of tree.value||[])out.push(item(p.split("/").pop(),"https://raw.githubusercontent.com/"+from+"/"+(r.default_branch+"/"+p).split("/").map(encodeURIComponent).join("/"),b,{topic,text:about+" "+p,from:from+"/"+p}));
 return out.filter(f=>/^https:\/\//.test(f.url))}
-async function fromHub(){let l=apps;if(!l.length||$("co").value=="picks"){const j=await hub("?category="+encodeURIComponent(last&&last.catalog||"CYD")+"&order_by=downloads&page=1");l=[...picksList(),...(Array.isArray(j.items)?j.items:[]).filter(a=>str(a.fid)&&str(a.name))]}const seen=new Set();return l.filter(a=>!seen.has(a.fid)&&seen.add(a.fid)).map(a=>({name:a.name,topic:"app firmware bin "+str(a.author),text:about(a),kind:"app",boost:1.2,app:a,from:"App list"+(str(a.author)?", by "+a.author:"")}))}
+async function fromHub(){if(last&&last.headless)return[];let l=apps;if(!l.length||$("co").value=="picks"){const j=await hub("?category="+encodeURIComponent(last&&last.catalog||"CYD")+"&order_by=downloads&page=1");l=[...picksList(),...(Array.isArray(j.items)?j.items:[]).filter(a=>str(a.fid)&&str(a.name))]}const seen=new Set();return l.filter(a=>!seen.has(a.fid)&&seen.add(a.fid)).map(a=>({name:a.name,topic:"app firmware bin "+str(a.author),text:about(a),kind:"app",boost:1.2,app:a,from:"App list"+(str(a.author)?", by "+a.author:"")}))}
 /* The whole card in one answer: "/folder", then its files. The last line tells whether that was all. */
 async function fromCard(){if(card)return card;let r;try{r=await raw("/api/fs/index",{headers:auth(),limit:40000})}catch(e){throw Error("The board did not answer.")}if(!r.ok)throw Error((await r.json().catch(()=>({}))).msg||"Cannot read the card.");const out=[],l=(await r.text()).split("\n");let d=ROOT;l.pop();cardCut=l.pop()!=".";for(const n of l)if(n[0]=="/")d=n;else{const k=kindOf(n),p=d+"/"+n;out.push({name:n,topic:d.slice(ROOT.length+1),text:k,kind:k,boost:.8,path:p,dir:d,from:"SD card, "+p.slice(ROOT.length)})}return card=out}
 async function search(){const t=++qTurn,q=parseQuery($("qq").value),k=$("qk").value,ks=new Set(q.ext.map(e=>EXT_KIND[e])),kk=k||(ks.size==1?[...ks][0]:""),sel=q.words.length||q.ext.length;if(!sel){text("qm","Type a word first.");$("qq").focus();return}
@@ -438,7 +451,7 @@ else if(f.path)d.append(btn("Show folder",()=>{dir=f.dir;first=0;go("files")}),b
 else{const bin=ext(f.name)=="bin",long=f.url.length>255;if(bin){const b=forBoard(f.name);if(b.other)n.append(el("small","er","Made for another board model"));else if(f.bytes>room())n.append(el("small","er","Probably too big to install"));d.append(btn("Install",()=>take(f,true)," a"))}
 d.append(btn("To the SD card",()=>take(f,false)));if(long)d.querySelectorAll("button").forEach(b=>{b.disabled=true;b.title="The address is too long for the board"});const a=el("a","b sm","Open");a.href=f.url;a.target="_blank";a.rel="noopener noreferrer";d.append(a)}
 r.append(n,d);return r}))}
-async function take(f,now){const bin=ext(f.name)=="bin";if(now){if(!unsigned){toast("Turn on Unsigned apps at the board first",true);return}if(!await ask("Install "+f.name+"?","From "+f.from+". Nobody has checked this file. It replaces the installed app.",{ok:"Install"}))return}
+async function take(f,now){const bin=ext(f.name)=="bin";if(now){if(!unsigned){toast("First turn on Unsigned apps "+atBoard("unsigned on"),true);return}if(!await ask("Install "+f.name+"?","From "+f.from+". Nobody has checked this file. It replaces the installed app.",{ok:"Install"}))return}
 const name=cardName(f.name),j=await act("/api/app/url",bin?{url:f.url,name:name.replace(/\.bin$/i,"").slice(0,63),flags:now?0:4}:{url:f.url,file:name},now?"Download started":"Added. It goes to "+(bin?"/firmware":"/downloads"));if(j.ok){text("qm",now?"This page goes offline during the download. The board shows the progress.":DLT);if(!now)card=null}}
 $("qf").onsubmit=e=>{e.preventDefault();busy($("qgo"),search)};on("qre",()=>{card=null;return search()});on("qmore",()=>{shownN+=30;results()});
 
@@ -448,7 +461,7 @@ function open(p){dir=p;first=0;files()}
 async function files(){crumbs();const j=await api("/api/fs/list?path="+encodeURIComponent(dir)+"&first="+first),l=$("flist");if(!j.ok){names=[];l.replaceChildren(el("p","mu",j.msg||"Cannot read the card"));show("pager",false);return}
 total=j.total;if(!j.entries.length&&first){first=Math.max(0,first-PAGE);return files()}names=j.entries.map(e=>e.name);
 l.replaceChildren(...j.entries.map(e=>{const p=dir+"/"+e.name,r=el("div","i"),n=el("button","n");n.append(el("code","",e.dir?"[/] ":"[=] "),e.name,el("small","",e.dir?"Folder":size(e.size)));n.title=e.dir?"Open":"Download";n.onclick=()=>e.dir?open(p):save("/api/fs/get?path="+encodeURIComponent(p),e.name);const d=el("div","bs");
-if(!e.dir&&e.size<=32768)d.append(btn("Edit",()=>edit(p,e.name)));
+if(!e.dir&&e.size<=32768)d.append(btn("Edit",()=>edit(p,e.name)));if(!e.dir&&pr.state=="ready")d.append(btn("Send",async()=>{await peerDo({send:p});$("peer").scrollIntoView()}));
 d.append(btn("Rename",async()=>{const v=await ask("Rename","",{value:e.name,ok:"Rename"});if(!v||v==e.name)return;if(bad(v))return;await act("/api/fs/op",{op:"rename",path:p,to:dir+"/"+v});files()}),btn("Delete",async()=>{if(!await ask("Delete "+e.name+"?",e.dir?"The folder and everything in it are deleted.":"The file is deleted from the card.",{ok:"Delete",danger:1}))return;const q=await act("/api/fs/op",{op:"delete",path:p});if(q.ok)await settle();files()}));if(!e.dir){const x=/\.enc$/i.test(e.name);d.append(btn(x?"Decrypt":"Encrypt",async()=>{if(!await ask((x?"Decrypt ":"Encrypt ")+e.name+"?",x?"The file is readable again, and the .enc file is deleted.":"Only this board, or the code of its key, opens it again. The readable file is overwritten and deleted.",{ok:x?"Decrypt":"Encrypt"}))return;const q=await act("/api/fs/op",{op:x?"decrypt":"encrypt",path:p});if(q.ok)await settle();files()}))}r.append(n,d);return r}));
 if(!j.entries.length)l.append(el("p","mu","This folder is empty."));show("pager",total>PAGE);text("fpos",(first+1)+" - "+Math.min(first+PAGE,total)+" of "+total);$("fprev").disabled=!first;$("fnext").disabled=first+PAGE>=total}
 function bad(v){if(/[\/\\:*?"<>|]/.test(v)||v=="."||v==".."){toast("The name has characters that are not allowed",true);return true}return false}
@@ -461,12 +474,27 @@ async function edit(p,n){try{const r=await raw("/api/fs/get?path="+encodeURIComp
 on("esave",async()=>{let j;try{const r=await raw("/api/fs/save?path="+encodeURIComponent(editing),{method:"POST",headers:auth(true),body:$("etext").value});j=await r.json()}catch(e){j={msg:"No answer from the board"}}toast(j.msg||"Save failed",!j.ok);if(j.ok)files()});
 $("eclose").onclick=()=>show("edit",false);
 
+/* ---- another board ---- */
+let pr={state:"idle"},prT=0;
+async function peer(){clearTimeout(prT);const j=await api("/api/peer");if(j.down||!j.ok)return;const was=pr.state,s=j.state;pr=j;const off=s=="idle"||s=="failed";
+show("phf",off);show("ppf",s=="pin");show("pcan",s=="sending");show("pleave",!off);if(off&&!$("phost").value)$("phost").value=j.host;
+text("pst",s=="looking"||s=="signin"?"Connecting to "+j.host+"...":s=="pin"?(j.msg?j.msg+" ":"")+(j.known?"The same board as last time.":"Before you type the PIN, compare this with the Web access page of the other board: "+j.fp):s=="ready"?(j.msg||"Connected to "+j.host+".")+" Send a file with the button in its row.":s=="sending"?"Sending: "+(j.total?Math.floor(j.done*100/j.total):0)+"%":s=="screen"?"The board shows the screen of "+j.host+".":j.msg||"Send files to the SD card of another OverSeer.");
+if(s=="pin"&&was!=s)$("ppin").focus();if((was=="ready")!=(s=="ready")&&tab=="files")files();if(["looking","signin","sending","screen"].includes(s))prT=setTimeout(peer,700)}
+async function peerDo(b){const j=await api("/api/peer",b);if(!j.ok)toast(j.msg||"That did not work",true);await peer()}
+$("phf").onsubmit=e=>{e.preventDefault();peerDo({host:$("phost").value})};
+$("ppf").onsubmit=e=>{e.preventDefault();const p=$("ppin").value;$("ppin").value="";peerDo({pin:p})};
+$("pcan").onclick=()=>peerDo({cancel:true});$("pleave").onclick=()=>peerDo({leave:true});
+
 /* ---- wi-fi ---- */
 async function wifi(){const j=await api("/api/wifi");if(j.down)return;const pick=a=>{$("wssid").value=a;$("wpass").value="";$("wpass").focus()};
 $("wlist").replaceChildren(...(j.aps||[]).filter(a=>a.ssid).map(a=>{const r=el("div","i"),n=el("div","n",a.ssid);n.append(el("small","",signal(a.rssi)+" "+a.rssi+" dBm"+(a.open?", no password":"")));r.append(n,btn("Choose",()=>pick(a.ssid)));return r}));
 if(!$("wlist").firstChild)$("wlist").append(el("p","mu","Tap Scan to look for networks."));
 $("wsaved").replaceChildren(...(j.saved||[]).map(s=>{const r=el("div","i");r.append(el("div","n",s),btn("Forget",async()=>{if(await ask("Forget "+s+"?","The saved password is deleted.",{ok:"Forget",danger:1})){await act("/api/wifi/forget",{ssid:s},"Forgotten");wifi()}}));return r}));
-if(!$("wsaved").firstChild)$("wsaved").append(el("p","mu","None"));hotspot()}
+if(!$("wsaved").firstChild)$("wsaved").append(el("p","mu","None"));const v=j.vpn;vpn=v.on;text("vst",v.set?v.text+". Address in the tunnel: https://"+v.ip+"/ Other end: "+v.host:"Not set up");text("von",v.on?"Turn off":"Turn on");show("von",v.set);show("vdel",v.set);hotspot()}
+let vpn;async function setVpn(b){const j=await act("/api/vpn",b);if(j.ok)$("vconf").value="";wifi()}
+$("vform").onsubmit=e=>{e.preventDefault();busy($("vsave"),()=>setVpn({conf:$("vconf").value}))};
+on("von",()=>setVpn({on:!vpn}));
+on("vdel",async()=>{if(await ask("Forget the tunnel?","The board deletes its key. You need the file to set it up again.",{ok:"Forget",danger:1}))await setVpn({forget:true})});
 async function hotspot(){const j=await api("/api/hotspot");if(j.down||!j.ok)return;$("hsn").value=j.name||"";$("hsp").value=j.pass||"";$("hsh").checked=!!j.hidden}
 $("hsform").onsubmit=e=>{e.preventDefault();busy($("hssave"),async()=>{const j=await act("/api/hotspot",{name:$("hsn").value,pass:$("hsp").value,hidden:$("hsh").checked});if(j.ok)hotspot()})};
 on("hsnew",async()=>{if(!await ask("New hotspot password?","If the hotspot is on, join it again with the new password.",{ok:"New password"}))return;const j=await act("/api/hotspot",{pass:""});if(j.ok)hotspot()});
@@ -482,14 +510,14 @@ on("ssleep",()=>act("/api/settings",{discrete:1},"Screen off. Touch it to wake i
 on("csave",()=>set({themeBg:$("cbg").value,themeSurface:$("csf").value,themeAccent:$("cac").value,themeText:$("ctx").value}));
 on("psave",async()=>{const v=$("npin").value.trim();if(!/^\d{6,12}$/.test(v)){toast("The PIN needs 6 to 12 digits",true);return}const j=await act("/api/settings",{webPin:v});if(j.ok){$("npin").value="";signOut("PIN changed. Enter the new PIN.")}});
 on("prand",async()=>{const j=await act("/api/settings",{clearWebPin:1});if(j.ok)signOut("The board shows the new PIN.")});
-on("weboff",async()=>{if(await ask("Turn off web access?","You can turn it on again only at the board.",{ok:"Turn off",danger:1}))await act("/api/settings",{webUi:0},"Web access is off")});
+on("weboff",async()=>{if(await ask("Turn off web access?","You can turn it on again only "+atBoard("web on")+".",{ok:"Turn off",danger:1}))await act("/api/settings",{webUi:0},"Web access is off")});
 on("prsave",()=>set({privateMac:+$("pmac").checked,autoClock:+$("aclk").checked,appWifi:+$("awf").checked,appBt:+$("abt").checked,startEye:+$("seye").checked,appLed:+$("aled").checked}));
-on("asave",()=>set({keepApps:+$("kapp").checked,appMon:$("anet").checked?2:+$("amon").checked,appTouch:+$("atou").checked}));
+on("asave",()=>set({autoStart:Math.min(60,Math.max(0,parseInt($("aaut").value)||0)),keepApps:+$("kapp").checked,appMon:$("anet").checked?2:+$("amon").checked,appTouch:+$("atou").checked}));
 on("clogs",async()=>{if(await ask("Clear logs?","Deletes the logs, update history and last report.",{ok:"Clear",danger:1}))await sys("clear_logs","Logs cleared")});
 
 /* ---- system ---- */
 async function sys(a,m){return act("/api/system",{action:a},m)}
-on("vlock",async()=>{if(await ask("Lock the vault?","The board restarts. Wi-Fi and this page stay off until somebody enters the passphrase at the board.",{ok:"Lock",danger:1}))await sys("vault_lock","Locking...")});
+on("vlock",async()=>{if(await ask("Lock the vault?","The board restarts. Wi-Fi and this page stay off until somebody enters the passphrase "+atBoard("vault")+".",{ok:"Lock",danger:1}))await sys("vault_lock","Locking...")});
 on("reboot",async()=>{if(await ask("Restart the board?","",{ok:"Restart"}))await sys("reboot","Restarting...")});
 async function code(op,title,body,ok){const c=await ask(title,body,{value:"",label:"Code",type:"password",mode:"numeric",max:12,ok});if(!c)return;const j=await act("/api/destruct",{op,code:c});if(j.msg&&j.msg.startsWith("Auth required"))signOut("Please enter the PIN again.");else if(j.ok)await poll();return j}
 on("dchk",async()=>{if(owner){const j=await act("/api/destruct",{op:"checkin"});if(j.ok){await poll();return}owner=false}await code("checkin","Check in","Enter your code to reset the timer. This page asks only once until you sign out.","Check in")});
@@ -507,7 +535,7 @@ on("gcheck",async()=>{await act("/api/gh/action",{action:"check"});setTimeout(po
 on("gupd",async()=>{const a=await api("/api/app/status");if(await ask("Update the launcher?","The board restarts when the update is ready."+(a.appName?" The update needs the space of "+a.appName+". "+(a.sd?"It is kept on the SD card and installed again afterwards.":"There is no SD card to keep it on: it will be removed."):""),{ok:"Update"}))await act("/api/gh/action",{action:"update_now"});poll()});
 on("grel",async()=>{const j=await act("/api/gh/action",{action:"releases"});clearTimeout(relTimer);if(j.ok)relTimer=setTimeout(rels,3000)});
 async function rels(){const j=await api("/api/gh/releases");$("glist").replaceChildren(...(j.releases||[]).map(r=>{const e=el("div","i"),n=el("div","n",r.tag);n.append(el("small","",size(r.size)+(r.pre?", test version":"")+(r.hasSig?", signed":", not signed")));e.append(n);return e}));if(!$("glist").firstChild)$("glist").append(el("p","mu","No releases found."))}
-$("kfile").onchange=async()=>{const f=$("kfile").files[0];$("kfile").value="";if(!f)return;const t=await f.text();if(!/BEGIN PUBLIC KEY/.test(t)){toast("This is not a public key. Never send a private key.",true);return}const j=await queueKey(f);toast(j.ok?"Key sent. Compare "+(j.fingerprint||"")+" and approve it at the board.":j.msg||"Key rejected",!j.ok)};
+$("kfile").onchange=async()=>{const f=$("kfile").files[0];$("kfile").value="";if(!f)return;const t=await f.text();if(!/BEGIN PUBLIC KEY/.test(t)){toast("This is not a public key. Never send a private key.",true);return}const j=await queueKey(f);toast(j.ok?"Key sent. Compare "+(j.fingerprint||"")+" and approve it "+atBoard("key yes")+".":j.msg||"Key rejected",!j.ok)};
 async function queueKey(f){try{const r=await raw("/api/pubkey",{method:"POST",headers:auth(true),body:f});return await r.json()}catch(e){return{msg:"No answer from the board"}}}
 on("gsave",async()=>{const b={repoOwner:$("go").value.trim(),repoName:$("gr").value.trim(),repoBranch:$("gb").value.trim(),channel:$("gc").value};if($("gt").value)b.pat=$("gt").value;const j=await set(b);if(j.ok)$("gt").value=""});
 on("gclr",()=>sys("clear_pat","Token deleted"));
@@ -550,9 +578,13 @@ drawEye=draw;draw(0);requestAnimationFrame(step)})();
 
 /* ---- live screen ---- */
 const LVO="Click the picture to use the board.",LVV="View only. The board can allow more: Settings > Advanced > Web: live screen.";
+/* One card, two sources. The app is shown while its picture comes over the cable. */
+let lvT="",usT="",lvOk=false,usApp=false;function scr(){const app=!!usb&&usb.view.good>0&&(!lvOk||!usb.quiet());if(app!=usApp){usApp=app;if(document.fullscreenElement)document.exitFullscreen();text("sct",app?"Screen of the running app":"Screen of OverSeer");for(const i of["ucv","uhome","uway"])show(i,app);for(const i of["cv","lvh"])show(i,!app);if(app){lvQ=[];lvDown=null}}text("lvm",app||usbOn&&!lvOk?usT:lvT)}
+const lvS=t=>{lvT=t;scr()},usS=t=>{usT=t;scr()},cvOn=()=>$(usApp?"ucv":"cv");
+on("sfull",()=>cvOn().requestFullscreen&&cvOn().requestFullscreen());on("sshot",()=>{const a=el("a");a.href=cvOn().toDataURL();a.download=usApp?"app.png":"overseer.png";a.click()});
 let lvAll=true,lvQ=[],lvDown=null,lvMode=0,lvWake=()=>{};
 function lvPush(...v){if(lvMode!=2)return;const n=lvQ.length;if(v[0]==1&&n>1&&lvQ[n-1][0]==1&&lvQ[n-2][0]==1)lvQ[n-1]=v;else if(n<200||v[0]==0)lvQ.push(v);lvWake()}
-function lvAt(e){const r=$("cv").getBoundingClientRect(),c=$("cv"),l=(v,m)=>Math.max(0,Math.min(m-1,Math.floor(v)));return[l((e.clientX-r.left-1)*c.width/(r.width-2),c.width),l((e.clientY-r.top-1)*c.height/(r.height-2),c.height)]}
+const lvAt=e=>monAt($("cv"),e);
 $("cv").onpointerdown=e=>{if(e.button||lvMode!=2)return;$("cv").setPointerCapture(e.pointerId);lvDown=lvAt(e);lvPush(1,...lvDown)};
 $("cv").onpointermove=e=>{if(!lvDown)return;const p=lvAt(e);if(p[0]!=lvDown[0]||p[1]!=lvDown[1]){lvDown=p;lvPush(1,...p)}};
 $("cv").onpointerup=$("cv").onpointercancel=()=>{if(!lvDown)return;lvPush(0,...lvDown);lvDown=null};
@@ -560,28 +592,28 @@ setInterval(()=>{if(lvDown)lvPush(1,...lvDown)},1000);
 $("cv").onkeydown=e=>{if(e.ctrlKey||e.metaKey||e.altKey||lvMode!=2)return;const k={Enter:13,Backspace:8,Escape:27}[e.key]||(e.key.length==1?e.key.charCodeAt(0):0);if(k!=8&&k!=13&&k!=27&&(k<32||k>126))return;e.preventDefault();lvPush(2,k)};
 function lvDraw(b){const v=new DataView(b),c=$("cv"),st=v.getUint8(0),w=v.getUint16(2,true),h=v.getUint16(4,true),g=c.getContext("2d");lvMode=v.getUint8(1);c.classList.toggle("on",lvMode==2);
 if(!w||!h||w>1024||h>1024)throw 0;if(c.width!=w||c.height!=h){c.width=w;c.height=h;c.classList.toggle("up",h>w);if(!lvAll){lvAll=true;return 1}}
-if(st){lvAll=true;g.fillStyle="#000";g.fillRect(0,0,w,h);text("lvm",st==1?"The screen is dark."+(lvMode==2?" Click the picture to wake it up.":""):st==2?"Hidden: a password or the self-destruct screen is open.":"The board is busy. Trying again...");return 0}
-text("lvm",lvMode==2?LVO:LVV);lvAll=false;let i=8,n=0;while(i<b.byteLength){const y=v.getUint8(i)*8,l=v.getUint8(i+1),end=i+4+v.getUint16(i+2,true);if(end>b.byteLength||!l||l>8)throw 0;i+=4;const m=g.createImageData(w,l),d=m.data;let o=0;
+if(st){lvAll=true;g.fillStyle="#000";g.fillRect(0,0,w,h);lvS(st==1?"The screen is dark."+(lvMode==2?" Click the picture to wake it up.":""):st==2?"Hidden: a password or the self-destruct screen is open.":"The board is busy. Trying again...");return 0}
+lvS(lvMode==2?LVO:LVV);lvAll=false;let i=8,n=0;while(i<b.byteLength){const y=v.getUint8(i)*8,l=v.getUint8(i+1),end=i+4+v.getUint16(i+2,true);if(end>b.byteLength||!l||l>8)throw 0;i+=4;const m=g.createImageData(w,l),d=m.data;let o=0;
 while(i<end){const k=v.getUint8(i++),same=k<128,cnt=same?k+1:k-127;for(let j=0;j<cnt;j++){const p=v.getUint16(same?i:i+j*2);d[o++]=(p>>11)*255/31;d[o++]=(p>>5&63)*255/63;d[o++]=(p&31)*255/31;d[o++]=255}i+=same?2:cnt*2}
 if(i!=end||o!=d.length)throw 0;g.putImageData(m,0,y);n++}return n}
 async function live(){if(tab!="screen"||document.hidden||working||blocked||!ss.getItem("rt")){lvAll=true;lvQ=[];lvDown=null;return 300}
 if(lvQ.length){const j=await api("/api/input",{e:lvQ.splice(0,24)});if(j.down)lvQ=[];if(lvQ.length)return 0}
-try{const r=await raw("/api/screen"+(lvAll?"?all=1":""),{headers:auth(),limit:10000});if(!r.ok){lvMode=0;lvAll=true;text("lvm",(await r.json()).msg||"No picture");return 2000}if(usb&&run!=1&&usb.quiet())usb.close();return lvDraw(await r.arrayBuffer())?20:150}
-catch(e){lvAll=true;usbAgain();text("lvm","No picture. If an app runs on the board, press RESET there to come back.");return 1000}}
+try{const r=await raw("/api/screen"+(lvAll?"?all=1":""),{headers:auth(),limit:10000});lvOk=r.ok;if(!r.ok){lvMode=0;lvAll=true;lvS((await r.json()).msg||"No picture");return 2000}if(usb&&run!=1&&usb.quiet()){if(!usb.view.good)toast("OverSeer is running, not an app. Its screen is here already.");usb.close()}return lvDraw(await r.arrayBuffer())?20:150}
+catch(e){lvAll=true;lvOk=false;usbAgain();lvS("No picture. If an app runs on the board, connect the USB cable to see it, or press RESET there to come back.");return 1000}}
 (async function lv(){const ms=await live();if(ms&&!lvQ.length)await new Promise(r=>{lvWake=r;setTimeout(r,ms)});lvWake=()=>{};setTimeout(lv,0)})();
 
 /*MONITOR_JS*/
-let usb=null;monTouch($("ucv"),()=>usb);function usbShown(on){show("ugo",!on);for(const i of["ustop","uhome","uway","ucv"])show(i,on);$("ucv").classList.remove("on")}
+let usb=null;monTouch($("ucv"),()=>usb);function usbShown(on){show("ugo",!on);show("ustop",on);$("ucv").classList.remove("on")}
 /* The board's own port if the browser knows it already, else its list of USB ports. Whoever closes the list
    has no cable here, and is not asked again. */
 async function usbPort(){if(!navigator.serial)return null;const l=(await navigator.serial.getPorts()).filter(p=>[0x1A86,0x10C4].includes(p.getInfo().usbVendorId));if(l.length==1)return l[0];if(ss.getItem("nousb"))return null;try{return await navigator.serial.requestPort({filters:[{usbVendorId:0x1A86},{usbVendorId:0x10C4}]})}catch(e){ss.setItem("nousb","1");return null}}
-let usbOn=false;async function usbGo(p){if(usbOn)return;usbOn=true;text("usm","Waiting for the app...");usbShown(true);const say=x=>text("usm",x);try{usb=await monOpen(p,monView($("ucv"),say),w=>{usb=null;usbOn=false;usbShown(false);text("usm",w||"Not connected.")},say);await usb.send($("uway").value)}catch(e){usb=null;usbOn=false;usbShown(false);text("usm","The port did not open. Another program or browser tab uses it.")}}
+let usbOn=false;async function usbGo(p,own){if(usbOn)return;usbOn=true;usS("Waiting for the app...");usbShown(true);const say=usS,end=w=>{usb=null;usbOn=false;usbShown(false);usS(w);if(w&&own)toast(w,true)};try{usb=await monOpen(p,monView($("ucv"),say),end,say);await usb.send($("uway").value)}catch(e){end("The port did not open. Another program or browser tab uses it.")}}
 /* The board left the network, most likely for an app: show it if the port is known. Not after Disconnect. */
 let usbTry=0,usbOff=false;async function usbAgain(){if(usbOn||usbOff||!navigator.serial||Date.now()-usbTry<10000)return;usbTry=Date.now();const l=(await navigator.serial.getPorts()).filter(p=>[0x1A86,0x10C4].includes(p.getInfo().usbVendorId));if(l.length==1)usbGo(l[0])}
-on("ugo",async()=>{let p;usbOff=false;try{p=await navigator.serial.requestPort()}catch(e){return}ss.removeItem("nousb");usbGo(p)});
+on("ugo",async()=>{let p;usbOff=false;try{p=await navigator.serial.requestPort()}catch(e){return}ss.removeItem("nousb");usbGo(p,1)});
 $("ustop").onclick=()=>{usbOff=true;if(usb)usb.close()};$("uway").onchange=()=>usb&&usb.send($("uway").value);
 $("uhome").onclick=async()=>{if(await ask("End the app?","The board goes back to OverSeer.",{ok:"End the app"})&&usb){await usb.send("x");setTimeout(()=>usb&&usb.close(),500)}};
-if(!navigator.serial){$("ugo").disabled=true;text("usm","This browser cannot use USB here: it needs a Chromium browser and the https address of this page. With scripts/app_screen.py on a computer, any browser works.")}
+if(!navigator.serial){show("ugo",false);show("usn",true)}
 
 /* ---- start ---- */
 source("list");view();go(location.hash.slice(1)||"apps");

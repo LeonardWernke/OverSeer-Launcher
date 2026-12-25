@@ -147,7 +147,7 @@ The **Screen** tab shows what is on the board's screen, and you can use it with 
 - **Settings > Advanced > Web: live screen** at the board switches between **Control**, **View** and **Off**. The web page cannot change that.
 - Some things only work with a finger on the board: allowing unsigned apps, update keys, **Wipe device**, calibration, everything under **Lock, self-destruct**, and restoring a launcher copy.
 - While a password is being typed, and on the self-destruct screens, the picture is black.
-- It shows OverSeer, **not the apps**, see [While an app runs](#while-an-app-runs).
+- While an app runs, the same card shows **the screen of the app**, if the app has the [monitor](#app-monitor-the-screen-of-any-app-over-usb) and the board is on the USB cable of this computer. The page changes between the two by itself. **Full screen** and **Save picture** work for both.
 
 ### Privacy
 
@@ -155,7 +155,11 @@ The **Screen** tab shows what is on the board's screen, and you can use it with 
 
 ### From outside your home
 
-See [docs/REMOTE_ACCESS.md](REMOTE_ACCESS.md). Do not open a port in the router.
+The board can join your private network with WireGuard, or a computer at home does it for the board. See [docs/REMOTE_ACCESS.md](REMOTE_ACCESS.md). Do not open a port in the router.
+
+### Another board
+
+**Settings > Other board** sends files to another OverSeer board, and shows its screen so that you can use it from here. **BOOT** ends the picture. See [docs/REMOTE_ACCESS.md](REMOTE_ACCESS.md#from-one-board-to-another).
 
 ### Search
 
@@ -169,7 +173,7 @@ The **Search** tab finds files on GitHub, in the app list and on the SD card.
 
 ### While an app runs
 
-An app has the whole chip to itself, so OverSeer cannot run at the same time and its live screen stops. After **Start** the page stays open, links to the app's own web page (for apps that have one and join the same Wi-Fi), and connects again when OverSeer is back. Apps you build yourself can have [their own live screen](APP_LINK.md) over Wi-Fi.
+An app has the whole chip to itself, so OverSeer cannot run at the same time and its own picture stops. After **Start** the page stays open, links to the app's own web page (for apps that have one and join the same Wi-Fi), and connects again when OverSeer is back. Apps you build yourself can have [their own live screen](APP_LINK.md) over Wi-Fi.
 
 ### App monitor: the screen of any app over USB
 
@@ -179,7 +183,7 @@ New, off by default, and tried with two apps so far. Only for the `ESP32-2432S02
 2. Install the app, or install it again. The monitor is added during the install; apps that are already there stay as they are.
 3. Connect the board to the computer with a USB cable and press **Start** on the web page. The browser asks for the USB port once: choose **USB Serial**. The **Screen** tab then shows the app, also after the app restarts. If you close that question, the app starts without a picture.
 4. Other ways, for an app that runs already:
-   - **Screen > Screen of a running app > Connect the board** on the web page, in a browser with Web Serial (Chrome, Edge and relatives). This works from the computer that holds the cable.
+   - **Screen > Connect the USB cable** on the web page, in a browser with Web Serial (Chrome, Edge and relatives). This works from the computer that holds the cable.
    - Open `tools/app_screen.html` from this project in such a browser. It needs no network.
    - `python scripts/app_screen.py --port COM5` on that computer, then open the address it prints in any browser. With `--lan`, phones and other computers in your network can watch, too. The address contains a key: share it only with people who may watch and end the app.
 

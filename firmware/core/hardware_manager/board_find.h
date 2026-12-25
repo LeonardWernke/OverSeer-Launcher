@@ -1,5 +1,6 @@
 #pragma once
 #include <stdbool.h>
+#include "board.h"
 
 /* Looks which touch chip and which panel answer, and fills in g_board. Before any driver starts. */
 void rlp_board_probe(void);
@@ -15,3 +16,7 @@ void rlp_board_keep(void);
 void rlp_board_forget(void);
 /* Such as "ILI9341, XPT2046" */
 const char *rlp_board_parts(void);
+#if RLP_HEADLESS
+/* The pins of the SD card from the settings. Before the card is mounted. */
+void rlp_board_card_pins(void);
+#endif

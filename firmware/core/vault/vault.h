@@ -33,6 +33,7 @@ typedef enum {
     RLP_SECRET_PIN,      /* Web PIN, RLP_SECRET_PIN_LEN bytes, ends with zeros */
     RLP_SECRET_MAC,      /* 16 bytes */
     RLP_SECRET_TLS,      /* Private key of the web server, DER */
+    RLP_SECRET_VPN,      /* rlp_vpn_cfg_t */
     RLP_SECRET_COUNT,
     RLP_SECRET_FILES = RLP_SECRET_COUNT, /* 16 bytes, for files on the card. Only in the vault, never plaintext */
 } rlp_secret_t;

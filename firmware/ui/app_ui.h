@@ -1,5 +1,6 @@
 #pragma once
 
+#include <stdbool.h>
 #include <stdint.h>
 
 typedef enum {
@@ -40,6 +41,7 @@ typedef enum {
     RLP_VIEW_DESTRUCT,
     RLP_VIEW_VAULT,
     RLP_VIEW_CRASH,
+    RLP_VIEW_PEER,
 } rlp_view_t;
 
 void rlp_app_ui_show_home(void);
@@ -50,3 +52,5 @@ void rlp_app_ui_show_wipe_error(const char *msg);
 void rlp_app_ui_request_refresh(void);
 void rlp_app_ui_request_display_sync(void);
 void rlp_app_ui_tick(void);
+bool ui_peer_viewing(void); /* The display shows another board (ui_peer.c) */
+void ui_peer_draw(void);    /* As often as possible */

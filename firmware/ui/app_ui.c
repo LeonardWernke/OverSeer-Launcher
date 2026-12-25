@@ -14,11 +14,13 @@
 #include "hardware_manager/hardware_manager.h"
 #include "logging_manager/logging_manager.h"
 #include "network_manager/network_manager.h"
+#include "network_manager/peer.h"
 #include "pad.h"
 #include "rlp_brand.h"
 #include "app_manager/app_prefs.h"
 #include "system_manager/clock.h"
 #include "system_manager/destruct.h"
+#include "system_manager/services.h"
 #include "system_manager/system_manager.h"
 #include "touchscreen/xpt2046_driver.h"
 #include "ui_text.h"
@@ -112,10 +114,8 @@ static lv_obj_t *s_wake_guard       = NULL;
 static bool      s_prev_touch_down  = false;
 
 static bool      s_auto_checked     = false;
-static uint8_t   s_dl_ticks         = 0;
 static uint8_t   s_slow_ticks       = 0;
 
-static bool      s_hs_active        = false;
 static volatile bool s_sync_display = false;
 
 void ui_autostart_cancel(void) {
@@ -1185,6 +1185,7 @@ void ui_open_view(rlp_view_t v) {
         case RLP_VIEW_DESTRUCT:       ui_render_destruct(); break;
         case RLP_VIEW_VAULT:          ui_render_vault(); break;
         case RLP_VIEW_CRASH:          ui_render_crash(); break;
+        case RLP_VIEW_PEER:           ui_render_peer(); break;
     }
     if (prev == RLP_VIEW_VAULT && v != prev) ui_vault_left();
 }
@@ -1327,7 +1328,7 @@ static bool any_job_busy(void) {
     rlp_data_status_t ds;
     rlp_data_get_status(&ds);
     return rlp_inst_is_busy() || rlp_launcher_bkp_is_restoring() ||
-           gs.downloading || fms.busy || ds.busy || rlp_vault_job_busy();
+           gs.downloading || fms.busy || ds.busy || rlp_vault_job_busy() || rlp_peer_busy();
 }
 
 static void create_wake_guard(void) {
@@ -1396,12 +1397,17 @@ void rlp_app_ui_tick(void) {
 
     /* Physical BOOT button wakes display or starts calibration after 3 s hold. */
     bool btn_down = rlp_hw_boot_btn_pressed();
+    static bool s_peer_boot;
     if (screen_asleep() && btn_down) {
         screen_wake();
         s_last_act_ms = now;
         s_dimmed = false;
         s_boot_held = true;
         s_boot_hold_blocked = true;
+    } else if (ui_peer_viewing() || s_peer_boot) { /* Ends the picture of the other board, and does nothing else */
+        if (btn_down) rlp_peer_screen(false);
+        s_peer_boot = btn_down;
+        s_boot_held = s_boot_hold_blocked = btn_down;
     } else if (rlp_pad_has_button()) {
         s_boot_held = false;
         s_boot_hold_blocked = false;
@@ -1564,28 +1570,9 @@ void rlp_app_ui_tick(void) {
         }
     }
 
-    /* Web access & hotspot lifecycle (pause HTTPS web server during launcher download). */
+    rlp_services_tick();
     rlp_gh_status_t gs;
     rlp_gh_get_status(&gs);
-    if (!gs.downloading) s_dl_ticks = 0;
-    else if (s_dl_ticks < 4) s_dl_ticks++;
-
-    bool web_en = (rlp_cfg_get()->web_ui_enabled != 0);
-    bool want_hs = web_en && (rlp_pref_get(RLP_PREF_HOTSPOT) != 0);
-    if (want_hs && !s_hs_active) {
-        if (rlp_net_hotspot_start() == ESP_OK) s_hs_active = true;
-    } else if (!want_hs && s_hs_active) {
-        rlp_net_hotspot_stop();
-        s_hs_active = false;
-    }
-    /* A download needs the memory of the web server. */
-    rlp_inst_status_t is;
-    rlp_inst_get_status(&is);
-    bool want_web = web_en && (s_hs_active || rlp_net_is_connected()) && (s_dl_ticks < 4) &&
-                    !(is.busy && is.src == RLP_INST_SRC_URL) && !rlp_dl_needs_web_memory() &&
-                    !rlp_http_wants_web_off();
-    if (want_web && !rlp_web_is_running()) rlp_web_start();
-    else if (!want_web && rlp_web_is_running()) rlp_web_stop();
 
     /* Auto-switch to Install progress when any installer job starts (including Web UI). */
     bool inst_busy = rlp_inst_is_busy();
@@ -1598,6 +1585,7 @@ void rlp_app_ui_tick(void) {
     }
 
     ui_apps_tick_fast();
+    ui_peer_tick();
 
     if (g_was_scanning && !rlp_net_is_scanning()) {
         g_was_scanning = false;
@@ -1639,12 +1627,6 @@ void rlp_app_ui_tick(void) {
         ui_open_view(RLP_VIEW_UPDATE_PROMPT);
     }
 
-    if ((++s_slow_ticks & 1U) == 0U) {
-        rlp_http_stream_watch();
-        rlp_dl_tick();
-        if (!inst_busy && !rlp_dl_busy() && !rlp_upd_busy() && s_slow_ticks % 20U == 0U) rlp_launcher_bkp_resume();
-        if (!inst_busy && !bkp_rest && !gs.downloading && !dst.grace && !dst.locked) rlp_inst_bring_back();
-        ui_cfg_update_live();
-    }
+    if ((++s_slow_ticks & 1U) == 0U) ui_cfg_update_live();
     ui_update_hdr_wifi();
 }

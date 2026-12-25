@@ -9,6 +9,7 @@
 #include "app_manager/app_download.h"
 #include "app_manager/app_install.h"
 #include "app_manager/app_space.h"
+#include "board.h"
 #include "cJSON.h"
 #include "configuration_manager/configuration_manager.h"
 #include "esp_crt_bundle.h"
@@ -442,7 +443,21 @@ esp_err_t rlp_gh_fetch_releases(void) {
                     cJSON *au = cJSON_GetObjectItem(a, "browser_download_url");
                     cJSON *as = cJSON_GetObjectItem(a, "size");
                     if (!cJSON_IsString(an) || !cJSON_IsString(au)) continue;
-                    if (strcmp(an->valuestring, "manifest.json") == 0) {
+                    if (RLP_UPDATE_NAME[0] != '\0') {
+                        const size_t nl = strlen(RLP_UPDATE_NAME);
+                        if (strncmp(an->valuestring, RLP_UPDATE_NAME, nl) != 0) continue;
+                        const char *kind = an->valuestring + nl;
+                        if (strcmp(kind, ".json") == 0) {
+                            snprintf(r->manifest_url, sizeof(r->manifest_url), "%s", au->valuestring);
+                        } else if (strcmp(kind, ".fwsig") == 0) {
+                            snprintf(r->sig_name, sizeof(r->sig_name), "%s", an->valuestring);
+                            snprintf(r->sig_url, sizeof(r->sig_url), "%s", au->valuestring);
+                        } else if (strcmp(kind, ".fw") == 0) {
+                            snprintf(r->asset_name, sizeof(r->asset_name), "%s", an->valuestring);
+                            snprintf(r->asset_url, sizeof(r->asset_url), "%s", au->valuestring);
+                            r->asset_size = cJSON_IsNumber(as) ? (uint32_t)as->valuedouble : 0;
+                        }
+                    } else if (strcmp(an->valuestring, "manifest.json") == 0) {
                         snprintf(r->manifest_url, sizeof(r->manifest_url), "%s", au->valuestring);
                     } else if (strstr(an->valuestring, ".sig")) {
                         if (r->sig_url[0] == '\0' || strstr(an->valuestring, "core") ||
@@ -462,6 +477,7 @@ esp_err_t rlp_gh_fetch_releases(void) {
                     }
                 }
             }
+            if (RLP_UPDATE_NAME[0] != '\0' && r->asset_url[0] == '\0') continue; /* Nothing for this kind of board */
             count++;
         }
         cJSON_Delete(arr);

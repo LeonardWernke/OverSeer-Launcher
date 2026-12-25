@@ -41,6 +41,9 @@
 #include "lwip/sockets.h"
 #include "network_manager/network_logic.h"
 #include "network_manager/network_manager.h"
+#include "network_manager/peer.h"
+#include "network_manager/vpn.h"
+#include "network_manager/vpn_logic.h"
 #include "mbedtls/platform_util.h"
 #include "nvs.h"
 #include "nvs_flash.h"
@@ -291,7 +294,7 @@ static int find_valid_session(httpd_req_t *req, bool check_csrf) {
 
 static bool require_session(httpd_req_t *req, bool check_csrf) {
     if (find_valid_session(req, check_csrf) >= 0) return true;
-    send_json(req, "{\"ok\":false,\"msg\":\"Auth required - unlock with LCD PIN\"}", 401);
+    send_json(req, "{\"ok\":false,\"msg\":\"Auth required - enter the PIN\"}", 401);
     return false;
 }
 
@@ -501,6 +504,7 @@ static esp_err_t h_status(httpd_req_t *req) {
     cJSON_AddBoolToObject(root, "vault", rlp_vault_on()); /* While this page runs it is open */
     cJSON_AddNumberToObject(root, "vaultIdle", rlp_pref_get(RLP_PREF_VAULT_IDLE));
     cJSON_AddStringToObject(root, "board", g_board.id);
+    cJSON_AddBoolToObject(root, "headless", RLP_HEADLESS);
     cJSON_AddNumberToObject(root, "rev", hw->chip_revision);
     cJSON_AddNumberToObject(root, "heap", rep->free_heap_bytes);
     cJSON_AddNumberToObject(root, "minHeap", rep->min_heap_bytes);
@@ -546,6 +550,7 @@ static esp_err_t h_status(httpd_req_t *req) {
     cJSON_AddBoolToObject(root, "appLed", rlp_pref_get(RLP_PREF_APP_LED) != 0U);
     cJSON_AddNumberToObject(root, "appMon", rlp_pref_get(RLP_PREF_APP_MON));
     cJSON_AddNumberToObject(root, "appTouch", rlp_pref_get(RLP_PREF_APP_TOUCH));
+    cJSON_AddNumberToObject(root, "autoStart", rlp_pref_get(RLP_PREF_AUTOSTART));
     cJSON_AddBoolToObject(root, "keepApps", rlp_pref_get(RLP_PREF_KEEP_APPS) != 0U);
     cJSON_AddBoolToObject(root, "sdOk", st->sd_ok);
 
@@ -631,6 +636,14 @@ static esp_err_t h_wifi(httpd_req_t *req) {
     for (uint8_t i = 0; i < cfg->saved_net_count; ++i) {
         cJSON_AddItemToArray(s_arr, cJSON_CreateString(cfg->saved_nets[i].ssid));
     }
+    rlp_vpn_status_t v;
+    rlp_vpn_get(&v);
+    cJSON *jv = cJSON_AddObjectToObject(root, "vpn");
+    cJSON_AddBoolToObject(jv, "set", v.state != RLP_VPN_NONE);
+    cJSON_AddBoolToObject(jv, "on", v.state > RLP_VPN_OFF);
+    cJSON_AddStringToObject(jv, "text", rlp_vpn_state_text(v.state));
+    cJSON_AddStringToObject(jv, "ip", v.ip);
+    cJSON_AddStringToObject(jv, "host", v.host);
     char *out = cJSON_PrintUnformatted(root);
     cJSON_Delete(root);
     send_json(req, out ? out : "{\"aps\":[],\"saved\":[]}", 200);
@@ -684,6 +697,80 @@ static esp_err_t h_wifi_forget(httpd_req_t *req) {
     }
     if (root) cJSON_Delete(root);
     send_json(req, "{\"ok\":true}", 200);
+    return ESP_OK;
+}
+
+/* Another board. GET: the state. POST: {"host":"address"}, {"pin":"123456"}, {"send":"/sdcard/file"}, {"cancel":true} or {"leave":true} */
+static esp_err_t h_peer(httpd_req_t *req) {
+    const bool post = req->method == HTTP_POST;
+    if (!require_auth(req, post)) return ESP_OK;
+    if (post) {
+        size_t blen = 0;
+        char *body = read_body(req, 512, &blen);
+        cJSON *root = body ? cJSON_Parse(body) : NULL;
+        if (body) memset(body, 0, blen);
+        free(body);
+        const cJSON *host = cJSON_GetObjectItem(root, "host"), *pin = cJSON_GetObjectItem(root, "pin");
+        const cJSON *send = cJSON_GetObjectItem(root, "send");
+        const char *bad = NULL;
+        if (cJSON_IsString(host)) {
+            const esp_err_t e = rlp_peer_look(host->valuestring);
+            if (e != ESP_OK) bad = e == ESP_ERR_NOT_FOUND ? "Connect Wi-Fi first" : e == ESP_ERR_INVALID_ARG ? "Enter an address, like 192.168.1.20" : "Busy: try again";
+        } else if (cJSON_IsString(pin)) {
+            const esp_err_t e = rlp_peer_sign_in(pin->valuestring);
+            memset(pin->valuestring, 0, strlen(pin->valuestring));
+            if (e != ESP_OK) bad = e == ESP_ERR_INVALID_ARG ? "Need 6 to 12 digits" : "Connect first";
+        } else if (cJSON_IsString(send)) {
+            if (!rlp_fm_path_ok(send->valuestring)) bad = "Invalid path";
+            else if (rlp_peer_send(send->valuestring) != ESP_OK) bad = "Connect first";
+        } else if (cJSON_IsTrue(cJSON_GetObjectItem(root, "cancel"))) {
+            rlp_peer_cancel();
+        } else if (cJSON_IsTrue(cJSON_GetObjectItem(root, "leave"))) {
+            rlp_peer_leave();
+        } else {
+            bad = "Bad request";
+        }
+        cJSON_Delete(root);
+        char out[96];
+        snprintf(out, sizeof(out), "{\"ok\":%s,\"msg\":\"%s\"}", bad ? "false" : "true", bad ? bad : "");
+        send_json(req, out, bad ? 400 : 200);
+        return ESP_OK;
+    }
+    static const char *const kState[] = { "idle", "looking", "pin", "signin", "ready", "sending", "screen", "failed" };
+    rlp_peer_status_t st;
+    rlp_peer_get(&st);
+    if (!st.host[0]) rlp_peer_last_host(st.host);
+    char out[320]; /* The host, the certificate and the messages have no characters that JSON must escape */
+    snprintf(out, sizeof(out), "{\"ok\":true,\"state\":\"%s\",\"host\":\"%s\",\"known\":%s,\"fp\":\"%s\",\"msg\":\"%s\",\"done\":%lu,\"total\":%lu}",
+             kState[st.state], st.host, st.known ? "true" : "false", st.fp, st.msg, (unsigned long)st.done, (unsigned long)st.total);
+    send_json(req, out, 200);
+    return ESP_OK;
+}
+
+/* {"conf":"text of a WireGuard file"}, {"on":true} or {"forget":true}. The private key is never sent back. */
+static esp_err_t h_vpn(httpd_req_t *req) {
+    if (!require_auth(req, true)) return ESP_OK;
+    size_t blen = 0;
+    char *body = read_body(req, 2048, &blen);
+    cJSON *root = body ? cJSON_Parse(body) : NULL;
+    if (body) memset(body, 0, blen);
+    free(body);
+    cJSON *conf = cJSON_GetObjectItem(root, "conf"), *on = cJSON_GetObjectItem(root, "on");
+    const char *bad = NULL;
+    if (cJSON_IsString(conf)) {
+        bad = strlen(conf->valuestring) > RLP_VPN_CONF_MAX ? "This text is too long" : rlp_vpn_set_conf(conf->valuestring);
+        memset(conf->valuestring, 0, strlen(conf->valuestring));
+    } else if (cJSON_IsBool(on)) {
+        if (rlp_vpn_enable(cJSON_IsTrue(on)) != ESP_OK) bad = "Not saved";
+    } else if (cJSON_IsTrue(cJSON_GetObjectItem(root, "forget"))) {
+        if (rlp_vpn_forget() != ESP_OK) bad = "Not saved";
+    } else {
+        bad = "Bad request";
+    }
+    cJSON_Delete(root);
+    char out[128];
+    snprintf(out, sizeof(out), "{\"ok\":%s,\"msg\":\"%s\"}", bad ? "false" : "true", bad ? bad : "Saved");
+    send_json(req, out, bad ? 400 : 200);
     return ESP_OK;
 }
 
@@ -902,6 +989,11 @@ static esp_err_t h_settings(httpd_req_t *req) {
         rlp_pref_set(kFlags[i].pref, it->valuedouble ? 1U : 0U);
         refresh_ui = true;
     }
+    it = cJSON_GetObjectItem(root, "autoStart");
+    if (it && cJSON_IsNumber(it) && it->valuedouble >= 0 && it->valuedouble <= 60) {
+        rlp_pref_set(RLP_PREF_AUTOSTART, (uint32_t)it->valuedouble);
+        refresh_ui = true;
+    }
     it = cJSON_GetObjectItem(root, "appMon");
     if (it && cJSON_IsNumber(it) && it->valuedouble >= 0 && it->valuedouble <= RLP_APP_MON_NET) {
         rlp_pref_set(RLP_PREF_APP_MON, (uint32_t)it->valuedouble);
@@ -970,7 +1062,7 @@ static esp_err_t h_pubkey(httpd_req_t *req) {
     if (err == ESP_OK) {
         rlp_app_ui_request_refresh();
         char resp[144];
-        snprintf(resp, sizeof(resp), "{\"ok\":true,\"fingerprint\":\"%s\",\"msg\":\"Staged - approve on LCD\"}", fp_prefix);
+        snprintf(resp, sizeof(resp), "{\"ok\":true,\"fingerprint\":\"%s\",\"msg\":\"Staged: approve it at the board\"}", fp_prefix);
         send_json(req, resp, 200);
     } else {
         send_json(req, "{\"ok\":false,\"msg\":\"Key rejected\"}", 400);
@@ -1321,6 +1413,14 @@ static esp_err_t h_fs_put(httpd_req_t *req) {
     if (!rlp_storage_sd_available()) {
         free(path); free(tmp);
         send_json(req, "{\"ok\":false,\"msg\":\"No SD card\"}", 404);
+        return ESP_FAIL;
+    }
+    char only_new[4];
+    struct stat there;
+    if (get_query_param(req, "new", only_new, sizeof(only_new)) && only_new[0] == '1' && stat(path, &there) == 0) {
+        free(path); free(tmp);
+        httpd_resp_set_hdr(req, "Connection", "close");
+        send_json(req, "{\"ok\":false,\"msg\":\"A file with this name is there already\"}", 409);
         return ESP_FAIL;
     }
     uint64_t tb = 0, fb = 0;
@@ -1908,6 +2008,7 @@ static esp_err_t h_nvs_post(httpd_req_t *req) {
 
 /* ---- Live screen ---- */
 
+#if !RLP_HEADLESS
 #define LIVE_ANSWER_US 600000LL /* Then the next request goes on: input waits for the end of this one */
 
 /* 8 bytes: state, mode, width, height (both uint16), 2 unused. Then the bands, see live_view.h. */
@@ -1965,6 +2066,8 @@ static esp_err_t h_input(httpd_req_t *req) {
     send_json(req, ok ? "{\"ok\":true}" : "{\"ok\":false}", ok ? 200 : 400);
     return ESP_OK;
 }
+
+#endif
 
 /* ---- Server lifecycle ---- */
 
@@ -2043,7 +2146,7 @@ static esp_err_t web_start_locked(void) {
     cfg.httpd.ctrl_port = ESP_HTTPD_DEF_CTRL_PORT + 1;
     cfg.httpd.stack_size = 10240;
     cfg.httpd.max_open_sockets = 3;
-    cfg.httpd.max_uri_handlers = 35;
+    cfg.httpd.max_uri_handlers = 38;
     cfg.httpd.lru_purge_enable = true;
 
     esp_err_t err = httpd_ssl_start(&s_srv, &cfg);
@@ -2066,6 +2169,9 @@ static esp_err_t web_start_locked(void) {
         { "/api/wifi/connect",    HTTP_POST, h_wifi_connect, NULL },
         { "/api/wifi/disconnect", HTTP_POST, h_wifi_disc,    NULL },
         { "/api/wifi/forget",     HTTP_POST, h_wifi_forget,  NULL },
+        { "/api/peer",            HTTP_GET,  h_peer,         NULL },
+        { "/api/peer",            HTTP_POST, h_peer,         NULL },
+        { "/api/vpn",             HTTP_POST, h_vpn,          NULL },
         { "/api/hotspot",         HTTP_GET,  h_hotspot_get,  NULL },
         { "/api/hotspot",         HTTP_POST, h_hotspot_post, NULL },
         { "/api/gh/releases",     HTTP_GET,  h_gh_rels,      NULL },
@@ -2088,8 +2194,10 @@ static esp_err_t web_start_locked(void) {
         { "/api/nvs",             HTTP_GET,  h_nvs_get,      NULL },
         { "/api/nvs",             HTTP_POST, h_nvs_post,     NULL },
         { "/api/destruct",        HTTP_POST, h_destruct,     NULL },
+#if !RLP_HEADLESS
         { "/api/screen",          HTTP_GET,  h_screen,       NULL },
         { "/api/input",           HTTP_POST, h_input,        NULL },
+#endif
     };
     for (size_t i = 0; i < sizeof(uris) / sizeof(uris[0]); ++i) {
         err = httpd_register_uri_handler(s_srv, &uris[i]);

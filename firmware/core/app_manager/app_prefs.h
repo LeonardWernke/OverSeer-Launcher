@@ -35,6 +35,7 @@ typedef enum {
     RLP_PREF_VAULT_IDLE,     /* Lock the vault after this many minutes without use, 0 = never (default 0) */
     RLP_PREF_APP_TOUCH,      /* 1 = the monitor in newly installed apps takes touches from the browser (default 0) */
     RLP_PREF_BOARD,          /* The board that was found, see rlp_board_pack() (default 0 = none yet) */
+    RLP_PREF_SD_PINS,        /* Without a screen: SCK, MISO, MOSI, CS of the SD card, one byte each, 0 = no card (default 0) */
     RLP_PREF_COUNT
 } rlp_pref_t;
 

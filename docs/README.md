@@ -9,7 +9,8 @@ New here? Start with the [manual](USER_MANUAL.md). The project overview is in th
 | [Manual](USER_MANUAL.md) | Screens, settings, web page and first start |
 | [Features](FEATURES.md) | Everything it can do, limits and what is tested |
 | [Apps and signing](APPS_AND_SLOTS.md) | Ways to install, large apps, app data |
-| [Remote access](REMOTE_ACCESS.md) | Reach the web page from outside your home |
+| [Remote access](REMOTE_ACCESS.md) | Reach the web page from outside your home, connect two boards |
+| [Boards without a screen](HEADLESS.md) | Install, first setup and commands over USB |
 | [Live screen for apps](APP_LINK.md) | Build OverSeer Link into your own app |
 | [Known issues](KNOWN_ISSUES.md) | Limits and open problems |
 | [Changes](CHANGELOG.md) | What each version added and fixed |

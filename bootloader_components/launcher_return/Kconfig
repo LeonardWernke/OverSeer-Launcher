@@ -1,0 +1,4 @@
+# The bootloader is a project of its own and does not see firmware/main/Kconfig.projbuild.
+config RLP_HEADLESS
+    bool "For boards without a screen"
+    default n

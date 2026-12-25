@@ -10,6 +10,7 @@ export const THEMES = [ // k_presets in firmware/ui/app_ui.c
 
 // One firmware for each chip. The launcher finds out which of these boards it runs on.
 export const BUILDS = { "ESP32": "cyd_2432s024r_phase1", "ESP32-S3": "esp32s3" };
+export const HEADLESS = { "ESP32": "headless", "ESP32-S3": "headless_s3" }; // For boards without a screen
 export const BOARDS = [
   { name: "ESP32-2432S024R", also: "2432W328R", inch: "2.4\"", lcd: "ILI9341, 320 x 240", touch: "Resistive (XPT2046)", tested: true },
   { name: "ESP32-2432S028R", also: "one USB socket", inch: "2.8\"", lcd: "ILI9341, 320 x 240", touch: "Resistive (XPT2046)" },
@@ -62,8 +63,12 @@ export const FEATURES = [
     d: ["Over your Wi-Fi or the board's own hotspot.", "The board makes its own certificate, so the browser warns. Compare the fingerprint with the one on the screen.", "The HTTPS page and its PIN lock are tested. Most actions after sign-in are not tested on a board yet."] },
   { g: "Network", t: "Hotspot", s: "The board's own network, with your name and password.", state: "new", doc: "USER_MANUAL.md#web-access",
     d: ["Choose name and password, or hide it. A device joining it has not been tested yet."] },
-  { g: "Network", t: "Remote access", s: "Reach the page from outside, without an open router port.", doc: "REMOTE_ACCESS.md",
-    d: ["Uses your own private network, for example Tailscale, and a small bridge on a computer at home."] },
+  { g: "Network", t: "Remote access", s: "Reach the page from outside, without an open router port.", doc: "REMOTE_ACCESS.md", state: "part",
+    d: ["The board joins your private network itself with WireGuard, or a small bridge on a computer at home does it.", "The tunnel was tested with a peer written for the test, not with a real server yet."] },
+  { g: "Network", t: "Other board", s: "Send files to another board, see and control its screen.", state: "part", doc: "REMOTE_ACCESS.md#from-one-board-to-another",
+    d: ["At home, or through the tunnel from anywhere. Compare the fingerprint once, then enter its PIN.", "Tested with a computer in the place of the other board, not with two boards yet."] },
+  { g: "Network", t: "Boards without a screen", s: "A version for a plain ESP32, used from the browser.", state: "part", doc: "HEADLESS.md",
+    d: ["Tick The board has no screen when you install. Wi-Fi and PIN are then set up over the USB cable.", "Tried on one ESP32 board. The version for the ESP32-S3 was not started yet."] },
   { g: "Safety", t: "RESET returns", s: "RESET brings you back, whatever the app does with the screen.", state: "ok", doc: "USER_MANUAL.md#start-up",
     d: ["The bootloader selects the launcher again before the app can start.", "Prefer to stay in the app? Set RESET to Stay in app. RESET, then BOOT while the light is green, still leads back."] },
   { g: "Safety", t: "Crash guard", s: "An app that crashes again and again lands you back in OverSeer.", doc: "BOOT_ARCHITECTURE.md",

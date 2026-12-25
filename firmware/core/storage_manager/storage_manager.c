@@ -1,4 +1,5 @@
 #include "storage_manager/storage_manager.h"
+#include "hardware_manager/board_find.h"
 
 #include <dirent.h>
 #include <stdio.h>
@@ -111,6 +112,9 @@ esp_err_t rlp_storage_init(void) {
         rlp_log_event(RLP_LOG_ERR, "stor", "SPIFFS fail: %s", esp_err_to_name(err));
     }
 
+#if RLP_HEADLESS
+    rlp_board_card_pins();
+#endif
     err = rlp_storage_sd_mount();
     if (err != ESP_OK) {
         rlp_log_event(RLP_LOG_INFO, "stor", "SD optional: not fitted");

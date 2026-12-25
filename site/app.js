@@ -1,4 +1,4 @@
-import { THEMES, BOARDS, BUILDS, GROUPS, FEATURES, SCENES, FAQ } from "./data.js";
+import { THEMES, BOARDS, BUILDS, HEADLESS, GROUPS, FEATURES, SCENES, FAQ } from "./data.js";
 import { addEye, blink, lookAt, mood, redraw, startEyes, still, wake } from "./eye.js";
 
 const $ = id => document.getElementById(id);
@@ -67,7 +67,7 @@ const slug = s => s.toLowerCase().replace(/[^\w\- ]/g, "").replace(/ /g, "-");
 /* ---- install ---- */
 let busy = false, logPort = null;
 $("boards").innerHTML = BOARDS.map(b => `<li><b>${esc(b.name)}</b><small>${esc(b.inch)}, ${esc(b.touch.split(" ")[0].toLowerCase())} touch${b.also ? ", " + esc(b.also) : ""}</small>${b.tested ? `<span class="st part">First start tested</span>` : ""}</li>`).join("");
-const ready = () => { $("go").disabled = busy || !manifest || !navigator.serial; $("bsave").disabled = $("bfile").disabled = busy || !navigator.serial; };
+const ready = () => { $("go").disabled = busy || !manifest || !navigator.serial; $("bsave").disabled = $("bfile").disabled = $("sopen").disabled = busy || !navigator.serial; };
 if (!navigator.serial) {
   $("nos").hidden = false;
   $("nos").textContent = !isSecureContext ? "Installing works only over https:// or on localhost. The rest of this page works here too." : navigator.brave ? "Brave has the USB connection switched off. Open brave://flags, search for Web Serial, enable it and restart Brave. Chrome and Edge work at once." : "This browser cannot talk to USB boards. Open this page in Chrome or Edge on a computer. The rest of the page works here too.";
@@ -107,15 +107,15 @@ async function saveCopy(b) {
 }
 // Every use of the board goes through here: one at a time, and the port is always given back.
 async function withBoard(steps, work) {
-  if (busy) return; busy = true; ready(); await stopLog(); $("done").hidden = true; $("logb").hidden = true;
+  if (busy) return; busy = true; ready(); await stopLog(); await stopSetup(); $("done").hidden = $("sres").hidden = true; $("logb").hidden = true;
   let b = null, touched = false; stages = steps; lines.length = 0;
   const guard = e => e.preventDefault(); addEventListener("beforeunload", guard);
   try {
     say(""); const port = await navigator.serial.requestPort();
     $("prog").hidden = false; stage(steps[0]); $("step3").scrollIntoView({ behavior: still.matches ? "auto" : "smooth", block: "center" });
     const { Board, ...tools } = await import("./flash.js");
-    b = new Board(port, +$("baud").value, log); await work(b, tools, port, () => { touched = true; });
-    logPort = port; $("logb").hidden = false;
+    b = new Board(port, +$("baud").value, log); const back = await work(b, tools, port, () => { touched = true; });
+    logPort = port; $("logb").hidden = false; return back;
   } catch (e) {
     console.error(e); $("prog").hidden = true; blink(true);
     say(e instanceof Stop ? e.message : explain(e) + (touched ? " The board is only partly written and will not start. It is not damaged: install again." : ""), "er");
@@ -123,23 +123,24 @@ async function withBoard(steps, work) {
   } finally { await b?.close(); removeEventListener("beforeunload", guard); mood.progress = -1; busy = false; ready(); }
 }
 $("go").onclick = () => {
-  const update = document.querySelector("[name=mode]:checked").value == "update", copy = $("bak").checked;
+  const update = document.querySelector("[name=mode]:checked").value == "update", copy = $("bak").checked, bare = $("nosc").checked;
   return withBoard(["Connect", ...(copy ? ["Save a copy"] : []), ...(update ? [] : ["Erase"]), "Write", "Restart"], async (b, { loadParts, refuse }, port, touch) => {
     say("Connecting..."); await b.connect();
-    const want = manifest.builds[BUILDS[b.chip]]; if (!want) throw new Stop(`There is no OverSeer for the chip ${b.chip} here. Nothing was changed.`);
+    const want = manifest.builds[(bare ? HEADLESS : BUILDS)[b.chip]]; if (!want) throw new Stop(`There is no OverSeer for the chip ${b.chip} here. Nothing was changed.`);
     const no = refuse(b, want, update); if (no) throw new Stop(no);
     const parts = await loadParts(want), many = BOARDS.filter(x => !x.s3 == (b.chip == "ESP32")).map(x => esc(x.name)); // All files are here before anything is erased
     say(`Found an ${b.chip} with ${b.flashMB} MB of flash${b.installed ? ` and OverSeer ${b.installed}` : ""}.`);
     if (copy) { stage("Save a copy"); if (!await saveCopy(b)) throw new Stop(sayStop); }
-    if (!await ask(update ? "Update this board?" : "Erase this board?", update ? `<p>Writes OverSeer ${esc(want.version)} for the ${b.chip}. Settings and the installed app stay.</p>` : `<p>Everything on the board is erased${b.installed ? `, also the settings of OverSeer ${esc(b.installed)} and its installed app` : ""}. ${copy ? "" : "<b>You did not save a copy, so there is no way back to it.</b> "}The SD card is not touched.</p><p>Then OverSeer ${esc(want.version)} for the ${b.chip} is written. It works on these boards: ${[...new Set(many)].join(", ")}. Is yours one of them?</p>`, update ? "Update" : "Erase and install")) throw new Stop(sayStop);
+    if (!await ask(update ? "Update this board?" : "Erase this board?", update ? `<p>Writes OverSeer ${esc(want.version)} for the ${b.chip}. Settings and the installed app stay.</p>` : `<p>Everything on the board is erased${b.installed ? `, also the settings of OverSeer ${esc(b.installed)} and its installed app` : ""}. ${copy ? "" : "<b>You did not save a copy, so there is no way back to it.</b> "}The SD card is not touched.</p><p>Then OverSeer ${esc(want.version)} for the ${b.chip} is written. ${bare ? "This is the version for boards without a screen: a screen stays dark." : `It works on these boards: ${[...new Set(many)].join(", ")}. Is yours one of them?`}</p>`, update ? "Update" : "Erase and install")) throw new Stop(sayStop);
     touch(); say("Do not unplug the board.");
     if (!update) { stage("Erase"); let p = 0; const t = setInterval(() => stage("Erase", p += (.95 - p) * .06), 400); try { await b.erase(); } finally { clearInterval(t); } }
     // An update leaves the partition table alone: it describes the data of the installed app.
     await b.write(parts.filter(p => !update || p.role != "partitions"), p => stage("Write", p));
     stage("Restart", 1); await b.restart(); await wait(300);
     [...$("stages").children].forEach(l => { l.className = "ok"; });
-    say(`OverSeer ${want.version} is on the board, and every byte was compared. ${b.chip == "ESP32" ? "It starts now." : "Press RESET if it does not start by itself."}`, "ok"); $("done").hidden = false; party();
-  });
+    say(`OverSeer ${want.version} is on the board, and every byte was compared. ${b.chip == "ESP32" ? "It starts now." : "Press RESET if it does not start by itself."}`, "ok"); $("done").hidden = bare; party();
+    return bare;
+  }).then(bare => { if (bare) openSetup(logPort); });
 };
 $("bsave").onclick = () => withBoard(["Connect", "Save a copy"], async b => { say("Connecting..."); await b.connect(); stage("Save a copy"); say("Reading the board."); const ok = await saveCopy(b); await b.restart(); $("prog").hidden = true; say(ok ? "The copy is saved." : "The copy was not saved.", ok ? "ok" : ""); });
 $("bfile").onchange = () => {
@@ -167,6 +168,40 @@ $("logb").onclick = async () => {
     try { for (;;) { const { value, done } = await reader.read(); if (done) break; const l = (rest + dec.decode(value, { stream: true })).replace(/\x1b\[[\d;]*m/g, "").split(/\r?\n/); rest = l.pop(); if (l.length) log(l.join("\n")); } } catch (e) { say(explain(e), "er"); }
     reader.releaseLock(); reader = null; try { await logPort.close(); } catch { /* unplugged */ } $("logb").textContent = "Show the board's log";
   })();
+};
+/* The first setup of a board without a screen */
+let con = null;
+async function stopSetup() { $("setup").hidden = true; const c = con; con = null; await c?.close(); }
+async function setupStep(text, work) { // One command at a time
+  if (busy) return; busy = true; ready(); $("sgo").disabled = $("sscan").disabled = true; say(text);
+  try { await work(); } catch (e) { console.error(e); say(explain(e), "er"); if (con?.gone) await stopSetup(); }
+  busy = false; ready(); $("sgo").disabled = $("sscan").disabled = false;
+}
+async function findNetworks() {
+  const { networks } = await import("./setup.js"), l = networks(await con.run("scan", { ms: 20000 }));
+  $("snets").innerHTML = l.map(n => `<option value="${esc(n.name)}">${n.open ? "open" : "with password"}, ${n.rssi} dBm</option>`).join("");
+  say(l.length ? `${l.length} networks found.` : "No network found. You can type the name.");
+}
+async function openSetup(port) {
+  await stopLog(); await stopSetup(); $("sres").hidden = true;
+  await setupStep("Waiting for the board. The first start takes some seconds.", async () => {
+    const { Console } = await import("./setup.js"), c = new Console(port, log);
+    try { await c.open(); con = c; await c.ready(); } catch (e) { con = null; await c.close(); $("logb").hidden = false; throw e; }
+    logPort = port; $("logb").hidden = true; $("setup").hidden = false; $("sname").focus(); await findNetworks();
+  });
+}
+$("sopen").onclick = async () => { let port; try { port = await navigator.serial.requestPort(); } catch (e) { say(explain(e), "er"); return; } $("done").hidden = true; await openSetup(port); $("step3").scrollIntoView({ block: "center" }); };
+$("sscan").onclick = () => setupStep("Searching networks.", findNetworks);
+$("setup").onsubmit = e => {
+  e.preventDefault(); const name = $("sname").value, pass = $("spass").value, pin = $("spin").value;
+  setupStep("Connecting. This can take 25 seconds.", async () => {
+    const { badInput } = await import("./setup.js"), bad = badInput(name, pass, pin); if (bad) { say(bad, "er"); return; }
+    if (pin) { const r = await con.run("pin set", { answer: pin }); if (!r.ok) { say(r.msg, "er"); return; } }
+    const j = await con.run("join " + name, { answer: pass, ms: 40000 }); if (!j.ok) { say(j.msg, "er"); return; }
+    const p = await con.run("pin"), s = await con.run("status");
+    $("surl").href = $("surl").textContent = /^https:\/\/[\d.]+\/$/.test(j.url) ? j.url : ""; $("spinr").textContent = p.pin || "-"; $("scert").textContent = s.cert || "Not ready yet. Type status on the board's console.";
+    $("spass").value = $("spin").value = ""; await stopSetup(); $("sres").hidden = false; $("logb").hidden = false; say("Connected.", "ok");
+  });
 };
 $("faq").innerHTML = FAQ.map(([q, a]) => `<h3>${esc(q)}</h3><p>${esc(a)}</p>`).join("");
 

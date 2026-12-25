@@ -1,10 +1,41 @@
+# CONFIG_RLP_HEADLESS: a board without a screen. It shares everything but the user interface.
+if(CONFIG_RLP_HEADLESS)
+    set(rlp_ui_srcs
+        "../headless/main_headless.c"
+        "../headless/console.c"
+        "../headless/console_logic.c"
+        "../headless/no_screen.c")
+else()
+    set(rlp_ui_srcs
+        "main.c"
+        "../core/hardware_manager/board_find.c"
+        "../core/web_ui/live_logic.c"
+        "../drivers/display/ili9341_driver.c"
+        "../drivers/touchscreen/xpt2046_driver.c"
+        "../drivers/touchscreen/cap_touch.c"
+        "../ui/fonts/font_12.c"
+        "../ui/fonts/font_14.c"
+        "../ui/fonts/font_20.c"
+        "../ui/fonts/font_kern.c"
+        "../ui/ui_text.c"
+        "../ui/boot/eye_render.c"
+        "../ui/boot/ui_boot.c"
+        "../ui/app_ui.c"
+        "../ui/live_view.c"
+        "../ui/pad_logic.c"
+        "../ui/pad.c"
+        "../ui/ui_apps.c"
+        "../ui/ui_cfg.c"
+        "../ui/ui_peer.c"
+        "../ui/ui_vault.c")
+endif()
+
 idf_component_register(
     SRCS
-        "main.c"
+        ${rlp_ui_srcs}
         "../core/logging_manager/logging_manager.c"
         "../core/logging_manager/err_names.c"
         "../../hardware/boards.c"
-        "../core/hardware_manager/board_find.c"
         "../core/hardware_manager/hardware_manager.c"
         "../core/configuration_manager/config_logic.c"
         "../core/configuration_manager/configuration_manager.c"
@@ -35,6 +66,10 @@ idf_component_register(
         "../core/network_manager/http_stream.c"
         "../core/network_manager/network_logic.c"
         "../core/network_manager/network_manager.c"
+        "../core/network_manager/vpn_logic.c"
+        "../core/network_manager/vpn.c"
+        "../core/network_manager/peer_logic.c"
+        "../core/network_manager/peer.c"
         "../core/github_manager/github_manager.c"
         "../core/update_manager/version_logic.c"
         "../core/update_manager/manifest_logic.c"
@@ -52,30 +87,13 @@ idf_component_register(
         "../core/system_manager/destruct.c"
         "../core/system_manager/destruct_logic.c"
         "../core/system_manager/clock.c"
+        "../core/system_manager/services.c"
         "../core/system_manager/system_manager.c"
         "../core/system_manager/small_numbers.c"
         "../core/web_ui/web_tls_logic.c"
         "../core/web_ui/web_tls.c"
-        "../core/web_ui/live_logic.c"
         "../core/web_ui/web_server.c"
-        "../drivers/display/ili9341_driver.c"
-        "../drivers/touchscreen/xpt2046_driver.c"
-        "../drivers/touchscreen/cap_touch.c"
         "../drivers/storage/sd_driver.c"
-        "../ui/fonts/font_12.c"
-        "../ui/fonts/font_14.c"
-        "../ui/fonts/font_20.c"
-        "../ui/fonts/font_kern.c"
-        "../ui/ui_text.c"
-        "../ui/boot/eye_render.c"
-        "../ui/boot/ui_boot.c"
-        "../ui/app_ui.c"
-        "../ui/live_view.c"
-        "../ui/pad_logic.c"
-        "../ui/pad.c"
-        "../ui/ui_apps.c"
-        "../ui/ui_cfg.c"
-        "../ui/ui_vault.c"
         "../core/vault/vault.c"
         "../core/vault/vault_plain.c"
         "../core/vault/vault_extra.c"
@@ -89,6 +107,7 @@ idf_component_register(
         "../core"
         "../drivers"
         "../ui"
+        "../headless"
     REQUIRES
         driver
         esp_adc
@@ -109,6 +128,7 @@ idf_component_register(
         spi_flash
         spiffs
         lvgl
+        wireguard
 )
 
 # Task stacks are 6 KB or more; one function must not take a large share of them.

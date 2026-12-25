@@ -6,6 +6,8 @@ OverSeer is [MIT](LICENSE). These parts in the repository or the firmware come f
 | :--- | :--- | :--- |
 | Board pins from [bmorcelli/Launcher](https://github.com/bmorcelli/Launcher) | `hardware/boards.c` | MIT, text below |
 | [Montserrat](https://github.com/JulietaUla/Montserrat) and [Font Awesome 5 Free](https://fontawesome.com) symbols | `firmware/ui/fonts` | SIL Open Font License 1.1 |
+| [WireGuard for lwIP](https://github.com/smartalock/wireguard-lwip) by Daniel Hope, in the version of [esphome-libs/wireguard](https://github.com/esphome-libs/wireguard) | `components/wireguard` | BSD 3-Clause, `components/wireguard/LICENSE` |
+| X25519 from [trombik/esp_wireguard](https://github.com/trombik/esp_wireguard) | `components/wireguard/refc` | MIT, text next to it |
 | [EFF short word list](https://www.eff.org/dice) | `firmware/core/vault/vault_words.h` | CC BY 3.0 US |
 | [esptool-js](https://github.com/espressif/esptool-js) | `site/vendor` | `site/vendor/esptool-LICENSE.txt` |
 | [marked](https://github.com/markedjs/marked) | `site/vendor` | `site/vendor/marked-LICENSE.txt` |

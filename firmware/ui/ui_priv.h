@@ -248,6 +248,11 @@ void       ui_vault_restore(lv_event_t *e);
 void       ui_vault_file_key(void);  /* The key for files on the card, and its code to write down */
 void       ui_vault_old_launcher(bool rollback); /* Refused: warns, and offers to turn the vault off */
 
+/* Another board (ui_peer.c) */
+void ui_render_peer(void);
+void ui_peer_tick(void);
+void ui_peer_send(const char *path); /* Signs in first if needed */
+
 /* False, with a message, when the tap came from the web page. For whatever the web page must not do. */
 bool ui_at_board(void);
 rlp_view_t ui_home_view(void);

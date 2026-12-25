@@ -60,6 +60,7 @@ static bool wake_stuck_card(void) {
 
 static esp_err_t mount_card(const char *mount_point, bool make_fs) {
     if (s_card) return ESP_OK;
+    if (RLP_SD_PIN_CS < 0) return ESP_ERR_NOT_FOUND;
     s_mount = mount_point ? mount_point : "/sdcard";
 
     sdmmc_host_t host = SDSPI_HOST_DEFAULT();

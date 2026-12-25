@@ -33,9 +33,17 @@
 <label class="opt"><input type="radio" name="mode" value="update"><span><b>Update</b><small>Keeps settings and the installed app.</small></span></label></div>
 <p class="note"><b>Beta.</b> Tested on one board model, the ESP32-2432S024R. On all others nobody has tried it yet. Keep the copy of your board.</p>
 <label class="k"><input type="checkbox" id="bak" checked><span>Save a copy of the board first <small>About 2 minutes. The copy is the only way back.</small></span></label>
+<label class="k"><input type="checkbox" id="nosc"><span>The board has no screen <small>Used from a browser and over USB. For any ESP32 with 4 MB or ESP32-S3 with 16 MB of flash. The Wi-Fi is set up here afterwards.</small></span></label>
 <button class="b a" id="go" aria-describedby="nos" disabled>Install</button>
 <div id="prog" hidden><ol id="stages"></ol><div class="pg" id="bar" role="progressbar" aria-label="Progress of this step" aria-valuemin="0" aria-valuemax="100"></div></div>
 <p id="msg" role="status"></p>
+<form id="setup" hidden><h2>Connect the board to your Wi-Fi</h2>
+<p>This goes over the USB cable, straight to the board.</p>
+<label class="f"><span>Network, 2.4 GHz</span><input id="sname" type="text" list="snets" maxlength="32" autocomplete="off" required><datalist id="snets"></datalist></label>
+<label class="f"><span>Wi-Fi password, empty for an open network</span><input id="spass" type="password" maxlength="63" autocomplete="off"></label>
+<label class="f"><span>PIN for the board's web page, 6 to 12 digits. Empty: the board makes a new one at every start.</span><input id="spin" type="password" inputmode="numeric" maxlength="12" autocomplete="off"></label>
+<div class="bs"><button class="b a" id="sgo">Connect</button><button class="b" type="button" id="sscan">Search networks</button></div></form>
+<div id="sres" hidden><h2>The board is online</h2><p>Open <a id="surl" target="_blank" rel="noopener noreferrer"></a> in the same network. PIN: <b id="spinr"></b></p><p>The browser warns, because the board makes its own certificate. Compare its SHA-256 fingerprint before you enter the PIN:</p><p><code id="scert"></code></p></div>
 <button class="b" id="logb" hidden>Show the board's log</button>
 <div id="done" hidden><h2>On the board</h2><ol><li>If you see several pictures in turn, press <b>BOOT</b> at the one that looks right.</li><li>Tap the four corners if it asks for them. A board without touch is used with <b>BOOT</b>: short for the next button, hold to press.</li><li><b>Settings &gt; Wi-Fi &gt; Scan</b>, choose your network, <b>Join</b>.</li><li><b>Settings &gt; Unsigned apps</b>, if you want apps from the list. Read the warning there.</li><li><b>Get apps</b>, choose one, <b>Install</b>.</li></ol><a class="b" href="#read/USER_MANUAL.md">Open the manual</a></div>
 </div>
@@ -43,6 +51,7 @@
 <details class="q"><summary>Supported boards</summary><p class="mu">Only the ESP32-2432S024R was tried with this firmware. The name is printed on the back. OverSeer finds out which board it is.</p><ul id="boards"></ul></details>
 <details class="q"><summary>It does not work</summary><div id="faq"></div></details>
 <details class="q"><summary>Options</summary><label class="f"><span>Speed. Choose a slower one if writing fails.</span><select id="baud"><option value="921600">Fast (921600)<option value="460800" selected>Normal (460800)<option value="115200">Slow (115200)</select></label>
+<p>OverSeer for boards without a screen is on the board already?</p><div class="bs"><button class="b" type="button" id="sopen">Set up over USB</button></div>
 <p>Save the whole flash of the board to a file, or write such a file back. A copy can hold Wi-Fi passwords: keep it private.</p>
 <div class="bs"><button class="b" id="bsave">Save a copy</button><label class="b"><input class="vh" type="file" id="bfile" accept=".bin">Write a copy back</label></div></details>
 <details class="q"><summary>Technical log</summary><pre id="log" tabindex="0"></pre></details>

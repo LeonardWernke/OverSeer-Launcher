@@ -330,7 +330,8 @@ void app_main(void) {
 
     vTaskPrioritySet(NULL, RLP_UI_PRIO);
     while (true) {
-        rlp_pad_poll();
+        if (!ui_peer_viewing()) rlp_pad_poll();
+        ui_peer_draw();
         lv_timer_handler();
         if (rlp_lcd_take_redraw()) lv_obj_invalidate(lv_scr_act());
         rlp_app_ui_tick();
