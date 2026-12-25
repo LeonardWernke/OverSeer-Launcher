@@ -254,6 +254,8 @@ static bool get_query_param(httpd_req_t *req, const char *key, char *out, size_t
     return ok;
 }
 
+static void door_now(void);
+
 static void send_json(httpd_req_t *req, const char *json, int code) {
     const char *st = (code == 400) ? "400 Bad Request"
                    : (code == 401) ? "401 Unauthorized"
@@ -268,6 +270,7 @@ static void send_json(httpd_req_t *req, const char *json, int code) {
     httpd_resp_set_hdr(req, "Cache-Control", "no-store");
     httpd_resp_set_hdr(req, "X-Content-Type-Options", "nosniff");
     httpd_resp_sendstr(req, json);
+    door_now(); /* A restart can follow */
 }
 
 static int find_valid_session(httpd_req_t *req, bool check_csrf) {
@@ -2164,6 +2167,10 @@ static bool door_flush(hold_t *h) {
     const size_t n = h->n;
     h->n = 0;
     return door_out(h->fd, h->b, n);
+}
+
+static void door_now(void) {
+    if (s_hold) door_flush(s_hold);
 }
 
 static int door_send(httpd_handle_t srv, int fd, const char *p, size_t n, int flags) {
