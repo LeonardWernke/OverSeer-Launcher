@@ -16,7 +16,7 @@ Done so far, on 2026-12-24 with a build that had test commands in place of the t
   python -c "import sys;d=open(sys.argv[1],'rb').read();[print(w,d.count(w)) for w in (b'VaultTest-7391-Zebra',b'VaultOld-2846-Koala')]" dump1.bin
   ```
   Expected: the first password is found, at least once. Without that the test proves nothing.
-- [ ] **Settings > Advanced > Secrets vault > Turn on.** Write down the six words. Read the messages. Type one word wrong first: it goes back to the words.
+- [ ] **Settings > Security > Secrets vault > Turn on.** Write down the six words. Read the messages. Type one word wrong first: it goes back to the words.
 - [ ] The board restarts and asks for the passphrase. The log has `Unencrypted secrets removed` and two lines `Old entries in ...`.
 - [ ] Dump again as `dump2.bin` and search. Expected: **0 for both**. Search in the same way for the hotspot password and the web PIN. A six-digit PIN can also appear by chance.
 - [ ] Enter the passphrase. Wi-Fi joins by itself. Dump and search a third time: still 0.

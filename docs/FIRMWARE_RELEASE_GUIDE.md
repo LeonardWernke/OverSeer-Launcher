@@ -61,7 +61,7 @@ gh release create v2.0.0 \
 ## 4. Device key provisioning & OTA verification
 1. Open the device Web UI (`https://<device-ip>/`), compare the browser certificate fingerprint with `Cert: AB:CD:...` on the LCD **Web access** screen, and unlock with the 6-digit PIN from **Web access** (no longer printed on serial).
 2. Upload `release_pub.pem` under **Storage -> Stage ECDSA P-256 Public Key** (writes `/storage/pending_pub.pem` atomically; does **not** trust it yet).
-3. On the physical ESP32 LCD, open **Settings > Launcher update**, verify the 16-hex SHA-256 fingerprint of the canonical PEM matches your PC computation (see [KEY_PROVISIONING.md](KEY_PROVISIONING.md)), and tap **`Approve Key`** (or **`Reject Key`** to discard).
+3. On the physical ESP32 LCD, open **Settings > System > Launcher update**, verify the 16-hex SHA-256 fingerprint of the canonical PEM matches your PC computation (see [KEY_PROVISIONING.md](KEY_PROVISIONING.md)), and tap **`Approve Key`** (or **`Reject Key`** to discard).
 4. Under **REPOSITORY**, configure `Owner=<your account>`, `Repo=OverSeer`, `Branch=main`, `Channel=stable`.
 5. Tap **Check** — the device never auto-installs without explicit **`UPDATE NOW`**.
 

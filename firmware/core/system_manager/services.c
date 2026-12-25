@@ -14,6 +14,7 @@
 #include "network_manager/vpn.h"
 #include "storage_manager/launcher_backup.h"
 #include "system_manager/destruct.h"
+#include "system_manager/system_manager.h"
 #include "web_ui/web_server.h"
 
 void rlp_services_tick(void) {
@@ -27,7 +28,7 @@ void rlp_services_tick(void) {
     if (!gs.downloading) s_dl_ticks = 0;
     else if (s_dl_ticks < 4) s_dl_ticks++;
 
-    bool web_en = (rlp_cfg_get()->web_ui_enabled != 0);
+    bool web_en = rlp_cfg_get()->web_ui_enabled != 0 && rlp_sys_get_state() == RLP_SYS_RUNNING;
     bool want_hs = web_en && (rlp_pref_get(RLP_PREF_HOTSPOT) != 0);
     if (want_hs && !s_hs_active) {
         if (rlp_net_hotspot_start() == ESP_OK) s_hs_active = true;

@@ -9,10 +9,10 @@ Operator guide for [scripts/ota_drill.py](../scripts/ota_drill.py) on the 4 MB d
 - `esptool.py` v4.11 (pass its path with `--esptool`; never run `erase_flash`)
 - USB-UART connection to the board (close any open serial monitor first)
 - Device Wi-Fi connected on the same LAN for `interrupt` and `refuse-unsigned`
-- `WebAdminPIN` from the physical LCD (**Settings > Web access**; no longer printed on UART0):
+- `WebAdminPIN` from the physical LCD (**Settings > Connection > Web access**; no longer printed on UART0):
   - Set `RLP_PIN` in your shell environment, or let the script prompt via `getpass`.
   - Never pass the PIN as a command-line argument.
-- TLS certificate pinning for `interrupt` and `refuse-unsigned`: pass `--cert-fp <SHA-256-or-8-byte-LCD-prefix>` (colons optional) from the **Settings > Web access** screen. Without `--cert-fp`, the script prints a warning and accepts the self-signed cert without verifying device identity.
+- TLS certificate pinning for `interrupt` and `refuse-unsigned`: pass `--cert-fp <SHA-256-or-8-byte-LCD-prefix>` (colons optional) from the **Settings > Connection > Web access** screen. Without `--cert-fp`, the script prints a warning and accepts the self-signed cert without verifying device identity.
 - Touch calibration: boot runs 4-point touch calibration only when no usable calibration is saved in NVS. If prompted, **tap the four targets on the LCD** when the script needs the Web UI. (Hold `BOOT` for 3 s while running to recalibrate. Do not hold `BOOT` at startup; that enters Recovery Mode.)
 - Drill images for `rollback`: must contain `RLP_DRILL_BUILD` and fit in one OTA slot (`0x1C0000` bytes).
 - For `interrupt`: a signed pending update must already be detected on the device (`gh.updAvail == true`).

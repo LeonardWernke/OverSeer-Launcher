@@ -20,6 +20,11 @@
 
 ### Fixed
 - **The web page can no longer cut its own connection.** The board refuses changes to the way you use: its Wi-Fi, the hotspot, WireGuard or the relay. Over the hotspot you can still change the Wi-Fi. Web access off, safe mode, and lock or restart with the secrets vault on are only at the board. The same goes for these buttons on the live screen. A changed private address is used from the next restart on.
+- **BOOT controls every screen:** also on boards with touch, so Recovery works with a broken touch panel. Hold BOOT for one second to get the frame, then: short = next, hold and let go = press, hold longer = back. The touch calibration now needs 8 seconds instead of 3.
+- **Start menu:** BOOT while the eye shows offers OverSeer, the installed app or Recovery.
+- **Settings in six groups:** instead of two long lists with up to nine pages. **Advanced** is gone, its rows are in the groups. Relay and WireGuard can be switched on and off at the board.
+- **Accessibility:** large text together with large buttons, high contrast, messages that stay longer, steady touch for hands that shake, control with BOOT.
+- **Self-test** and **First setup** are new. Recovery and safe mode no longer start the hotspot.
 - **Terminate connection:** a red button under **Wi-Fi > Connection** on the web page cuts the way you use on purpose, after a confirmation that says how to get back in. It also signs everybody out.
 - **Tapping the live screen on an iPhone:** the zoom, the magnifier and the text selection of Safari can no longer take a touch away. **Full screen** is hidden where the browser does not have it. Tested with the engine of Safari on a PC, not on an iPhone yet.
 - **Quicker answers of the web page:** the board waited for a receipt between the two parts of an answer.

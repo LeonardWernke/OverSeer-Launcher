@@ -578,7 +578,7 @@ void ui_render_home(void) {
 
         ui_btn_accent(c, 8, ui_is_tall() ? 124 : 92, iw - 16, 56, "Stay here", on_autostart_stay, NULL);
 
-        lv_obj_t *ht = ui_label(c, 0, ch - 46, iw, &lv_font_montserrat_12, p.muted,
+        lv_obj_t *ht = ui_label(c, 0, ch - 46, iw, UI_FONT_S, p.muted,
                                 "Tap anywhere to cancel");
         lv_obj_set_style_text_align(ht, LV_TEXT_ALIGN_CENTER, 0);
         return;
@@ -615,10 +615,10 @@ void ui_render_home(void) {
         lv_obj_t *nm = ui_label(tap, 52, big ? 4 : 8, tw, &lv_font_montserrat_14, p.text, g_ui_app_name);
         ui_one_line(nm, &lv_font_montserrat_14);
         bool upd_rdy = s_app_upd.available;
-        lv_obj_t *sub = ui_label(tap, 52, big ? 26 : 30, tw, &lv_font_montserrat_12,
+        lv_obj_t *sub = ui_label(tap, 52, big ? 26 : 30, tw, UI_FONT_S,
                                  upd_rdy ? p.accent : p.muted,
                                  upd_rdy ? "Update ready" : "Tap to manage");
-        ui_one_line(sub, &lv_font_montserrat_12);
+        ui_one_line(sub, UI_FONT_S);
 
         lv_obj_t *sb = ui_btn_accent(hero, iw - sbw, 0, sbw, big ? 44 : 48,
                                      LV_SYMBOL_PLAY " Start", on_home_start, NULL);
@@ -691,7 +691,7 @@ void ui_render_home(void) {
         foot_cb = on_home_status;
     }
 
-    lv_obj_t *fl = ui_label(body, 0, foot_y, cw, &lv_font_montserrat_12, foot_col, foot_txt);
+    lv_obj_t *fl = ui_label(body, 0, foot_y, cw, UI_FONT_S, foot_col, foot_txt);
     ui_note(fl);
     lv_obj_set_style_text_align(fl, LV_TEXT_ALIGN_CENTER, 0);
     if (foot_cb) {
@@ -931,15 +931,15 @@ void ui_render_app_detail(void) {
                     : s_sel_app.installed ? "Installed"
                     : locked ? "Locked (unsigned)"
                     : "Fits";
-    lv_obj_t *meta = ui_label(body, 48, 26, cw - 48, &lv_font_montserrat_12, p.muted, "");
-    ui_one_line(meta, &lv_font_montserrat_12);
+    lv_obj_t *meta = ui_label(body, 48, 26, cw - 48, UI_FONT_S, p.muted, "");
+    ui_one_line(meta, UI_FONT_S);
     ui_set_san_fmt(meta, "%s  %s  %s", sz,
                    s_sel_app.app_version[0] ? s_sel_app.app_version : "No version", fit);
 
     const char *warn = locked
         ? "Unsigned apps are off. Turn on below to run this file."
         : "Warning: an app can read saved Wi-Fi passwords.";
-    lv_obj_t *wl = ui_label(body, 0, 52, cw, &lv_font_montserrat_12, p.muted, warn);
+    lv_obj_t *wl = ui_label(body, 0, 52, cw, UI_FONT_S, p.muted, warn);
     lv_label_set_long_mode(wl, LV_LABEL_LONG_WRAP);
 
     lv_coord_t bh = ui_btn_h();
@@ -1113,11 +1113,11 @@ void ui_render_get_apps(void) {
 #if RLP_HAS_APP_FIX
     if (s_cat_order == RLP_CAT_PICKS) note_txt = "For this board, not checked";
 #endif
-    lv_obj_t *note = ui_label(body, 0, 0, cw - 42, &lv_font_montserrat_12, p.muted, note_txt);
-    ui_one_line(note, &lv_font_montserrat_12);
+    lv_obj_t *note = ui_label(body, 0, 0, cw - 42, UI_FONT_S, p.muted, note_txt);
+    ui_one_line(note, UI_FONT_S);
     char pgbuf[24];
     snprintf(pgbuf, sizeof(pgbuf), "%u/%u", (unsigned)(cur_page + 1U), (unsigned)total_pages);
-    lv_obj_t *pgl = ui_label(body, cw - 40, 0, 40, &lv_font_montserrat_12, p.muted, pgbuf);
+    lv_obj_t *pgl = ui_label(body, cw - 40, 0, 40, UI_FONT_S, p.muted, pgbuf);
     lv_obj_set_style_text_align(pgl, LV_TEXT_ALIGN_RIGHT, 0);
 
     lv_coord_t nav_y = ch - bh - 6;
@@ -1252,16 +1252,16 @@ void ui_render_get_app_detail(void) {
 
     lv_coord_t bh = ui_btn_h();
     const char *about = rlp_cat_about(s_sel_cat.fid);
-    lv_obj_t *al = ui_label(body, 0, 0, cw, &lv_font_montserrat_12, p.text, about ? about : "No description yet.");
+    lv_obj_t *al = ui_label(body, 0, 0, cw, UI_FONT_S, p.text, about ? about : "No description yet.");
     lv_label_set_long_mode(al, LV_LABEL_LONG_DOT);
-    const lv_coord_t al_h = (ui_is_tall() ? 3 : 2) * lv_font_get_line_height(&lv_font_montserrat_12) + 2;
+    const lv_coord_t al_h = (ui_is_tall() ? 3 : 2) * lv_font_get_line_height(UI_FONT_S) + 2;
     lv_obj_set_height(al, al_h);
     lv_coord_t y = al_h + 2;
     char by[40] = "";
     if (s_sel_cat.author[0]) snprintf(by, sizeof(by), "by %.23s", s_sel_cat.author);
-    lv_obj_t *bl = ui_label(body, 0, y, cw, &lv_font_montserrat_12, p.muted, by);
-    ui_one_line(bl, &lv_font_montserrat_12);
-    y += lv_font_get_line_height(&lv_font_montserrat_12) + 4;
+    lv_obj_t *bl = ui_label(body, 0, y, cw, UI_FONT_S, p.muted, by);
+    ui_one_line(bl, UI_FONT_S);
+    y += lv_font_get_line_height(UI_FONT_S) + 4;
     rlp_inst_origin_t org;
     bool have_org = rlp_inst_app_origin(&org);
     /* The arrows change the version: beside it, or upright below it. */
@@ -1304,7 +1304,7 @@ void ui_render_get_app_detail(void) {
             if (tall) {
                 char pos[24];
                 snprintf(pos, sizeof(pos), "Version %u/%u", (unsigned)(s_ver_pg + 1U), (unsigned)s_ver_total);
-                lv_obj_t *pl = ui_label(body, aw, y + (bh - 15) / 2, cw - 2 * aw, &lv_font_montserrat_12, p.muted, pos);
+                lv_obj_t *pl = ui_label(body, aw, y + (bh - 15) / 2, cw - 2 * aw, UI_FONT_S, p.muted, pos);
                 lv_obj_set_style_text_align(pl, LV_TEXT_ALIGN_CENTER, 0);
             }
         }
@@ -1320,7 +1320,7 @@ void ui_render_get_app_detail(void) {
              : no_data ? fit
              : board == RLP_CAT_BOARD_THIS ? "Made for this board"
              : board == RLP_CAT_BOARD_OTHER ? "For another board: touch may not work" : fit);
-    lv_obj_t *fl = ui_label(body, 0, y, cw, &lv_font_montserrat_12,
+    lv_obj_t *fl = ui_label(body, 0, y, cw, UI_FONT_S,
                             too_big || board == RLP_CAT_BOARD_OTHER ? p.text : p.muted, note);
     ui_note(fl);
 
@@ -1357,7 +1357,7 @@ void ui_render_get_app_info(void) {
     lv_obj_t *card = ui_panel(body, 0, 6, cw, ch - 12, &p);
     lv_obj_add_flag(card, LV_OBJ_FLAG_SCROLLABLE); /* Long texts on the small screen */
     lv_obj_set_scroll_dir(card, LV_DIR_VER);
-    lv_obj_t *l = ui_label(card, 0, 0, cw - 20, &lv_font_montserrat_12, p.text, "");
+    lv_obj_t *l = ui_label(card, 0, 0, cw - 20, UI_FONT_S, p.text, "");
     lv_label_set_long_mode(l, LV_LABEL_LONG_WRAP);
     ui_set_san_fmt(l, "%.39s\n%.160s\n\nAuthor: %.23s\nVersion: %.23s\nDate: %.10s\nSize: %s%s\nFile: %.80s\nProject: %.80s",
                    s_sel_cat.name, about ? about : "No description yet.",
@@ -1450,8 +1450,8 @@ void ui_render_app_manage(void) {
         snprintf(line1 + at, sizeof(line1) - at, "  |  %s%s", which == 3U ? "Wi-Fi, BT" : which == 1U ? "Wi-Fi" : "Bluetooth",
                  off ? " blocked" : "");
     }
-    ui_one_line(ui_label(body, 0, 6, cw, &lv_font_montserrat_12, p.muted, line1),
-                &lv_font_montserrat_12);
+    ui_one_line(ui_label(body, 0, 6, cw, UI_FONT_S, p.muted, line1),
+                UI_FONT_S);
 
     bool in_list = (s_mgr_fid[0] != '\0');
     bool online = rlp_net_is_connected();
@@ -1514,7 +1514,7 @@ void ui_render_app_manage(void) {
         snprintf(line2, sizeof(line2), "Update check failed");
     }
 
-    ui_note(ui_label(body, 0, 24, cw, &lv_font_montserrat_12, line2_col, line2));
+    ui_note(ui_label(body, 0, 24, cw, UI_FONT_S, line2_col, line2));
 
     lv_coord_t y = ui_is_tall() ? 60 : 46;
     ui_btn_accent(body, 0, y, hw, bh, LV_SYMBOL_PLAY " Start", on_home_start, NULL);
@@ -1668,8 +1668,8 @@ void ui_render_files(void) {
     }
 
     const rlp_storage_info_t *st = rlp_storage_get_info();
-    lv_obj_t *pl = ui_label(body, 0, 0, cw, &lv_font_montserrat_12, p.muted, s_fm_dir);
-    ui_one_line(pl, &lv_font_montserrat_12);
+    lv_obj_t *pl = ui_label(body, 0, 0, cw, UI_FONT_S, p.muted, s_fm_dir);
+    ui_one_line(pl, UI_FONT_S);
 
     lv_coord_t nav_y = ch - bh - 6;
     uint8_t per = ui_per_page();
@@ -1731,7 +1731,7 @@ void ui_render_files(void) {
         char pbuf[16];
         snprintf(pbuf, sizeof(pbuf), "%u/%u", (unsigned)(s_fm_pg + 1U), (unsigned)n_pages);
         lv_obj_t *pg = ui_label(body, uw + pw + 2 * UI_GAP, nav_y + (bh - 14) / 2, gw,
-                                &lv_font_montserrat_12, p.muted, pbuf);
+                                UI_FONT_S, p.muted, pbuf);
         lv_obj_set_style_text_align(pg, LV_TEXT_ALIGN_CENTER, 0);
         lv_obj_t *nb = ui_btn_surface(body, uw + pw + gw + 3 * UI_GAP, nav_y, nw, bh, "Next", on_fm_next, NULL);
         if (s_fm_pg + 1U >= n_pages) ui_disable_btn(nb);
@@ -1883,7 +1883,7 @@ void ui_render_file_sheet(void) {
     char sz[16];
     if (s_sel_file.is_dir) snprintf(sz, sizeof(sz), "Folder");
     else fmt_bytes(sz, sizeof(sz), s_sel_file.size);
-    ui_label(body, 0, 26, cw, &lv_font_montserrat_12, p.muted, sz);
+    ui_label(body, 0, 26, cw, UI_FONT_S, p.muted, sz);
 
     lv_coord_t y = 48;
     lv_coord_t hw = (cw - UI_GAP) / 2;

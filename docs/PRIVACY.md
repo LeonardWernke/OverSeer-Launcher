@@ -6,9 +6,9 @@ OverSeer has no account and sends no usage data. This page lists everything that
 
 | What | Default | Change it |
 | :--- | :--- | :--- |
-| Hardware (MAC) address | Made up. Each Wi-Fi network sees another one, and always the same one, so the router knows the board again. A board without saved networks uses a random one | **Settings > Privacy > Private address** |
+| Hardware (MAC) address | Made up. Each Wi-Fi network sees another one, and always the same one, so the router knows the board again. A board without saved networks uses a random one | **Settings > Security > Privacy > Private address** |
 | Device name for the router | None | |
-| Hotspot name | `OverSeer-` and four random characters, not a part of the hardware address | **Settings > Web access > Edit** |
+| Hotspot name | `OverSeer-` and four random characters, not a part of the hardware address | **Settings > Connection > Web access > Edit** |
 | Names of saved networks | Not sent out. The board listens without sending, and joins only a network it hears. Exception: when a network with a hidden name is near and no saved one is found, it asks for the last saved name | |
 
 ## To the internet
@@ -27,8 +27,8 @@ The board calls itself `OverSeer`, without a version. If you use the app list on
 
 - Wi-Fi passwords, the web PIN and the keys are in flash, which is **not encrypted**. Anyone who holds the board can read them.
 - The settings backup holds no Wi-Fi networks. The launcher removes them from backups of older versions at the next start.
-- Logs and the report have no network names and no IP addresses. **Settings > Privacy > Clear logs** deletes them.
-- **Settings > Advanced > Wipe device** erases everything, also the secret that the made-up addresses come from.
+- Logs and the report have no network names and no IP addresses. **Settings > Security > Privacy > Clear logs** deletes them.
+- **Settings > Security > Wipe device** erases everything, also the secret that the made-up addresses come from.
 
 The app monitor sends the picture of a running app over the USB cable, to whoever holds the other end. `scripts/app_screen.py` keeps it on that computer, unless you start it with `--lan`: then it goes through your network, encrypted with the key in the address, to devices that have that address. With **Apps: Touch** on, they can also use the app.
 

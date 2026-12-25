@@ -29,7 +29,7 @@ typedef enum {
     RLP_VIEW_UPDATE_NO_KEY,
     RLP_VIEW_RELEASE_NOTES,
     RLP_VIEW_RELEASES,
-    RLP_VIEW_ADVANCED,
+    RLP_VIEW_GROUP,    /* One page of the settings, see k_rows in ui_cfg.c */
     RLP_VIEW_LOGS,
     RLP_VIEW_SYS_INFO,
     RLP_VIEW_PIN,
@@ -42,10 +42,13 @@ typedef enum {
     RLP_VIEW_VAULT,
     RLP_VIEW_CRASH,
     RLP_VIEW_PEER,
+    RLP_VIEW_SELFTEST,
 } rlp_view_t;
 
 void rlp_app_ui_show_home(void);
 void rlp_app_ui_show_recovery(const char *reason);
+void rlp_app_ui_show_setup(void);      /* What a new owner needs */
+void rlp_app_ui_show_start_menu(void); /* OverSeer, the app or Recovery */
 void rlp_app_ui_show_move_home(uint8_t pct, const char *msg);
 void rlp_app_ui_show_wiping(const char *msg);
 void rlp_app_ui_show_wipe_error(const char *msg);

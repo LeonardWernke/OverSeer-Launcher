@@ -36,6 +36,9 @@ typedef enum {
     RLP_PREF_APP_TOUCH,      /* 1 = the monitor in newly installed apps takes touches from the browser (default 0) */
     RLP_PREF_BOARD,          /* The board that was found, see rlp_board_pack() (default 0 = none yet) */
     RLP_PREF_SD_PINS,        /* Without a screen: SCK, MISO, MOSI, CS of the SD card, one byte each, 0 = no card (default 0) */
+    RLP_PREF_BOOT_CTRL,      /* 1 = BOOT always moves and presses, 0 = it switches the display off (default 0) */
+    RLP_PREF_MSG_TIME,       /* Messages stay: 0 for 3.5 s, 1 for 10 s, 2 until the next touch (default 0) */
+    RLP_PREF_STEADY,         /* 1 = a touch must stay for a moment, for hands that shake (default 0) */
     RLP_PREF_COUNT
 } rlp_pref_t;
 

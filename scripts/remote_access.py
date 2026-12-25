@@ -6,7 +6,7 @@ Runs on a computer in the same network as the board (Python 3.9 or newer, no pac
 the page at http://127.0.0.1:8480. Only this computer can reach that address. A private network
 such as Tailscale then makes it available to your own devices, see docs/REMOTE_ACCESS.md.
 
---cert is the fingerprint on the board's screen under Settings > Web access. The connection is
+--cert is the fingerprint on the board's screen under Settings > Connection > Web access. The connection is
 refused when the board shows another certificate, so nobody in between can read the PIN.
 """
 from __future__ import annotations
@@ -154,7 +154,7 @@ class Handler(BaseHTTPRequestHandler):
 def main() -> int:
     ap = argparse.ArgumentParser(description="Bridge to an OverSeer board for remote access")
     ap.add_argument("--board", required=True, help="IPv4 address of the board")
-    ap.add_argument("--cert", required=True, help="Fingerprint from Settings > Web access")
+    ap.add_argument("--cert", required=True, help="Fingerprint from Settings > Connection > Web access")
     ap.add_argument("--port", type=int, default=8480, help="Port on this computer (default 8480)")
     ap.add_argument("--name", default="", help="Host name of your own reverse proxy or VPN, if it is not *.ts.net")
     a = ap.parse_args()

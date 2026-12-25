@@ -48,7 +48,7 @@ export const FEATURES = [
   { g: "Screen", t: "One firmware", s: "Finds its board by itself: touch chip, panel, light.", state: "new", doc: "HARDWARE_COMPATIBILITY.md#how-the-board-is-found",
     d: ["Eight ESP32 boards share one file, two ESP32-S3 boards another. If the panel does not say what it is, you choose the right picture once.", "The rules are tested on a computer, not on a board yet."] },
   { g: "Screen", t: "Works without touch", s: "Touch, or keyboard and trackball, or just the BOOT button.", state: "new", doc: "HARDWARE_COMPATIBILITY.md#how-the-board-is-controlled",
-    d: ["With touch, the first start asks for four taps in the corners.", "The T-Deck also takes its keyboard and trackball. A board with neither uses BOOT: short for the next button, hold to press.", "Mouse and keyboard of a computer work on every board through the web page."] },
+    d: ["With touch, the first start asks for four taps in the corners.", "The T-Deck also takes its keyboard and trackball. A board with neither uses BOOT: short for the next button, hold and let go to press, hold longer for back.", "Mouse and keyboard of a computer work on every board through the web page."] },
   { g: "Screen", t: "Live screen", s: "Use OverSeer from the browser with mouse and keyboard.", state: "ok", doc: "USER_MANUAL.md#live-screen",
     d: ["Click to tap, drag to move, type into fields. Only what changed is sent.", "Passwords stay black. Some things need a finger on the board, such as allowing unsigned apps."] },
   { g: "Screen", t: "App monitor", s: "See the screen of a finished app over USB. Off by default.", state: "part", doc: "KNOWN_ISSUES.md",
@@ -107,7 +107,7 @@ export const FAQ = [
   ["The port list is empty", "Try another USB cable: many only charge. Most of these boards need the CH340 driver. On Linux your user must be in the group dialout."],
   ["Connecting fails", "Close every other program that uses the port, such as a serial monitor. Then hold BOOT on the board, click Connect again, and release BOOT when it connects."],
   ["Writing stops halfway", "Choose a slower speed under Options, and use another cable or USB socket. Then install again: a half-written board is not damaged."],
-  ["Wrong colors after the install", "On the board: Settings > Advanced > Screen colors. If the picture stays white or black, you probably chose another board type."],
-  ["Touch is off", "Hold BOOT for 3 seconds while OverSeer runs and tap the four corners again."],
+  ["Wrong colors after the install", "On the board: Settings > Screen > Screen colors. If the picture stays white or black, you probably chose another board type."],
+  ["Touch is off", "Hold BOOT for 8 seconds while OverSeer runs and tap the four corners again."],
   ["Can I go back?", "Yes, with the backup from step 1, or with the original firmware of your board. OverSeer changes nothing that cannot be undone."],
 ];

@@ -16,9 +16,9 @@ Plain app images and full-flash images are accepted. From a full-flash image the
 
 ## App data
 
-- An app's data areas are created with the app. **Settings > App space** shows them and can save, restore, clear or resize them.
+- An app's data areas are created with the app. **Settings > Apps > App space** shows them and can save, restore, clear or resize them.
 - **Keep app data** is on by default. Before another app replaces the current one, its data goes to `/overseer/data` on the SD card. When the same app comes back without files of its own, the data is restored. If saving fails, nothing is replaced.
-- **Keep apps on card** is on by default (**Settings > App space** and the web page). Apps installed from a web address or browser upload are also saved to `/firmware` on the card. Replacing a file removes its old `.sig` sidecar. A card error drops the copy and still finishes the install. A new version of an app from the list replaces its file. Another app with the same name gets a number, such as `Name-2.bin`.
+- **Keep apps on card** is on by default (**Settings > Apps > App space** and the web page). Apps installed from a web address or browser upload are also saved to `/firmware` on the card. Replacing a file removes its old `.sig` sidecar. A card error drops the copy and still finishes the install. A new version of an app from the list replaces its file. Another app with the same name gets a number, such as `Name-2.bin`.
 - Each app saved or installed from `/firmware` gets a small `<file>.src` sidecar with its name, source, version, date and app id. Switching back from **My apps** restores the app's name, update info and saved data. If the sidecar's app id matches the image, saved data wins over shipped data. Deleting a file in **My apps** also deletes its `.src` and `.sig`.
 - A launcher update uses the same space, so it removes the installed app. Its data is saved first in the same way. The app itself stays as a file in `/firmware`; if there is none, OverSeer writes `<name>-kept.bin` from the installed app. After the update it installs that file again. This needs an SD card and version 2.4.0 or newer before the update.
 - **Without data** installs only the app. Use it when an app does not fit with its data files.
@@ -52,7 +52,7 @@ There is no software back button: OverSeer does not run while an app runs, so on
 
 ## Signed and unsigned apps
 
-An SD file with a valid `.sig` next to it always installs. A bad signature is always refused. Everything else needs **Settings > Unsigned apps**, which is off by default and can only be changed at the screen.
+An SD file with a valid `.sig` next to it always installs. A bad signature is always refused. Everything else needs **Settings > Security > Unsigned apps**, which is off by default and can only be changed at the screen.
 
 > **Risk:** an app has full access to the board. It can read stored Wi-Fi passwords and change launcher settings and keys. The LauncherHub list is not checked by this project and includes Wi-Fi attack tools. Use only what you trust, and only on networks and devices you own or may test.
 

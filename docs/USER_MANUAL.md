@@ -2,8 +2,8 @@
 
 ## First start
 
-1. Power the board over USB. If no calibration is stored, tap the four corners. On a board without touch, press **BOOT** shortly to go to the next button and hold it to press.
-2. **Settings > Wi-Fi > Scan**, pick a network, enter the password, **Join**. Four networks are remembered.
+1. Power the board over USB. If no calibration is stored, tap the four corners. On a board without touch, press **BOOT** shortly to go to the next button, and hold it for a second and let go to press.
+2. **Settings > Connection > Wi-Fi > Scan**, pick a network, enter the password, **Join**. Four networks are remembered.
 3. **Get apps**, or put `.bin` files into `/firmware` on a FAT32 card and open **My apps**.
 
 ## Screens
@@ -12,8 +12,11 @@
 - **My apps:** files in `/firmware`. Tap the play button to switch to an app at once, or tap the row for details and **Install**. Tap **Rescan** after changing the card. If the installed app has no file on the card, switching asks for a second tap.
 - **Get apps:** on the `ESP32-2432S024R`, it opens on **Picks** (apps with a build for this board, not checked). The order button cycles **Picks**, **Popular**, **Name**, **New** for the LauncherHub list. **Install** writes to flash, **Save** keeps the file on the card, The arrows beside the version choose another one. **More** shows the full description, size, file name and project page.
 - **Files:** browse the card. **Edit** beside a folder, or a tap on a file, offers copy, move, rename and delete, and for a file [**Encrypt**](#encrypted-files). To paste, open the target folder and tap **Paste**.
-- **Settings:** Wi-Fi, Web access, Display, Clock, Lock screen, Start-up, App space, Unsigned apps, Launcher update, Advanced.
-- **Upright:** **Settings > Display > Upright** turns the picture by 90 degrees. **Flip** turns it upside down. You do not need to calibrate again.
+- **Settings:** six groups. **Connection** (Wi-Fi, web, remote access, other board), **Screen** (accessibility, display, clock), **Apps** (space, permissions), **Start-up** (autostart, RESET, recovery, first setup), **Security** (lock, vault, privacy, erase), **System** (update, backup, self-test, logs).
+- **BOOT button:** works on every screen, so a broken touch panel does not lock you out. Hold it for one second: a frame shows what is selected. Then: short press = next, hold and let go = press, hold for 2.5 seconds = back. The frame turns thick when letting go will press. A finger on the screen removes it, and a short press of BOOT is the off switch of the display again. In Recovery the frame is always there.
+- **Settings > Screen > Accessibility:** large buttons and text, high contrast, how long messages stay (this also gives more time for a second tap), **Touch: Steady** for hands that shake, and **BOOT button: Control**, which keeps the frame all the time.
+- **Settings > System > Self-test:** shows the colors, writes to the SD card, looks for Wi-Fi networks, and tests the light and the touch screen in five places.
+- **Upright:** **Settings > Screen > Display > Upright** turns the picture by 90 degrees. **Flip** turns it upside down. You do not need to calibrate again.
 
 Red buttons need a second tap.
 
@@ -25,11 +28,11 @@ Tap the app on Home to see its version, check for updates, choose another versio
 
 ## Clock
 
-Tap the time on Home, or open **Settings > Clock**. The arrows choose the time zone. The last button switches between 24 and 12 hours. The board has no clock battery, so it needs Wi-Fi to get the time after a power cut. The screen stays on while the clock is open.
+Tap the time on Home, or open **Settings > Screen > Clock**. The arrows choose the time zone. The last button switches between 24 and 12 hours. The board has no clock battery, so it needs Wi-Fi to get the time after a power cut. The screen stays on while the clock is open.
 
 ## Start-up
 
-**Settings > Start-up** can start the installed app a few seconds after power-on. Any touch stops the countdown.
+**Settings > Start-up > Autostart, RESET** can start the installed app a few seconds after power-on. Any touch stops the countdown.
 
 **RESET button** on the same screen chooses what RESET and power-on do while an app runs:
 
@@ -41,25 +44,25 @@ This needs bootloader version 5, flashed once over USB. An app that keeps crashi
 ## Apps on their side or upside down
 
 - **Size fix, automatic:** some apps turn the picture but keep the upright size, so it is cropped and on its side. OverSeer finds that in the program and corrects it during the install. Install the app again if it was installed before.
-- **Settings > Advanced > Start animation:** off starts OverSeer without the eye. On plays it after power-on, RESET and at the first start.
-- **Settings > Advanced > Display boost:** **Auto** finds the fastest safe speed of the display at each start, **Off** uses the standard speed. A change counts from the next start, and switching it tests the display again. **System info** shows what it reached. If the picture flickers or shows wrong pixels, choose **Off**. Apps are not affected.
-- **Settings > Advanced > Idle screen:** a dim eye or a dark screen when the display sleeps.
-- **Settings > Advanced > Apps: Wi-Fi** and **Apps: Bluetooth:** block a radio for apps you install from then on. Install an app again to change it.
-- **Settings > Advanced > Apps: LED light:** **Blocked** keeps the coloured light off in every app, from its next start. If RESET stays in the app, a RESET gives the light back to the app until you start it from OverSeer again.
-- **Settings > Advanced > Turn new apps:** turns the picture of every app you install from then on by 180 degrees. Touch does not turn with it; calibrate it in the app if the app can do that.
+- **Settings > Start-up > Start animation:** off starts OverSeer without the eye. On plays it after power-on, RESET and at the first start.
+- **Settings > Screen > Display boost:** **Auto** finds the fastest safe speed of the display at each start, **Off** uses the standard speed. A change counts from the next start, and switching it tests the display again. **System info** shows what it reached. If the picture flickers or shows wrong pixels, choose **Off**. Apps are not affected.
+- **Settings > Screen > Idle screen:** a dim eye or a dark screen when the display sleeps.
+- **Settings > Apps > Apps: Wi-Fi** and **Apps: Bluetooth:** block a radio for apps you install from then on. Install an app again to change it.
+- **Settings > Apps > Apps: LED light:** **Blocked** keeps the coloured light off in every app, from its next start. If RESET stays in the app, a RESET gives the light back to the app until you start it from OverSeer again.
+- **Settings > Apps > Turn new apps:** turns the picture of every app you install from then on by 180 degrees. Touch does not turn with it; calibrate it in the app if the app can do that.
 
 ## Lock
 
-**Settings > Lock screen** (also **Settings > Advanced > Lock, self-destruct**) asks for a code of 6 to 12 digits first. The same code locks, opens and erases the board. Nobody can read it again, so keep it safe.
+**Settings > Security > Lock, self-destruct** (also **Settings > Security > Lock, self-destruct**) asks for a code of 6 to 12 digits first. The same code locks, opens and erases the board. Nobody can read it again, so keep it safe.
 
 The screen asks for the code once. It then counts for five minutes from the last use, until the display goes dark or the board locks. **Erase now**, **Remove code** and unlocking always ask.
 
-- **Lock when dark:** locks the screen when the display goes dark: after the sleep time in **Settings > Display**, or at once after a short press of **BOOT**. The web page goes on behind its PIN and shows **Unlock the screen** under **System**. RESET does not open it.
+- **Lock when dark:** locks the screen when the display goes dark: after the sleep time in **Settings > Screen > Display**, or at once after a short press of **BOOT**. The web page goes on behind its PIN and shows **Unlock the screen** under **System**. RESET does not open it.
 
 - **Lock now** at the screen, or **System > Lock this board** on the web page. The board then shows only a lock screen, and the web page only **Unlock** and, if allowed, **Erase this board**. No app starts.
 - **It stays locked** after RESET and after a power cut, in safe mode and in Recovery too, until the code is entered at the board or on the web page. On the web page you need the PIN as well.
 - **Lock at every start:** every start of OverSeer asks for the code, also when you come back from an app. RESET then always goes to OverSeer; **Stay in app** cannot be chosen.
-- While it is locked, holding BOOT for 3 s still starts the touch calibration, so a wrong calibration cannot lock you out.
+- While it is locked, holding BOOT for 8 s still starts the touch calibration, so a wrong calibration cannot lock you out.
 - **If you forget the code**, only a USB flash that erases the whole chip helps. Everything on the board is lost then, not the SD card.
 
 What it cannot do:
@@ -69,7 +72,7 @@ What it cannot do:
 
 ## Self-destruct
 
-**Settings > Advanced > Lock, self-destruct** also erases the settings, Wi-Fi passwords, keys, the installed app with its data, and three folders on the SD card with **everything in them**, also files you put there yourself: `/overseer` (saved app data), `/firmware` (your apps) and `/launcher` (launcher copies). The launcher stays, so the board starts like a new one. **There is no way back.** Everything is off until you set a code at the screen.
+**Settings > Security > Lock, self-destruct** also erases the settings, Wi-Fi passwords, keys, the installed app with its data, and three folders on the SD card with **everything in them**, also files you put there yourself: `/overseer` (saved app data), `/firmware` (your apps) and `/launcher` (launcher copies). The launcher stays, so the board starts like a new one. **There is no way back.** Everything is off until you set a code at the screen.
 
 - **Web page may erase:** the System tab then has a button that asks for the code and the word ERASE.
 - **Red herring:** while the board erases, the screen shows an update being installed.
@@ -95,7 +98,7 @@ What it cannot do:
 ## Secrets vault
 Without the vault, saved passwords are readable in the board's memory, for anyone with a USB cable and for every installed app. The vault encrypts them with a passphrase: Wi-Fi networks, hotspot, web PIN, GitHub token and the keys of the board. It is off until you turn it on. Tested on one board: turning it on and off, a restart, a wrong and the right passphrase. The rest is checked on the PC.
 
-**Turn on:** **Settings > Advanced > Secrets vault > Turn on**.
+**Turn on:** **Settings > Security > Secrets vault > Turn on**.
 
 1. If the SD card has saved app settings, OverSeer offers to delete them: they are not encrypted and may hold passwords.
 2. The board shows **six random words**. Write them down on paper, then tap **Use** and type them in. **Others** shows new words. **My own** lets you choose: five or more random words, at least 16 characters, not only digits, not the code of the lock.
@@ -124,7 +127,7 @@ The vault must be on and open. In **Files**, tap a file, then **Encrypt**. It be
 - **On a PC:** `python scripts/open_files.py photo.jpg.enc` asks for the code and writes the readable file beside it.
 - **On another board, or after a reset:** **Key for files > Enter a code**, before you encrypt anything there.
 - **Before you turn the vault off,** decrypt your files or keep the code. The key is deleted with the vault.
-- **Saved app data** is encrypted by itself while the vault is on. The name holds a mark of the key, so copies made with another key stay. After turning the vault off, the board cannot open them: turn it on again and enter the old key at **Key for files > Enter a code**, then use **Settings > App space > Restore data**.
+- **Saved app data** is encrypted by itself while the vault is on. The name holds a mark of the key, so copies made with another key stay. After turning the vault off, the board cannot open them: turn it on again and enter the old key at **Key for files > Enter a code**, then use **Settings > Apps > App space > Restore data**.
 - Names, folders and sizes stay readable, and so does what apps write themselves. Apps cannot open encrypted files.
 - A file that was readable on the card before can perhaps be recovered with special tools. That is how cards work.
 
@@ -134,7 +137,7 @@ The words come from the [EFF short word list](https://www.eff.org/dice) (CC BY 3
 
 ## Web access
 
-1. **Settings > Web access**: choose **Wi-Fi** or **Hotspot**. The screen shows the address, the PIN and the certificate fingerprint. For the hotspot it also shows the network name and password. **Edit** changes them, makes a new random password, or hides the name. If the hotspot is on, it starts again and your devices have to join again. The web page has the same settings on its **Wi-Fi** tab.
+1. **Settings > Connection > Web access**: choose **Wi-Fi** or **Hotspot**. The screen shows the address, the PIN and the certificate fingerprint. For the hotspot it also shows the network name and password. **Edit** changes them, makes a new random password, or hides the name. If the hotspot is on, it starts again and your devices have to join again. The web page has the same settings on its **Wi-Fi** tab.
 2. Open the address. The browser warns because the board made its own certificate. Compare the fingerprint with the screen, then continue.
 3. Enter the PIN. The page stays signed in while it is open, for up to 8 hours, and for 30 minutes after you close or leave it. Starting an app or restarting the board from the page does not sign you out. Five wrong PINs lock your device out for a minute, longer after each further one. Many wrong ones from several devices lock everybody out.
 
@@ -144,14 +147,14 @@ The page can install apps, manage SD files, edit small text files, join Wi-Fi, c
 
 The **Screen** tab shows what is on the board's screen, and you can use it with mouse and keyboard: click to tap, drag to move, and type into a text field you clicked. Enter confirms, Escape goes back.
 
-- **Settings > Advanced > Web: Live screen** at the board switches between **Control**, **View** and **Off**. The web page cannot change that.
+- **Settings > Connection > Live screen** at the board switches between **Control**, **View** and **Off**. The web page cannot change that.
 - Some things only work with a finger on the board: allowing unsigned apps, update keys, **Wipe device**, calibration, everything under **Lock, self-destruct**, and restoring a launcher copy.
 - While a password is being typed, and on the self-destruct screens, the picture is black.
 - While an app runs, the same card shows **the screen of the app**, if the app has the [monitor](#app-monitor-the-screen-of-any-app-over-usb) and the board is on the USB cable of this computer. The page changes between the two by itself. **Full screen** and **Save picture** work for both.
 
 ### Privacy
 
-**Settings > Privacy** has the made-up hardware address, the clock from the internet, and **Clear logs**. [docs/PRIVACY.md](PRIVACY.md) lists what leaves the board.
+**Settings > Security > Privacy** has the made-up hardware address, the clock from the internet, and **Clear logs**. [docs/PRIVACY.md](PRIVACY.md) lists what leaves the board.
 
 ### From outside your home
 
@@ -159,7 +162,7 @@ The board can join your private network with WireGuard, call a relay of your own
 
 ### Another board
 
-**Settings > Other board** sends files to another OverSeer board, and shows its screen so that you can use it from here. **BOOT** ends the picture. See [docs/REMOTE_ACCESS.md](REMOTE_ACCESS.md#from-one-board-to-another).
+**Settings > Connection > Other board** sends files to another OverSeer board, and shows its screen so that you can use it from here. **BOOT** ends the picture. See [docs/REMOTE_ACCESS.md](REMOTE_ACCESS.md#from-one-board-to-another).
 
 ### Search
 
@@ -180,7 +183,7 @@ An app has the whole chip to itself, so OverSeer cannot run at the same time and
 
 New, off by default, and tried with two apps so far. Only for the `ESP32-2432S024R`.
 
-1. Set **Settings > Advanced > Apps: Monitor** to **USB**, or switch on **Monitor in new apps** on the web page.
+1. Set **Settings > Apps > Apps: Monitor** to **USB**, or switch on **Monitor in new apps** on the web page.
 2. Install the app, or install it again. The monitor is added during the install; apps that are already there stay as they are.
 3. Connect the board to the computer with a USB cable and press **Start** on the web page. The browser asks for the USB port once: choose **USB Serial**. The **Screen** tab then shows the app, also after the app restarts. If you close that question, the app starts without a picture.
 4. Other ways, for an app that runs already:
@@ -194,7 +197,7 @@ If an app does not start with the monitor, press RESET, switch it off and instal
 
 #### Touch in the browser
 
-New, off by default. Set **Settings > Advanced > Apps: Touch** to **Browser**, or switch on **Touch in the browser** on the web page, together with the monitor. Then install the app, or install it again. The page says **Tap the picture to use the app** if the app has it. Tap, hold and drag as on the board. Over Wi-Fi a tap takes a little longer. Everybody who sees the picture can then use the app, too. If the app does not react, it reads the touch chip in a way that the monitor cannot answer: see [Known issues](KNOWN_ISSUES.md). If taps land in the wrong place, run **Calibrate touch** and install the app again.
+New, off by default. Set **Settings > Apps > Apps: Touch** to **Browser**, or switch on **Touch in the browser** on the web page, together with the monitor. Then install the app, or install it again. The page says **Tap the picture to use the app** if the app has it. Tap, hold and drag as on the board. Over Wi-Fi a tap takes a little longer. Everybody who sees the picture can then use the app, too. If the app does not react, it reads the touch chip in a way that the monitor cannot answer: see [Known issues](KNOWN_ISSUES.md). If taps land in the wrong place, run **Calibrate touch** and install the app again.
 
 #### The same over Wi-Fi
 
@@ -212,10 +215,10 @@ The app must be in a network itself. While it scans or changes the channel, the 
 
 An update needs the space of the installed app. With an SD card, OverSeer keeps the app on the card and installs it again, with its data, when the update is done. Without a card, the app is removed; **Update ready** says so first. If unsigned apps are off, install an unsigned app again yourself from **My apps**. The first update to 2.4.0 or newer still removes the app, because the old version does not know this yet.
 
-Set the source under **Advanced > Update source**, then use **Launcher update**. With an approved key, only releases signed with it install, see [KEY_PROVISIONING.md](KEY_PROVISIONING.md). Without a key, the board shows a warning first: it cannot tell who made the file, and a fake one could read your saved passwords. **Install anyway** continues. That works only at the board. The new version runs once on trial and copies itself home when healthy; otherwise the old one returns.
+Set the source under **Settings > System > Update source**, then use **Launcher update**. With an approved key, only releases signed with it install, see [KEY_PROVISIONING.md](KEY_PROVISIONING.md). Without a key, the board shows a warning first: it cannot tell who made the file, and a fake one could read your saved passwords. **Install anyway** continues. That works only at the board. The new version runs once on trial and copies itself home when healthy; otherwise the old one returns.
 
 ## Backup of the settings
-**Settings > Advanced > Save/restore cfg**, only at the board:
+**Settings > System > Backup**, only at the board:
 
 - **Back up all to SD card** saves all settings in the encrypted file `/overseer/settings.bak`: Wi-Fi networks, hotspot, web PIN, token, keys, the lock with its code, and the vault. Installed apps and their data are not in it. There is one backup; a new one replaces it.
 - **Write the code down.** With the vault on it is the code from **Key for files**. With the vault off each backup has a new code, which is shown **only once**. Nobody can open the backup without it.
@@ -226,11 +229,11 @@ Set the source under **Advanced > Update source**, then use **Launcher update**.
 
 ## When something is wrong
 
-- **Colors are wrong** (like a photo negative, or red and blue changed over): tap **Settings > Advanced > Screen colors** until they are right.
-- **Touch is off:** hold **BOOT** for 3 seconds while the launcher runs to calibrate.
-- **The launcher does not start well:** press **RESET**, release it, then press **BOOT** while the eye shows. This opens **Recovery**, which offers rollback and the launcher backup from the SD card (`/launcher`). Without the start animation, hold BOOT right after you release RESET. Never hold BOOT while you press RESET or connect the power: that starts the chip's USB download mode, and the screen stays dark until the next RESET.
-- **OverSeer crashed:** Home says so at the next start. **Settings > Advanced > Last crash** shows the reason, and the SD card has a list in `/overseer/crash.txt`. If you report a problem, send this text: it holds no passwords.
-- **The SD card does not work, or shows strange names:** **Settings > Advanced > Format SD card**. This erases **everything** on the card and cannot be undone. Tap twice; a large card takes up to a minute. It works only at the board, not from the web page.
+- **Colors are wrong** (like a photo negative, or red and blue changed over): tap **Settings > Screen > Screen colors** until they are right.
+- **Touch is off:** hold **BOOT** for 8 seconds while the launcher runs to calibrate. Until then, BOOT alone can control every screen: hold it for one second.
+- **The launcher does not start well:** press **RESET**, release it, then press **BOOT** while the eye shows. This opens the **Start menu**: OverSeer, the installed app, or **Recovery**, which offers rollback and the launcher backup from the SD card (`/launcher`). Without the start animation, hold BOOT right after you release RESET. Never hold BOOT while you press RESET or connect the power: that starts the chip's USB download mode, and the screen stays dark until the next RESET.
+- **OverSeer crashed:** Home says so at the next start. **Settings > System > Last crash** shows the reason, and the SD card has a list in `/overseer/crash.txt`. If you report a problem, send this text: it holds no passwords.
+- **The SD card does not work, or shows strange names:** **Settings > Security > Format SD card**. This erases **everything** on the card and cannot be undone. Tap twice; a large card takes up to a minute. It works only at the board, not from the web page.
 - **Recovery says `The settings cannot be read`:** try **Restart** first. **Erase settings** deletes all settings, saved networks, the vault and the lock code. Apps stay.
 - **"SD card needed" after RESET:** a large app is in flash and OverSeer is on the card. Insert the card, or press **BOOT** to start the app again.
-- **Wipe device** (Advanced) erases settings, Wi-Fi, keys, the launcher's files, and the installed app with its data. The launcher and the SD card stay.
+- **Wipe device** (Security) erases settings, Wi-Fi, keys, the launcher's files, and the installed app with its data. The launcher and the SD card stay.

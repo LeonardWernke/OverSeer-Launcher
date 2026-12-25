@@ -580,6 +580,9 @@ static esp_err_t h_status(httpd_req_t *req) {
     cJSON_AddBoolToObject(root, "swap", RLP_BOARD_TUNED);
     cJSON_AddBoolToObject(root, "privateMac", rlp_pref_get(RLP_PREF_PRIVATE_MAC) != 0U);
     cJSON_AddBoolToObject(root, "autoClock", rlp_pref_get(RLP_PREF_AUTO_CLOCK) != 0U);
+    cJSON_AddBoolToObject(root, "bootCtrl", rlp_pref_get(RLP_PREF_BOOT_CTRL) != 0U);
+    cJSON_AddBoolToObject(root, "steady", rlp_pref_get(RLP_PREF_STEADY) != 0U);
+    cJSON_AddNumberToObject(root, "msgTime", rlp_pref_get(RLP_PREF_MSG_TIME));
     cJSON_AddBoolToObject(root, "startEye", rlp_pref_get(RLP_PREF_START_EYE) != 0U);
     cJSON_AddBoolToObject(root, "appWifi", rlp_pref_get(RLP_PREF_APP_WIFI) != 0U);
     cJSON_AddBoolToObject(root, "appBt", rlp_pref_get(RLP_PREF_APP_BT) != 0U);
@@ -1076,6 +1079,7 @@ static esp_err_t h_settings(httpd_req_t *req) {
     static const struct { const char *key; rlp_pref_t pref; } kFlags[] = {
         { "keepApps", RLP_PREF_KEEP_APPS }, { "startEye", RLP_PREF_START_EYE },
         { "appWifi", RLP_PREF_APP_WIFI }, { "appBt", RLP_PREF_APP_BT },
+        { "bootCtrl", RLP_PREF_BOOT_CTRL }, { "steady", RLP_PREF_STEADY },
         { "appLed", RLP_PREF_APP_LED }, { "appTouch", RLP_PREF_APP_TOUCH },
     };
     for (size_t i = 0; i < sizeof(kFlags) / sizeof(kFlags[0]); ++i) {
@@ -1087,6 +1091,11 @@ static esp_err_t h_settings(httpd_req_t *req) {
     it = cJSON_GetObjectItem(root, "autoStart");
     if (it && cJSON_IsNumber(it) && it->valuedouble >= 0 && it->valuedouble <= 60) {
         rlp_pref_set(RLP_PREF_AUTOSTART, (uint32_t)it->valuedouble);
+        refresh_ui = true;
+    }
+    it = cJSON_GetObjectItem(root, "msgTime");
+    if (it && cJSON_IsNumber(it) && it->valuedouble >= 0 && it->valuedouble <= 2) {
+        rlp_pref_set(RLP_PREF_MSG_TIME, (uint32_t)it->valuedouble);
         refresh_ui = true;
     }
     it = cJSON_GetObjectItem(root, "appMon");
@@ -2135,7 +2144,7 @@ static esp_err_t h_screen(httpd_req_t *req) {
     if (!require_auth(req, false)) return ESP_OK;
     const uint32_t mode = rlp_pref_get(RLP_PREF_LIVE);
     if (mode == RLP_LIVE_OFF) {
-        send_json(req, "{\"ok\":false,\"msg\":\"Off. Turn it on at the board: Settings > Advanced > Web: Live screen\"}", 403);
+        send_json(req, "{\"ok\":false,\"msg\":\"Off. Turn it on at the board: Settings > Connection > Live screen\"}", 403);
         return ESP_OK;
     }
     char q[16] = {0};

@@ -29,6 +29,7 @@
 #define UI_DANGER_BG  0x991B1BU
 #define UI_DANGER_FG  0xFFFFFFU
 #define UI_WHITE      0xFFFFFFU
+#define UI_FONT_S     (ui_is_big() ? &lv_font_montserrat_14 : &lv_font_montserrat_12) /* Large buttons bring large text */
 
 typedef struct {
     const char *name;
@@ -128,6 +129,8 @@ void                ui_disarm_confirm(void);
 bool                ui_confirm_tap(lv_event_t *e, uint32_t orig_bg, uint32_t orig_fg,
                                    const char *confirm_txt, const char *toast_msg);
 void                ui_note_activity(void);
+void                ui_sleep_now(void);
+void                ui_calibrate_soon(void);
 void                ui_apply_display_cfg(void);
 void                ui_autostart_cancel(void);
 void                ui_update_hdr_wifi(void);
@@ -222,7 +225,14 @@ void ui_render_update_prompt(void);
 void ui_render_update_no_key(void);
 void ui_render_release_notes(void);
 void ui_render_releases(void);
-void ui_render_advanced(void);
+/* Pages of the settings */
+enum { UI_GROUP_CONNECTION = 0, UI_GROUP_SCREEN, UI_GROUP_APPS, UI_GROUP_START, UI_GROUP_SECURITY, UI_GROUP_SYSTEM,
+       UI_GROUP_HUB, /* So many are on the first page */
+       UI_GROUP_ACCESS = UI_GROUP_HUB, UI_GROUP_REMOTE, UI_GROUP_SETUP, UI_GROUP_START_MENU, UI_GROUP_COUNT };
+void ui_open_group(uint8_t group);
+bool ui_group_back(void);
+void ui_render_group(void);
+void ui_render_selftest(void);
 void ui_render_logs(void);
 void ui_render_sys_info(void);
 void ui_render_pin(void);

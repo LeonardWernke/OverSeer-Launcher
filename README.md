@@ -39,8 +39,8 @@ Made for the **Sunton `ESP32-2432S024R`** (2.4" "CYD", 4 MB flash). Nine more bo
 
 1. Open the [web installer](https://leonardwernke.github.io/OverSeer-Launcher/) in Chrome or Edge and plug in the board. **A clean install erases the board**, not the SD card. Keep the backup option on.
 2. On the board, tap the four corners if it asks for calibration.
-3. **Settings > Wi-Fi > Scan**, pick your network, enter the password, tap **Join**.
-4. **Settings > Unsigned apps**, if you want apps from the list. Read the warning below first.
+3. **Settings > Connection > Wi-Fi > Scan**, pick your network, enter the password, tap **Join**.
+4. **Settings > Security > Unsigned apps**, if you want apps from the list. Read the warning below first.
 5. **Get apps**, choose one, tap **Install**, then **Start** on Home.
 
 An SD card (FAT32) is optional, but app data can only be kept with one. If the board runs RL Phantom 2.4, use `scripts/migrate_layout.py` instead: it makes a backup and keeps the settings.

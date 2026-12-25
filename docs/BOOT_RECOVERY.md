@@ -15,9 +15,9 @@
    - Critical failure on `PENDING_VERIFY` triggers immediate automatic rollback.
 10. `rlp_gh_init()`, `rlp_web_init_pin()`
 11. Mode decision:
-    - **`RECOVERY`:** `BOOT` held right after the start or pressed during the eye animation, critical health gate fail, or `consecutive_fails >= 3`. Wi-Fi, GitHub, and Web UI stay OFF; saves `/storage/diag_last.txt`.
+    - **`RECOVERY`:** `BOOT` held right after the start, chosen in the start menu (`BOOT` during the eye animation: OverSeer, the app or Recovery), critical health gate fail, or `consecutive_fails >= 3`. Wi-Fi, GitHub, and Web UI stay OFF; saves `/storage/diag_last.txt`.
     - **`SAFE_MODE`:** `safe_mode_requested` or `consecutive_fails == 2`. Minimum core UI/diagnostics/repair only; Wi-Fi, GitHub, and Web UI stay OFF.
-    - **`RUNNING`:** starts Wi-Fi (exponential backoff), non-forcing GitHub checker, marks OTA valid & commits `ota_txn`, clears `consecutive_fails=0`, plays the skippable eye boot animation after power-on, RESET and at the first start (`rlp_ui_boot_finish()`, can be switched off), runs 4-corner calibration only if no usable calibration is saved in NVS (hold `BOOT` for 3 s while running to recalibrate; a new press during calibration skips), starts dashboard & PIN-protected Web UI.
+    - **`RUNNING`:** starts Wi-Fi (exponential backoff), non-forcing GitHub checker, marks OTA valid & commits `ota_txn`, clears `consecutive_fails=0`, plays the skippable eye boot animation after power-on, RESET and at the first start (`rlp_ui_boot_finish()`, can be switched off), runs 4-corner calibration only if no usable calibration is saved in NVS (hold `BOOT` for 8 s while running to recalibrate; a new press during calibration skips), starts dashboard & PIN-protected Web UI.
 
 ## Crash-reset filtering (`rlp_sys_is_crash_reset`)
 - **Counts as failure:** `ESP_RST_PANIC`, `ESP_RST_INT_WDT`, `ESP_RST_TASK_WDT`, `ESP_RST_WDT`.

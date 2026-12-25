@@ -25,11 +25,11 @@
    - `RLP_SIG_REVOKED_KEY` blocks updates signed by keys listed in NVS `rlp_keys/revoked` (note: no UI/API exists yet to populate that list at runtime; see [KEY_PROVISIONING.md](KEY_PROVISIONING.md)).
 2. **Protected Key Provisioning & Trust-Reset Protection:**
    - Web UI `POST /api/pubkey` validates P-256 curve strictly, blocks revoked keys, blocks duplicate active keys, and writes atomically via `/storage/pending_pub.tmp` -> `pending_pub.pem`.
-   - Active `/storage/release_pub.pem` can **only** be replaced via physical LCD **Approve** under **Settings > Launcher update**.
+   - Active `/storage/release_pub.pem` can **only** be replaced via physical LCD **Approve** under **Settings > System > Launcher update**.
    - Approval performs a non-destructive backup swap (`release_pub.pem` -> `release_pub.bak` first); `rlp_crypto_recover_key_files()` restores `release_pub.bak` if power fails mid-swap.
    - Normal OTA firmware updates never modify `/storage/release_pub.pem`.
 3. **Web UI Authorization & Headers:**
-   - Per-boot random 6-digit Admin PIN (`rlp_vault_fill_random()`), or optional custom PIN of 6 to 12 digits in `rlp_sec/web_pin`, displayed only on the physical LCD (**Settings > Web access**). The PIN is **never** printed on serial/UART0, persisted to `boot.log`, or returned by any API.
+   - Per-boot random 6-digit Admin PIN (`rlp_vault_fill_random()`), or optional custom PIN of 6 to 12 digits in `rlp_sec/web_pin`, displayed only on the physical LCD (**Settings > Connection > Web access**). The PIN is **never** printed on serial/UART0, persisted to `boot.log`, or returned by any API.
    - `POST /api/auth` issues 128-bit random `token` + `csrf` (`1800 s` TTL, max 2 sessions, constant-time compare).
    - Rate limiter locks `POST /api/auth` (`HTTP 429`) for one IP address for `60 s` after its fifth wrong PIN in a row, and twice as long after each further one, up to an hour (8 addresses, in RAM). From the 20th wrong PIN of all addresses together, everybody waits in the same way. That count is kept in NVS, so after a reboot the wait starts again. More addresses give at most 48 tries on the first day and 24 on each further one.
    - Sensitive `GET`s (`/api/logs`, `/api/diag`, `/api/files`, `/api/wifi`, `/api/gh/releases`) require `X-RLP-Token`; ALL state-changing `POST`s require both `X-RLP-Token` and `X-RLP-CSRF`.
@@ -40,7 +40,7 @@
 4. **Stored Credentials & Physical Wipe:**
    - Optional GitHub PAT and custom Web PIN live in isolated NVS namespace `rlp_sec` (write-only, omitted from backups/logs/API).
    - Wi-Fi driver storage is forced to `WIFI_STORAGE_RAM`, and any legacy `nvs.net80211` namespace is erased once before `esp_wifi_init()`.
-   - **Wipe device** exists **only** on the physical LCD (**Settings > Advanced**, two-tap confirmation, never exposed in the Web UI). It refuses during a firmware download, erases and verifies `nvs`, `seerfs` and the app space (installed app and its data), leaves `otadata`, the launcher slot, `phy_init`, and the SD card untouched, and restarts.
+   - **Wipe device** exists **only** on the physical LCD (**Settings > Security**, two-tap confirmation, never exposed in the Web UI). It refuses during a firmware download, erases and verifies `nvs`, `seerfs` and the app space (installed app and its data), leaves `otadata`, the launcher slot, `phy_init`, and the SD card untouched, and restarts.
    - **Self-destruct** (`destruct.c`) is off until a code is set at the screen. The code is stored as salted PBKDF2-HMAC-SHA256 (4096 rounds). Each try is saved to flash before it is checked, so a power cut gives no extra tries; after five wrong ones it locks for 60 s, doubling up to an hour.
    - `POST /api/destruct` needs a session, the CSRF token and the code, and `fire` also needs **Web page may erase**, which only the screen can set. The web server cannot start the wipe itself: it sets a request that the UI task carries out.
    - **Lock:** a flag in the same record. `lock` over the web needs a session and the CSRF token but no code; `unlock` needs the code too and counts wrong tries in the same way. While the board is locked, every other request of the web page is refused at one place (`require_auth()`), `ui_open_view()` opens nothing but the lock screen, and `rlp_update_start_other_slot()` refuses to start an app. The flag is read before the first screen in every start mode.

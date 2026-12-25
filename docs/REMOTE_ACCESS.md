@@ -50,8 +50,8 @@ The board calls a relay on the internet and stays connected. Your browser calls 
 
 A board can send files to another OverSeer board and, if it has a screen, show and control the other one's screen. At home this works without anything else. From outside, both boards need the tunnel to the same server.
 
-1. On the board you hold: **Settings > Other board**, or **Files > Another board** on its web page. Enter the address of the other board.
-2. Compare the fingerprint with the one on the other board, **Settings > Web access**. The board remembers it. If another certificate shows up later, it warns.
+1. On the board you hold: **Settings > Connection > Other board**, or **Files > Another board** on its web page. Enter the address of the other board.
+2. Compare the fingerprint with the one on the other board, **Settings > Connection > Web access**. The board remembers it. If another certificate shows up later, it warns.
 3. Enter the PIN of the other board. It is not saved.
 4. **Choose a file to send**, or **Show its screen**. Touch works as on the other board. **BOOT** ends the picture.
 
@@ -72,7 +72,7 @@ your phone or laptop --(private network)--> computer at home --(HTTPS, checked c
 
 ### Set up
 
-1. On the board, open **Settings > Web access**. Note the address and the `Cert` line. Set your own PIN under **Settings > Advanced > Web PIN**, because the random one changes with every restart. In the router, give the board a fixed address.
+1. On the board, open **Settings > Connection > Web access**. Note the address and the `Cert` line. Set your own PIN under **Settings > Connection > Web PIN**, because the random one changes with every restart. In the router, give the board a fixed address.
 2. On the computer at home, start the bridge:
 
    ```text

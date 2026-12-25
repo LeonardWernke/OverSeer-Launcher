@@ -39,7 +39,7 @@ Keep at least two **encrypted offline backups** of `release_priv.pem` (for examp
 1. Connect your PC or phone to the same Wi-Fi network as the board.
 2. Open `https://<device-ip>/` (shown on the LCD **Web access** screen and Home footer).
 3. Your browser warns about the self-signed certificate. Compare the browser certificate fingerprint with **`Cert: AB:CD:...`** on the LCD **Web access** screen before continuing.
-4. Enter the PIN shown on the LCD (**Settings > Web access**) and click **Unlock**.
+4. Enter the PIN shown on the LCD (**Settings > Connection > Web access**) and click **Unlock**.
 5. Open the **Storage** tab, paste the contents of `release_pub.pem` into **Stage ECDSA P-256 Public Key**, and click **Stage Public Key**.
 
 Staging writes `/storage/pending_pub.pem`. It does **not** trust the key yet.
@@ -52,11 +52,11 @@ On your PC, compute the SHA-256 fingerprint of the **canonical PEM bytes** (CR r
 python -c "import hashlib,pathlib; b=pathlib.Path('release_pub.pem').read_bytes().replace(b'\r',b'').strip()+b'\n'; print(hashlib.sha256(b).hexdigest()[:16])"
 ```
 
-On the board's physical LCD, open **Settings > Launcher update** and read **`Pending Key FP:`**. Confirm all 16 hex characters match exactly.
+On the board's physical LCD, open **Settings > System > Launcher update** and read **`Pending Key FP:`**. Confirm all 16 hex characters match exactly.
 
 ## 6. Approve or reject on the LCD
 
-- If all 16 characters match, tap **`Approve Key`** on the LCD **Settings > Launcher update** screen. The board moves any previous key to `/storage/release_pub.bak`, activates the new key at `/storage/release_pub.pem`, and increments the key version.
+- If all 16 characters match, tap **`Approve Key`** on the LCD **Settings > System > Launcher update** screen. The board moves any previous key to `/storage/release_pub.bak`, activates the new key at `/storage/release_pub.pem`, and increments the key version.
 - If they do not match, tap **`Reject Key`** twice to delete the staged key.
 
 ## 7. Check with a test release
@@ -81,7 +81,7 @@ Use this order:
 1. Generate a new key pair offline (`scripts/sign_release.py --keygen --out-dir <new-keys-dir>`).
 2. Sign new releases with the new private key.
 3. Stage the new `release_pub.pem` in the Web UI (**Storage**).
-4. Compare all 16 hex characters on the LCD **Settings > Launcher update** screen against your PC output.
+4. Compare all 16 hex characters on the LCD **Settings > System > Launcher update** screen against your PC output.
 5. Tap **`Approve Key`** on the LCD. The old key moves to `/storage/release_pub.bak`.
 6. Check with a test release signed by the new key.
 
@@ -92,7 +92,7 @@ Use this order:
 What the firmware supports today (`firmware/core/update_manager/crypto_verify.c`):
 
 - **Lost private key:** Old firmware on the board keeps running. You can switch to a new key by generating a new key pair offline, staging its `release_pub.pem`, and tapping **`Approve Key`** on the physical LCD. The board does not require the old key to sign a replacement.
-- **Remove a key without a new one:** **Settings > Launcher update > Remove key**. The board refuses that key from then on, and launcher updates install unchecked, after a warning, until you approve another.
+- **Remove a key without a new one:** **Settings > System > Launcher update > Remove key**. The board refuses that key from then on, and launcher updates install unchecked, after a warning, until you approve another.
 - **Leaked private key:** Generate a new key pair offline, stage the new public key, and tap **`Approve Key`** on the LCD right away so the leaked key is no longer active.
 
 **What is missing in the code today:**
@@ -106,7 +106,7 @@ What the firmware supports today (`firmware/core/update_manager/crypto_verify.c`
 
 On the physical LCD only (never available in the Web UI):
 
-1. Open **Settings > Advanced**.
+1. Open **Settings > Security**.
 2. Tap **Erase** beside **Wipe device**.
 3. Read the warning toast (`Tap again: erases settings, keys, files`) and tap again within 3 seconds.
 

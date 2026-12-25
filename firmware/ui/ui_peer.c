@@ -124,9 +124,9 @@ void ui_render_peer(void) {
         else rlp_peer_last_host(host);
         g_ta_a = ui_input(body, 0, 4, iw, bh, "Its address", host, false);
         ui_btn_accent(body, cw - bw, 4, bw, bh, "Connect", on_connect, NULL);
-        lv_obj_t *l = ui_label(body, 0, bh + 8, cw, &lv_font_montserrat_12, st.msg[0] ? p.text : p.muted,
+        lv_obj_t *l = ui_label(body, 0, bh + 8, cw, UI_FONT_S, st.msg[0] ? p.text : p.muted,
                                st.msg[0] ? st.msg : "It needs Web access on.");
-        ui_one_line(l, &lv_font_montserrat_12);
+        ui_one_line(l, UI_FONT_S);
         g_kb = ui_attach_kb(true, on_connect, NULL);
         lv_keyboard_set_textarea(g_kb, g_ta_a);
         return;
@@ -137,7 +137,7 @@ void ui_render_peer(void) {
         if (st.msg[0]) snprintf(g_ui_fmt, sizeof(g_ui_fmt), "%s  %s", st.msg, st.known ? "" : st.fp);
         else if (st.known) snprintf(g_ui_fmt, sizeof(g_ui_fmt), "The same board as last time.");
         else snprintf(g_ui_fmt, sizeof(g_ui_fmt), "First compare, on its Web access page: %s", st.fp);
-        lv_obj_t *l = ui_label(body, 0, bh + 6, cw, &lv_font_montserrat_12, p.text, g_ui_fmt);
+        lv_obj_t *l = ui_label(body, 0, bh + 6, cw, UI_FONT_S, p.text, g_ui_fmt);
         lv_label_set_long_mode(l, LV_LABEL_LONG_WRAP);
         g_kb = ui_attach_kb(true, on_pin, on_leave);
         lv_keyboard_set_textarea(g_kb, g_ta_a);
@@ -154,9 +154,9 @@ void ui_render_peer(void) {
     const bool ready = st.state == RLP_PEER_READY;
     if (ready && !st.msg[0] && s_file[0]) snprintf(g_ui_fmt, sizeof(g_ui_fmt), "File: %s", name);
     else snprintf(g_ui_fmt, sizeof(g_ui_fmt), "%s", !ready ? "Connecting..." : st.msg[0] ? st.msg : "Connected");
-    l = ui_label(body, 0, 28, cw, &lv_font_montserrat_12, p.muted, "");
+    l = ui_label(body, 0, 28, cw, UI_FONT_S, p.muted, "");
     ui_set_san(l, g_ui_fmt);
-    ui_one_line(l, &lv_font_montserrat_12);
+    ui_one_line(l, UI_FONT_S);
     lv_coord_t y = 52;
     if (ready) {
         ui_btn_accent(body, 0, y, cw, bh, s_file[0] ? "Send the file" : "Choose a file to send", on_send, NULL);

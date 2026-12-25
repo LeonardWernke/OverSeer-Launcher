@@ -64,15 +64,40 @@ rlp_pad_act_t rlp_pad_button(rlp_pad_btn_t *b, bool down, uint32_t now, bool at_
     if (down && !b->down) {
         b->down = true;
         b->since = now;
-        b->spent = at_once;
+        b->spent = b->all = at_once;
         return at_once ? RLP_PAD_PRESS : RLP_PAD_NOTHING;
     }
+    const uint32_t held = now - b->since;
     if (down) {
-        if (b->spent || (uint32_t)(now - b->since) < RLP_PAD_HOLD_MS) return RLP_PAD_NOTHING;
-        b->spent = true;
-        return RLP_PAD_PRESS;
+        if (!b->spent && held >= RLP_PAD_BACK_MS) {
+            b->spent = true;
+            return RLP_PAD_BACK;
+        }
+        if (b->spent && !b->all && held >= RLP_PAD_CAL_MS) {
+            b->all = true;
+            return RLP_PAD_CAL;
+        }
+        return RLP_PAD_NOTHING;
     }
-    const bool next = b->down && !b->spent;
+    const bool counts = b->down && !b->spent;
     b->down = false;
-    return next ? RLP_PAD_NEXT : RLP_PAD_NOTHING;
+    return !counts ? RLP_PAD_NOTHING : held >= RLP_PAD_HOLD_MS ? RLP_PAD_PRESS : RLP_PAD_NEXT;
+}
+
+bool rlp_pad_armed(const rlp_pad_btn_t *b, uint32_t now) {
+    return b->down && !b->spent && (uint32_t)(now - b->since) >= RLP_PAD_HOLD_MS;
+}
+
+bool rlp_pad_steady(rlp_pad_steady_t *s, bool down, uint32_t now) {
+    if (down != s->raw) {
+        s->raw = down;
+        s->at = now;
+    }
+    const uint32_t same = now - s->at;
+    if (!s->out && down && same >= 200U && (uint32_t)(now - s->off) >= 350U) s->out = true;
+    if (s->out && !down && same >= 80U) {
+        s->out = false;
+        s->off = now;
+    }
+    return s->out;
 }

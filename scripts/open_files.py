@@ -4,7 +4,7 @@
 Usage:
   python open_files.py photo.jpg.enc [more files]
 
-It asks for the code of the key: Settings > Advanced > Secrets vault > Key for files. The code is not an
+It asks for the code of the key: Settings > Security > Secrets vault > Key for files. The code is not an
 argument, because the shell would save it. The readable file is written next to the encrypted one. Nothing
 is deleted, and an existing file is never replaced. Needs: pip install cryptography
 """
