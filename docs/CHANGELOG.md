@@ -1,24 +1,5 @@
 # CHANGELOG
 
-## [Unreleased]
-### Added
-- **Encrypted files on the SD card:** with the secrets vault on, **Files** has **Encrypt** and **Decrypt** for single files, at the board and on the web page. Saved app data is encrypted by itself. **Secrets vault > Key for files** shows a code to write down. With it `scripts/open_files.py` opens the files on a PC, and another board can take over the key. File names, folders and what apps write themselves stay readable. Limits: [Security model](SECURITY_MODEL.md#encrypted-files-on-the-sd-card).
-
-- **Backup of all settings on the SD card:** **Settings > Advanced > Save/restore cfg > Back up all to SD card** saves the settings with Wi-Fi networks, keys, the lock and the vault in one encrypted file. A code on paper opens it, also on another board. The old **Save** and **Restore** are now **Quick save** and **Quick restore**.
-- **Format SD card** in **Settings > Advanced**, only at the board and with a second tap.
-- **Crash report:** after a crash OverSeer shows a note on Home. **Settings > Advanced > Last crash** says what happened and where, and the card gets a list in `/overseer/crash.txt`. The report is also in the diagnostics file of the web page.
-- **Recovery while the eye shows:** press **BOOT** during the start animation. Before, BOOT only skipped it, and the way in the manual started the chip's USB download mode.
-
-### Changed
-- **Encrypted copies of app data have the mark of their key in the name.** A copy made with another key is no longer replaced: enter its key again and it opens.
-- **Erase whole SD card** (self-destruct) checks that the card is empty and works afterwards. If not, it tries once more and then says so.
-
-### Fixed
-- **A power cut while decrypting** left a readable part of the file on the card. The next start now overwrites and deletes it.
-- **The SD card was missing after a crash or RESET** if it was just being written, until the power was cut. OverSeer now wakes it up.
-- **A card whose formatting was cut off** showed hundreds of folders with unreadable names. They are hidden now, and the log says that the card must be formatted again.
-- **The web page waited only 20 seconds** for a file to be deleted and then showed an old list.
-
 ## [2.5.0] — 2026-12-24 OverSeer
 ### Added
 - **Touch in the browser for running apps, off by default:** with **Settings > Advanced > Apps: touch** (web page: **Settings > Apps > Touch in the browser**), apps that you install from then on can be used from the picture: tap, hold and drag, over USB and over Wi-Fi. The app needs no change: the monitor answers in place of the touch chip. Only on the `ESP32-2432S024R`. A test program on the board read 600 of 600 positions right; not tried with a finished app yet. See [Known issues](KNOWN_ISSUES.md) for apps where it cannot work.
@@ -39,6 +20,11 @@
 - **Vault on the web page:** **System** shows whether the vault is on and when it locks. **Lock the vault** locks it with a restart. Turning it on and off stays at the board. Not tested on a board yet.
 - **Which build runs:** **System info**, the web page and the log show the commit that the launcher was built from. A `+` means that files were changed since.
 - **Bootloader in the release files:** `scripts/check_board.py` compares the board with it.
+- **Encrypted files on the SD card:** with the secrets vault on, **Files** has **Encrypt** and **Decrypt** for single files, at the board and on the web page. Saved app data is encrypted by itself. **Secrets vault > Key for files** shows a code to write down. With it `scripts/open_files.py` opens the files on a PC, and another board can take over the key. File names, folders and what apps write themselves stay readable. Limits: [Security model](SECURITY_MODEL.md#encrypted-files-on-the-sd-card).
+- **Backup of all settings on the SD card:** **Settings > Advanced > Save/restore cfg > Back up all to SD card** saves the settings with Wi-Fi networks, keys, the lock and the vault in one encrypted file. A code on paper opens it, also on another board. The old **Save** and **Restore** are now **Quick save** and **Quick restore**.
+- **Format SD card** in **Settings > Advanced**, only at the board and with a second tap.
+- **Crash report:** after a crash OverSeer shows a note on Home. **Settings > Advanced > Last crash** says what happened and where, and the card gets a list in `/overseer/crash.txt`. The report is also in the diagnostics file of the web page.
+- **Recovery while the eye shows:** press **BOOT** during the start animation. Before, BOOT only skipped it, and the way in the manual started the chip's USB download mode.
 
 ### Changed
 - **Faster picture of apps over Wi-Fi:** about a quarter more on the `ESP32-2432S024R`, measured with a test app. A small moving part comes about 13 instead of 10 times a second, a full picture of coloured areas 2.4 instead of 1.8 times. The display is read at 26.7 instead of 20 MHz if a check finds no difference, and the module in the app packs the rows. An app that works hard on core 0 gets less time there while somebody watches; core 1 is not affected. Apps need a new install for this.
@@ -50,6 +36,7 @@
 - **Smaller launcher:** about 95 KB less on the `ESP32-2432S024R`. The fonts hold only the symbols that OverSeer shows, and drawing code for round corners, shadows and pictures is left out. The targets of the touch calibration and the scroll bars are now square. The code for decimal numbers is replaced by a small one for the whole numbers that OverSeer needs, and all fonts share one kerning table.
 - **Less work in the background:** a timer that woke the processor 500 times a second is gone, the touch chip is asked less often, and files on the SD card are read in blocks of 4 KB instead of 128 bytes: 1 MB took 0.76 s instead of 1.5 s on the `ESP32-2432S024R`.
 - **Flash is erased in blocks of 64 KB** when an update moves to its place and when app data or the rest of a large app is written, instead of 16 times 4 KB: 256 KB took 1.25 s instead of 3.5 s on the `ESP32-2432S024R`.
+- **Erase whole SD card** (self-destruct) checks that the card is empty and works afterwards. If not, it tries once more and then says so.
 
 ### Fixed
 - **The secrets vault could not be turned on** on any board: the random generator got too little to start with. Found on the `ESP32-2432S024R`.
@@ -65,6 +52,9 @@
 - Settings backup, key files and copied files: if the last bytes could not be written, the good file was replaced by a broken one.
 - An automatic launcher copy that failed at its end left a file open.
 - The web page got `200 OK` instead of `409 Conflict` for one refused request.
+- **The SD card was missing after a crash or RESET** if it was just being written, until the power was cut. OverSeer now wakes it up.
+- **A card whose formatting was cut off** showed hundreds of folders with unreadable names. They are hidden now, and the log says that the card must be formatted again.
+- **The web page waited only 20 seconds** for a file to be deleted and then showed an old list.
 
 ## [2.4.0] — 2026-12-23 OverSeer
 ### Added

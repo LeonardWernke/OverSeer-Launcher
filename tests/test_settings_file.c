@@ -219,7 +219,8 @@ int main(int argc, char **argv) {
     CHECK(s_scrubs == 1);
 
     /* The power fails at each write, before or after it */
-    for (int cut = 0; cut < writes; ++cut) for (int after = 0; after < 2; ++after) {
+    static int cut, after; /* Not in registers: longjmp comes back here */
+    for (cut = 0; cut < writes; ++cut) for (after = 0; after < 2; ++after) {
         second();
         static item_t was[ITEMS];
         memcpy(was, s_nvs, sizeof(was));
