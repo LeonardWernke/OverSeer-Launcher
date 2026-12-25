@@ -24,6 +24,7 @@
 - **Start menu:** BOOT while the eye shows offers OverSeer, the installed app or Recovery.
 - **Settings in six groups:** instead of two long lists with up to nine pages. **Advanced** is gone, its rows are in the groups. Relay and WireGuard can be switched on and off at the board.
 - **Accessibility:** large text together with large buttons, high contrast, messages that stay longer, steady touch for hands that shake, control with BOOT.
+- **Options for one app:** pin it to the top of **My apps**, and allow or block Wi-Fi and Bluetooth for this app only.
 - **Self-test** and **First setup** are new. Recovery and safe mode no longer start the hotspot.
 - **Terminate connection:** a red button under **Wi-Fi > Connection** on the web page cuts the way you use on purpose, after a confirmation that says how to get back in. It also signs everybody out.
 - **Tapping the live screen on an iPhone:** the zoom, the magnifier and the text selection of Safari can no longer take a touch away. **Full screen** is hidden where the browser does not have it. Tested with the engine of Safari on a PC, not on an iPhone yet.

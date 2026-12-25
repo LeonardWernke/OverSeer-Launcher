@@ -1220,6 +1220,7 @@ void ui_open_view(rlp_view_t v) {
         case RLP_VIEW_RELEASES:       ui_render_releases(); break;
         case RLP_VIEW_GROUP:          ui_render_group(); break;
         case RLP_VIEW_SELFTEST:       ui_render_selftest(); break;
+        case RLP_VIEW_APP_OPTIONS:    ui_render_app_options(); break;
         case RLP_VIEW_LOGS:           ui_render_logs(); break;
         case RLP_VIEW_SYS_INFO:       ui_render_sys_info(); break;
         case RLP_VIEW_PIN:            ui_render_pin(); break;

@@ -13,6 +13,7 @@
 #include "app_manager/app_updates.h"
 #include "app_manager/app_data.h"
 #include "app_manager/app_prefs.h"
+#include "app_manager/app_rules.h"
 #include "app_manager/app_space.h"
 #include "app_manager/app_wide.h"
 #include "board.h"
@@ -1369,6 +1370,8 @@ static esp_err_t h_fs_list(httpd_req_t *req) {
         cJSON_AddStringToObject(o, "name", ents[i].name);
         cJSON_AddNumberToObject(o, "size", ents[i].size);
         cJSON_AddBoolToObject(o, "dir", ents[i].is_dir);
+        const uint8_t rule = ents[i].is_dir ? 0U : rlp_rule_get(ents[i].name);
+        if (rule) cJSON_AddNumberToObject(o, "rule", rule);
         cJSON_AddItemToArray(arr, o);
     }
     free(ents);
@@ -1671,6 +1674,12 @@ static esp_err_t h_fs_op(httpd_req_t *req) {
     } else if (strcmp(op, "rename") == 0) {
         err = rlp_fm_rename(p, to);
         msg = (err == ESP_OK) ? "Renamed" : "Rename failed";
+    } else if (strcmp(op, "rule") == 0) { /* Pin and radios of one app, see app_rules_logic.h */
+        const cJSON *v = cJSON_GetObjectItem(root, "rule");
+        if (cJSON_IsNumber(v) && v->valueint >= 0 && v->valueint <= (int)RLP_RULE_FLAGS && rlp_fm_path_ok(p)) {
+            err = rlp_rule_set(strrchr(p, '/') ? strrchr(p, '/') + 1 : p, (uint8_t)v->valueint);
+        }
+        msg = err == ESP_OK ? "Saved" : err == ESP_ERR_NO_MEM ? "Too many blocked apps" : "Could not save";
     } else if (strcmp(op, "copy") == 0) {
         err = rlp_fm_start_copy(p, to, false);
         msg = (err == ESP_OK) ? "Copying..." : "Copy failed";

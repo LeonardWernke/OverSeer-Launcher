@@ -48,12 +48,15 @@ This needs bootloader version 5, flashed once over USB. An app that keeps crashi
 - **Settings > Screen > Display boost:** **Auto** finds the fastest safe speed of the display at each start, **Off** uses the standard speed. A change counts from the next start, and switching it tests the display again. **System info** shows what it reached. If the picture flickers or shows wrong pixels, choose **Off**. Apps are not affected.
 - **Settings > Screen > Idle screen:** a dim eye or a dark screen when the display sleeps.
 - **Settings > Apps > Apps: Wi-Fi** and **Apps: Bluetooth:** block a radio for apps you install from then on. Install an app again to change it.
+- **One app:** open it in **My apps** and tap **Options**. **Pin in My apps** keeps it at the top of the list. **Wi-Fi** and **Bluetooth** can be **Allowed** or **Blocked** for this app only, whatever **Settings > Apps** says; this counts from its next install. The web page has the same under **Files**, folder `/firmware`, **Options**.
+  - The choice belongs to the name of the app. It stays through updates and when you rename the file here. A file renamed on a computer, or a download with another name, starts again with the settings for all apps.
+  - A signed app cannot be changed. If you block its radio, it is not installed.
 - **Settings > Apps > Apps: LED light:** **Blocked** keeps the coloured light off in every app, from its next start. If RESET stays in the app, a RESET gives the light back to the app until you start it from OverSeer again.
 - **Settings > Apps > Turn new apps:** turns the picture of every app you install from then on by 180 degrees. Touch does not turn with it; calibrate it in the app if the app can do that.
 
 ## Lock
 
-**Settings > Security > Lock, self-destruct** (also **Settings > Security > Lock, self-destruct**) asks for a code of 6 to 12 digits first. The same code locks, opens and erases the board. Nobody can read it again, so keep it safe.
+**Settings > Security > Lock, self-destruct** asks for a code of 6 to 12 digits first. The same code locks, opens and erases the board. Nobody can read it again, so keep it safe.
 
 The screen asks for the code once. It then counts for five minutes from the last use, until the display goes dark or the board locks. **Erase now**, **Remove code** and unlocking always ask.
 

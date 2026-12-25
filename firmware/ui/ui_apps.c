@@ -1,4 +1,5 @@
 #include "ui_priv.h"
+#include "app_manager/app_rules.h"
 #include "vault/card_file.h"
 #include "vault/vault.h"
 
@@ -98,14 +99,17 @@ static void fmt_bytes(char *out, size_t cap, uint32_t bytes) {
 /* =========================================================================
  * MY APPS SCAN HELPER (transient heap buffer; keeps only 1 page in static RAM)
  * ========================================================================= */
+static uint8_t entry_rank(const rlp_sd_fw_entry_t *e) { return e->installed ? 0U : (rlp_rule_get(e->name) & RLP_RULE_PIN) ? 1U : 2U; }
+
 static void sort_sd_entries(rlp_sd_fw_entry_t *arr, size_t n) {
     for (size_t i = 1U; i < n; ++i) {
         rlp_sd_fw_entry_t key = arr[i];
+        const uint8_t rank = entry_rank(&key);
         size_t j = i;
         while (j > 0U) {
             const rlp_sd_fw_entry_t *prev = &arr[j - 1U];
-            bool after = (key.installed && !prev->installed) ||
-                         (key.installed == prev->installed && ui_str_cmp_ci(prev->name, key.name) > 0);
+            const uint8_t before = entry_rank(prev);
+            bool after = rank < before || (rank == before && ui_str_cmp_ci(prev->name, key.name) > 0);
             if (!after) break;
             arr[j] = *prev;
             j--;
@@ -830,7 +834,8 @@ void ui_render_apps(void) {
             } else if (tall && usable && ent->installed) {
                 snprintf(r.sub, sizeof(r.sub), "Installed  %s", sz);
             } else {
-                snprintf(r.sub, sizeof(r.sub), "%s  %s", sz, ent->has_sig ? "Signed" : "Unsigned");
+                snprintf(r.sub, sizeof(r.sub), "%s  %s", sz, (rlp_rule_get(ent->name) & RLP_RULE_PIN) ? "Pinned"
+                                                             : ent->has_sig ? "Signed" : "Unsigned");
             }
             lv_coord_t ry = 6 + (lv_coord_t)i * (rh + UI_GAP);
             lv_coord_t rw = usable ? (cw - rh - UI_GAP) : cw;
@@ -883,6 +888,45 @@ static void on_detail_update(lv_event_t *e) {
 static void on_detail_nodata(lv_event_t *e) {
     (void)e;
     start_sd_app_install(RLP_INST_F_START | RLP_INST_F_NO_DATA);
+}
+
+static char       s_opt_name[RLP_INST_NAME_MAX + 1U];
+static rlp_view_t s_opt_back;
+static bool       s_opt_file; /* Opened from a file on the card, s_sel_app */
+
+static void open_options(const char *name, rlp_view_t back) {
+    snprintf(s_opt_name, sizeof(s_opt_name), "%s", name);
+    s_opt_back = back;
+    s_opt_file = back == RLP_VIEW_APP_DETAIL;
+    ui_open_view(RLP_VIEW_APP_OPTIONS);
+}
+
+static void on_detail_options(lv_event_t *e) {
+    (void)e;
+    open_options(s_sel_app.name, RLP_VIEW_APP_DETAIL);
+}
+
+static void on_manage_options(lv_event_t *e) {
+    (void)e;
+    char name[RLP_INST_NAME_MAX + 1U];
+    if (rlp_inst_app_name(name, sizeof(name))) open_options(name, RLP_VIEW_APP_MANAGE);
+}
+
+static void set_rule(uint8_t f) {
+    const esp_err_t err = rlp_rule_set(s_opt_name, f);
+    if (err != ESP_OK) ui_show_toast(err == ESP_ERR_NO_MEM ? "Too many blocked apps" : "Could not save");
+    s_apps_dirty = true;
+    ui_open_view(RLP_VIEW_APP_OPTIONS);
+}
+
+static void on_opt_pin(lv_event_t *e) {
+    (void)e;
+    set_rule(rlp_rule_get(s_opt_name) ^ RLP_RULE_PIN);
+}
+
+static void on_opt_radio(lv_event_t *e) {
+    const uint8_t at = (uint8_t)(uintptr_t)lv_event_get_user_data(e), f = rlp_rule_get(s_opt_name);
+    set_rule((uint8_t)((f & ~(3U << at)) | (((rlp_rule_radio(f, at) + 1U) % 3U) << at)));
 }
 
 static void on_detail_unlock(lv_event_t *e) {
@@ -963,13 +1007,34 @@ void ui_render_app_detail(void) {
                                      on_detail_run, NULL);
         if (s_sel_app.too_big || !s_sel_app.header_valid) ui_disable_btn(rb);
         y += bh + UI_GAP;
-        if (s_sel_app.has_data_fs && !s_sel_app.installed) {
-            lv_coord_t hw = (cw - UI_GAP) / 2;
-            ui_btn_surface(body, 0, y, hw, bh, "Without data", on_detail_nodata, NULL);
-            ui_btn_danger(body, hw + UI_GAP, y, hw, bh, "Delete file", on_detail_delete, NULL);
-        } else {
-            ui_btn_danger(body, 0, y, cw, bh, "Delete file", on_detail_delete, NULL);
-        }
+        lv_coord_t hw = (cw - UI_GAP) / 2;
+        ui_btn_surface(body, 0, y, hw, bh, "Options", on_detail_options, NULL);
+        ui_btn_danger(body, hw + UI_GAP, y, hw, bh, "Delete file", on_detail_delete, NULL);
+    }
+}
+
+/* ---- Options of one app: pinned, radios ---- */
+void ui_render_app_options(void) {
+    static const char *const k_radio[] = { "As set in Apps", "Allowed", "Blocked", "Blocked" };
+    lv_coord_t cw, ch;
+    lv_obj_t *body = ui_frame("App options", s_opt_back, true, &cw, &ch);
+    const uint8_t f = rlp_rule_get(s_opt_name);
+    const lv_coord_t bh = ui_btn_h();
+    lv_coord_t y = 6;
+    ui_value_row(body, 0, y, cw, bh, "Pin in My apps", (f & RLP_RULE_PIN) ? "On" : "Off", on_opt_pin, NULL);
+    y += bh + UI_GAP;
+    if (RLP_BOARD_TUNED && !(s_opt_file && s_sel_app.has_sig)) {
+        ui_value_row(body, 0, y, cw, bh, "Wi-Fi", k_radio[rlp_rule_radio(f, RLP_RULE_WIFI)], on_opt_radio,
+                     (void *)(uintptr_t)RLP_RULE_WIFI);
+        y += bh + UI_GAP;
+        ui_value_row(body, 0, y, cw, bh, "Bluetooth", k_radio[rlp_rule_radio(f, RLP_RULE_BT)], on_opt_radio,
+                     (void *)(uintptr_t)RLP_RULE_BT);
+        y += bh + UI_GAP;
+    }
+    if (s_opt_file && s_sel_app.has_data_fs && !s_sel_app.installed) {
+        ui_btn_surface(body, 0, y, cw, bh, "Run without its data", on_detail_nodata, NULL);
+    } else {
+        ui_note(ui_label(body, 0, y, cw, UI_FONT_S, ui_pal().muted, "Radio: counts from the next install of this app."));
     }
 }
 
@@ -1532,7 +1597,8 @@ void ui_render_app_manage(void) {
                    (void *)(uintptr_t)RLP_VIEW_APP_SPACE);
 
     y += bh + UI_GAP;
-    ui_btn_danger(body, 0, y, cw, bh, "Remove", on_manage_remove, NULL);
+    ui_btn_surface(body, 0, y, hw, bh, "Options", on_manage_options, NULL);
+    ui_btn_danger(body, hw + UI_GAP, y, hw, bh, "Remove", on_manage_remove, NULL);
 }
 
 /* =========================================================================

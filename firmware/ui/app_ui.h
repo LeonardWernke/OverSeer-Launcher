@@ -43,6 +43,7 @@ typedef enum {
     RLP_VIEW_CRASH,
     RLP_VIEW_PEER,
     RLP_VIEW_SELFTEST,
+    RLP_VIEW_APP_OPTIONS,
 } rlp_view_t;
 
 void rlp_app_ui_show_home(void);

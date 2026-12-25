@@ -63,6 +63,8 @@ idf_component_register(
         "../core/app_manager/sd_files.c"
         "../core/app_manager/app_data.c"
         "../core/app_manager/app_prefs.c"
+        "../core/app_manager/app_rules_logic.c"
+        "../core/app_manager/app_rules.c"
         "../core/network_manager/http_stream.c"
         "../core/network_manager/network_logic.c"
         "../core/network_manager/network_manager.c"

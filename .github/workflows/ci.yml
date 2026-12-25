@@ -138,6 +138,11 @@ jobs:
               -o /tmp/test_boards
             /tmp/test_boards
           done
+          gcc -std=c11 -Wall -Wextra -Werror -Ifirmware/core \
+            tests/test_app_rules_logic.c \
+            firmware/core/app_manager/app_rules_logic.c \
+            -o /tmp/test_app_rules_logic
+          /tmp/test_app_rules_logic
           gcc -std=gnu11 -Wall -Wextra -Werror \
             -Ifirmware/ui \
             tests/test_pad_logic.c \

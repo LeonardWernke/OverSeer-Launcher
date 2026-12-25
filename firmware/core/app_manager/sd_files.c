@@ -1,4 +1,5 @@
 #include "app_manager/sd_files.h"
+#include "app_manager/app_rules.h"
 
 #include <dirent.h>
 #include <stdio.h>
@@ -174,7 +175,9 @@ esp_err_t rlp_fm_rename(const char *from, const char *to) {
     if (strcmp(from, "/sdcard") == 0 || strcmp(to, "/sdcard") == 0) return ESP_ERR_INVALID_ARG;
     if (rlp_fml_is_inside(from, to) && strcmp(from, to) != 0) return ESP_ERR_INVALID_ARG;
     if (!rlp_storage_sd_available()) return ESP_ERR_NOT_FOUND;
-    return (rename(from, to) == 0) ? ESP_OK : ESP_FAIL;
+    if (rename(from, to) != 0) return ESP_FAIL;
+    rlp_rule_rename(rlp_fml_basename(from), rlp_fml_basename(to));
+    return ESP_OK;
 }
 
 static esp_err_t copy_one_file(const char *src, const char *dst, uint8_t *buf,

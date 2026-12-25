@@ -198,6 +198,7 @@ void ui_apps_tick_fast(void);
 void ui_render_home(void);
 void ui_render_apps(void);
 void ui_render_app_detail(void);
+void ui_render_app_options(void);
 void ui_render_get_apps(void);
 void ui_render_get_app_detail(void);
 void ui_render_get_app_info(void);
