@@ -6,3 +6,4 @@
 #define MBEDTLS_PKCS5_C
 #define MBEDTLS_PLATFORM_C
 #define MBEDTLS_SHA256_C
+#define MBEDTLS_SHA512_C /* As in the firmware: the random generator then wants a longer seed */

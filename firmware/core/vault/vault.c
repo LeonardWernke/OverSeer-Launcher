@@ -80,6 +80,8 @@ static int seed_cb(void *arg, unsigned char *out, size_t len) {
     return 0;
 }
 
+_Static_assert(RLP_VAULT_SEED_LEN >= 2U * MBEDTLS_CTR_DRBG_ENTROPY_LEN, "With SHA-512 mbedTLS wants more than without");
+
 esp_err_t rlp_vault_rng_seed(const uint8_t *seed, size_t len) {
     static const uint8_t *s_seed;
     if (len < 2U * MBEDTLS_CTR_DRBG_ENTROPY_LEN) return ESP_ERR_INVALID_ARG;
@@ -455,8 +457,8 @@ esp_err_t rlp_vault_turn_on(const char *pass, uint32_t rounds) {
     mbedtls_platform_zeroize(again, sizeof(again));
     mbedtls_platform_zeroize(buf, RLP_SECRET_MAX);
     free(buf);
-    rlp_log_event(err == ESP_OK ? RLP_LOG_INFO : RLP_LOG_ERR, "vault", "Turn on: %s",
-                  err == ESP_OK ? "secrets copied and checked" : "failed, nothing changed");
+    if (err == ESP_OK) rlp_log_event(RLP_LOG_INFO, "vault", "Turn on: secrets copied and checked");
+    else rlp_log_event(RLP_LOG_ERR, "vault", "Turn on: failed, nothing changed (0x%x)", (unsigned)err);
     return err;
 }
 

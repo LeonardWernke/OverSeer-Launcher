@@ -39,7 +39,7 @@ static rlp_vault_result_t       s_result;
 
 /* ---- start ---- */
 void rlp_vault_seed(void) {
-    uint8_t seed[64];
+    uint8_t seed[RLP_VAULT_SEED_LEN];
     bootloader_random_enable();
     esp_fill_random(seed, sizeof(seed));
     bootloader_random_disable();

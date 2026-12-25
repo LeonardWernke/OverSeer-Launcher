@@ -18,6 +18,7 @@
 #include "esp_err.h"
 
 #define RLP_VAULT_NVS_NS     "seer_vault"
+#define RLP_VAULT_SEED_LEN   96U      /* For rlp_vault_rng_seed(). vault.c checks that mbedTLS needs no more */
 #define RLP_VAULT_ROUNDS_MIN 20000U   /* Never fewer, however slow the board is */
 #define RLP_VAULT_ROUNDS_MAX 4000000U
 #define RLP_VAULT_KDF_MS     1000U    /* One try should take about this long */

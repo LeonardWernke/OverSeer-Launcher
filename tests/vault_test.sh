@@ -10,7 +10,7 @@ $CC $opt -DMBEDTLS_CONFIG_FILE="\"vault_mbedtls_config.h\"" \
   -Itests -I"$MBEDTLS/include" -Itests/stubs -Ifirmware/core -Ifirmware/configs \
   tests/test_vault.c firmware/core/configuration_manager/config_logic.c \
   "$lib/aes.c" "$lib/aesni.c" "$lib/block_cipher.c" "$lib/constant_time.c" "$lib/ctr_drbg.c" "$lib/gcm.c" \
-  "$lib/md.c" "$lib/pkcs5.c" "$lib/platform.c" "$lib/platform_util.c" "$lib/sha256.c" \
+  "$lib/md.c" "$lib/pkcs5.c" "$lib/platform.c" "$lib/platform_util.c" "$lib/sha256.c" "$lib/sha512.c" \
   -o "$out/test_vault"
 pids=""
 for part in 0 1 2 3; do "$out/test_vault" $part & pids="$pids $!"; done

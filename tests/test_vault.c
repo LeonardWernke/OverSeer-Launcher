@@ -114,7 +114,7 @@ static bool restart(void) { /* RAM is lost, flash stays */
     s_now = 1000;
     memset(s_key, 0, sizeof(s_key));
     memset(s_open_ns, 0, sizeof(s_open_ns));
-    uint8_t seed[2U * MBEDTLS_CTR_DRBG_ENTROPY_LEN];
+    uint8_t seed[RLP_VAULT_SEED_LEN]; /* As much as the board gives */
     esp_fill_random(seed, sizeof(seed));
     CHECK(rlp_vault_rng_seed(seed, sizeof(seed)) == ESP_OK);
     bool scrub = false;

@@ -82,7 +82,7 @@ static char s_pass_a[128], s_pass_b[128];
 void rlp_log_event(rlp_log_level_t l, const char *t, const char *f, ...) { (void)l; (void)t; (void)f; }
 bool rlp_vault_on(void) { return s_von; }
 bool rlp_vault_locked(void) { return s_vlocked; }
-esp_err_t rlp_vault_rng_seed(const uint8_t *s, size_t n) { CHECK(n >= 64U && s[0] == 0x5A && s_random_on == 0); did("seed"); return ESP_OK; }
+esp_err_t rlp_vault_rng_seed(const uint8_t *s, size_t n) { CHECK(n == RLP_VAULT_SEED_LEN && s[0] == 0x5A && s_random_on == 0); did("seed"); return ESP_OK; }
 esp_err_t rlp_vault_load(bool *scrub) { *scrub = s_want_scrub; return ESP_OK; }
 esp_err_t rlp_vault_scrub_done(void) { did("scrub_done"); return ESP_OK; }
 void rlp_vault_forget(void) { did("forget_key"); }

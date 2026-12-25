@@ -1,6 +1,6 @@
 # Secrets vault: checklist for the real board
 
-Nothing here has been done yet. Use the `ESP32-2432S024R`. Replace `COM3` with the port of the board.
+Done so far, on 2026-12-24 with a build that had test commands in place of the touch screen: turning it on and off, a restart, a wrong and the right passphrase. 2000 rounds took 228 ms, so the lower limit of 20,000 rounds applies, and opening the vault takes about 2.3 s. The boxes below are still open, because they need the real screens. Use the `ESP32-2432S024R`. Replace `COM3` with the port of the board.
 
 ## Before
 - [ ] Write down which app is installed (boot log line `alt=ota_1(...)`) and save its data. Install it again at the end.

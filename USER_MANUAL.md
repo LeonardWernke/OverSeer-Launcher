@@ -93,7 +93,7 @@ What it cannot do:
 - Someone who takes the board can keep it without power, or read the flash with a USB cable.
 
 ## Secrets vault
-Without the vault, saved passwords are readable in the board's memory, for anyone with a USB cable and for every installed app. The vault encrypts them with a passphrase: Wi-Fi networks, hotspot, web PIN, GitHub token and the keys of the board. It is off until you turn it on. It has not been tested on a board yet.
+Without the vault, saved passwords are readable in the board's memory, for anyone with a USB cable and for every installed app. The vault encrypts them with a passphrase: Wi-Fi networks, hotspot, web PIN, GitHub token and the keys of the board. It is off until you turn it on. Tested on one board: turning it on and off, a restart, a wrong and the right passphrase. The rest is checked on the PC.
 
 **Turn on:** **Settings > Advanced > Secrets vault > Turn on**.
 

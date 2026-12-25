@@ -1,18 +1,12 @@
 # CHANGELOG
 
-## [Unreleased]
+## [2.5.0] — 2026-12-24 OverSeer
 ### Added
 - **Touch in the browser for running apps, off by default:** with **Settings > Advanced > Apps: touch** (web page: **Settings > Apps > Touch in the browser**), apps that you install from then on can be used from the picture: tap, hold and drag, over USB and over Wi-Fi. The app needs no change: the monitor answers in place of the touch chip. Only on the `ESP32-2432S024R`. A test program on the board read 600 of 600 positions right; not tried with a finished app yet. See [Known issues](KNOWN_ISSUES.md) for apps where it cannot work.
-
-### Changed
-- **Faster picture of apps over Wi-Fi:** about a quarter more on the `ESP32-2432S024R`, measured with a test app. A small moving part comes about 13 instead of 10 times a second, a full picture of coloured areas 2.4 instead of 1.8 times. The display is read at 26.7 instead of 20 MHz if a check finds no difference, and the module in the app packs the rows. An app that works hard on core 0 gets less time there while somebody watches; core 1 is not affected. Apps need a new install for this.
-
-## [2.5.0] — not released yet
-### Added
 - **Web installer:** `site/` installs OverSeer over USB from Chrome or Edge, with a backup first, and shows features, apps, a board to try and the manual. It reads the chip and takes the right file by itself. Tested in a browser with a simulated board, **not with a real one yet**. See [Building](BUILD_INSTRUCTIONS.md#web-installer).
 - **One firmware for all boards with the same chip:** the launcher finds the touch chip and the panel at the start and sets itself up. Eight ESP32 boards share one file, two ESP32-S3 boards another. If the panel does not say what it is, you choose the right picture once. Tested on the `ESP32-2432S024R`: install over USB, the choice of the picture, corner calibration and restarts. **Not tested on the other boards.** See [Hardware compatibility](HARDWARE_COMPATIBILITY.md).
 - **Control without touch:** if there is no touch chip, a frame shows what is selected. **BOOT** pressed shortly goes on, held it presses. On the T-Deck the keyboard and trackball work. **Not tested on a board yet**.
-- **Secrets vault, off by default:** **Settings > Advanced > Secrets vault** encrypts saved Wi-Fi networks, the hotspot, the web PIN, the GitHub token and the keys of the board with a passphrase. OverSeer asks for it at each start. **Skip** goes on without Wi-Fi and web page. Turning it on erases the old unencrypted copies and offers to delete saved app settings on the SD card. Before an app starts, the secrets in memory are overwritten. If the dead man's switch runs out while the vault is locked and the clock is not set, the board locks and does not erase. The board suggests a passphrase of six random words. **Lock now** and an automatic lock close the vault again. An older launcher that does not know the vault is refused, or started only after a warning at the board. Checked on the PC, **not tested on a board yet**. Limits: [Security model](SECURITY_MODEL.md#secrets-vault).
+- **Secrets vault, off by default:** **Settings > Advanced > Secrets vault** encrypts saved Wi-Fi networks, the hotspot, the web PIN, the GitHub token and the keys of the board with a passphrase. OverSeer asks for it at each start. **Skip** goes on without Wi-Fi and web page. Turning it on erases the old unencrypted copies and offers to delete saved app settings on the SD card. Before an app starts, the secrets in memory are overwritten. If the dead man's switch runs out while the vault is locked and the clock is not set, the board locks and does not erase. The board suggests a passphrase of six random words. **Lock now** and an automatic lock close the vault again. An older launcher that does not know the vault is refused, or started only after a warning at the board. Checked on the PC. Tested on the `ESP32-2432S024R`: turning it on and off, a restart, a wrong and the right passphrase. Limits: [Security model](SECURITY_MODEL.md#secrets-vault).
 - **`scripts/check_board.py`:** compares the launcher on a board with the official release over USB, and searches its flash for texts such as a test password. Tried with one board.
 - **Search:** a new tab of the web page finds apps, web pages, infrared codes, pictures, fonts, sounds, scripts, data and other files on GitHub, in the app list and on the SD card. It ranks with BM25, the method of common search engines, finds similar words and forgives typing errors. `ext:html` limits the ending, `-word` leaves something out. **To the SD card** lets the board download the file: apps to `/firmware`, everything else to `/downloads`. Tried in a browser against GitHub and a stand-in for the board, not on a board yet.
 - **App monitor, off by default:** with **Settings > Advanced > Apps: monitor** (web page: **Settings > Apps > Monitor in new apps**), the installer adds a small program to each new app. It runs above everything in the app, shows the app's screen over the USB cable, and ends the app when **BOOT** is held for 4 seconds, also when RESET stays in the app. No app needs a change. Tried with a few apps on one board. Only on the `ESP32-2432S024R`. Limits: [Known issues](KNOWN_ISSUES.md).
@@ -23,12 +17,12 @@
 - **Lock screen:** **Settings > Lock screen > Lock when dark** locks the screen when the display goes dark. The web page keeps working and can unlock the screen with the code. The lock stays after RESET. A short press of **BOOT** switches the display off, so it is also the quick way to lock. The lock screen shows the time if the clock is set.
 - **Light switch for apps:** **Settings > Advanced > Apps: LED light**, also on the web page. **Blocked** keeps the coloured light on the back off, whatever the app does. It needs no new install of the app. See [Known issues](KNOWN_ISSUES.md) for the limits.
 - **Back to OverSeer on the web page:** while an app runs, the panel offers a way back **Over Wi-Fi** for apps built with OverSeer Link, and **Over the USB cable** for every app, if the board is plugged into the computer and the browser has Web Serial (Chrome, Edge).
-
 - **Vault on the web page:** **System** shows whether the vault is on and when it locks. **Lock the vault** locks it with a restart. Turning it on and off stays at the board. Not tested on a board yet.
 - **Which build runs:** **System info**, the web page and the log show the commit that the launcher was built from. A `+` means that files were changed since.
 - **Bootloader in the release files:** `scripts/check_board.py` compares the board with it.
 
 ### Changed
+- **Faster picture of apps over Wi-Fi:** about a quarter more on the `ESP32-2432S024R`, measured with a test app. A small moving part comes about 13 instead of 10 times a second, a full picture of coloured areas 2.4 instead of 1.8 times. The display is read at 26.7 instead of 20 MHz if a check finds no difference, and the module in the app packs the rows. An app that works hard on core 0 gets less time there while somebody watches; core 1 is not affected. Apps need a new install for this.
 - **Wrong PINs count for each device:** somebody who guesses no longer locks you out at once. After 20 wrong PINs from all devices together everybody waits. Not tested on a board yet.
 - **Forgotten passwords are overwritten**, also without the vault: after you forget a network, or change the token, the PIN or the hotspot password, the next start removes what is left in flash. Not tested on a board yet.
 - **`scripts/check_board.py`** no longer calls a genuine bootloader of another build wrong. It says that it cannot tell.
@@ -39,6 +33,7 @@
 - **Flash is erased in blocks of 64 KB** when an update moves to its place and when app data or the rest of a large app is written, instead of 16 times 4 KB: 256 KB took 1.25 s instead of 3.5 s on the `ESP32-2432S024R`.
 
 ### Fixed
+- **The secrets vault could not be turned on** on any board: the random generator got too little to start with. Found on the `ESP32-2432S024R`.
 - **Settings that cannot be read were erased without a word**, the vault and the lock code too. The board now starts in **Recovery**, and only **Erase settings** there deletes them.
 - **An automatic launcher copy replaced another launcher** with the same version number, for example a test build. It now gets its own name, such as `launcher-2.5.0-2-b250.bin`. After nine copies there is no new one.
 - **Go on** for an older launcher without the vault stayed allowed until the next restart if that launcher did not start.
