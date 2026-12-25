@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-CjJ/SW13GutZHgUYi/piedYmxRnXapUOXSVGJR2h6Bg='; style-src 'unsafe-inline'; img-src data:; connect-src wss: ws: https://api.launcherhub.net https://api.github.com https://gitlab.com https://archive.org https://registry.npmjs.org https://data.jsdelivr.com; base-uri 'none'; form-action 'none'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-ir1QbgUHgW1qtDO2a8b+giHZzEhP62QH9/H7WEKqAHA='; style-src 'unsafe-inline'; img-src data:; connect-src wss: ws: https://api.launcherhub.net https://api.github.com https://gitlab.com https://archive.org https://registry.npmjs.org https://data.jsdelivr.com; base-uri 'none'; form-action 'none'">
 <title>OverSeer</title>
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16' shape-rendering='crispEdges'%3E%3Crect width='16' height='16' fill='%230b0f14'/%3E%3Cpath fill='%23f1f5f9' d='M5 3h6v1H5zM3 4h2v1H3zm8 0h2v1h-2zM2 5h1v1H2zm11 0h1v1h-1zM1 6h1v1H1zm13 0h1v1h-1zM0 7h1v2H0zm15 0h1v2h-1zM1 9h1v1H1zm13 0h1v1h-1zM2 10h1v1H2zm11 0h1v1h-1zM3 11h2v1H3zm8 0h2v1h-2zM5 12h6v1H5z'/%3E%3Cpath fill='%2322d3ee' d='M6 5h4v1H6zM5 6h6v4H5zm1 4h4v1H6z'/%3E%3Crect x='7' y='7' width='2' height='2' fill='%230b0f14'/%3E%3Crect x='6' y='6' width='1' height='1' fill='%23f1f5f9'/%3E%3C/svg%3E">
 <style>
@@ -43,11 +43,12 @@ p{margin:0 0 10px}.mu{color:var(--mu);font-size:13px}.big{font-size:18px;font-we
 input:not([type=checkbox]):not([type=range]):not([type=color]),select,textarea{width:100%;min-height:44px;padding:8px 10px;background:var(--bg);border:1px solid var(--ln)}
 textarea{font:13px/1.5 var(--mono);min-height:260px;resize:vertical}
 #vconf{min-height:110px}
-input[type=range]{width:100%;height:32px;accent-color:var(--ac)}
+input[type=range]{width:100%;height:44px;margin:0;accent-color:var(--ac)}
 input[type=color]{width:100%;height:44px;padding:3px;background:var(--bg);border:1px solid var(--ln)}
 .k{display:flex;align-items:center;gap:10px;min-height:44px;cursor:pointer}
+.k+.f{margin-top:10px}
 .k input{width:22px;height:22px;margin:0;accent-color:var(--ac);flex:none}
-.bs{display:flex;flex-wrap:wrap;gap:8px}.bs+p{margin-top:10px}
+.bs{display:flex;flex-wrap:wrap;align-items:flex-end;gap:8px}.bs+p{margin-top:10px}.bs>.f{flex:1 1 180px;margin:0}form.bs:not([hidden])~.bs{margin-top:10px}
 .b,.drop{position:relative}
 .b{display:inline-flex;align-items:center;justify-content:center;min-height:44px;padding:8px 16px;background:var(--bg);border:1px solid var(--ln);color:var(--tx);text-decoration:none;font-weight:600;cursor:pointer}
 .b:hover{border-color:var(--ac)}
@@ -107,7 +108,7 @@ body.away #login,body.away #off{display:none!important}
 <h3>Back to OverSeer</h3><div class="bs"><a class="b" id="rback" target="_blank" rel="noopener noreferrer">Over Wi-Fi</a><button class="b" id="rusb" hidden>Over the USB cable</button><button class="b" id="rhide">Hide</button></div><p class="mu">The app must be in the same Wi-Fi. Its live screen and the way back over Wi-Fi exist only in apps built with OverSeer Link. With any other app, press RESET<span id="rusbt" hidden>, or use the cable if the board is plugged into this computer</span>. This page connects again by itself when OverSeer is back.</p></div>
 <div id="eye" class="eye" aria-hidden="true"><pre></pre><pre></pre><pre></pre></div>
 <form id="login" class="c" hidden>
-<label class="f"><span>PIN from the board: Settings &gt; Web access</span>
+<label class="f"><span>PIN from the board: Settings &gt; Connection &gt; Web access</span>
 <input id="pin" type="password" inputmode="numeric" maxlength="12" autocomplete="off" required></label>
 <p class="mu">A board without a screen tells it over USB: type pin in its console.</p>
 <button class="b a" id="unlock">Unlock</button>
@@ -129,7 +130,7 @@ body.away #login,body.away #off{display:none!important}
 <div class="c" id="upds" hidden><h2>Updates</h2><p id="updt"></p><button class="b a" id="updgo">Download the updates</button></div>
 <div class="c" id="dls" hidden><h2>Downloads</h2><div class="l" id="dll"></div></div>
 <div class="c"><h2>Install an app</h2>
-<p class="note" id="unsig" hidden>Unsigned apps are off. <span class="sc">Turn them on at the board: Settings &gt; Unsigned apps.</span><span class="hl">Turn them on over USB, in the console: unsigned on.</span> You can still save a download to the SD card.</p>
+<p class="note" id="unsig" hidden>Unsigned apps are off. <span class="sc">Turn them on at the board: Settings &gt; Security &gt; Unsigned apps.</span><span class="hl">Turn them on over USB, in the console: unsigned on.</span> You can still save a download to the SD card.</p>
 <div class="seg" id="src" role="tablist"><button role="tab" data-s="list" class="sc">App list</button><button role="tab" data-s="file">File</button><button role="tab" data-s="url">Web address</button></div>
 <div id="s-list"><div id="cl"><div class="two"><label class="f"><span>Search</span><input id="cq" type="search" autocomplete="off"></label>
 <label class="f"><span>Order</span><select id="co"><option value="downloads">Popular<option value="date">New<option value="name">Name</select></label></div>
@@ -179,7 +180,7 @@ body.away #login,body.away #off{display:none!important}
 <p id="pst" role="status" class="mu">Send files to the SD card of another OverSeer.</p>
 <form id="phf" class="bs"><label class="f"><span>Its address</span><input id="phost" required maxlength="63" autocomplete="off" placeholder="192.168.1.20"></label><button class="b a">Connect</button></form>
 <form id="ppf" class="bs" hidden><label class="f"><span>Its PIN</span><input id="ppin" type="password" required inputmode="numeric" maxlength="12" autocomplete="off"></label><button class="b a">Sign in</button></form>
-<button class="b" id="pcan" hidden>Cancel</button><button class="b" id="pleave" hidden>Disconnect</button></div>
+<div class="bs"><button class="b" id="pcan" hidden>Cancel</button><button class="b" id="pleave" hidden>Disconnect</button></div></div>
 <div class="c" id="edit" hidden><h2 id="ename">Edit</h2><label class="f"><span>Text, up to 32 KB</span><textarea id="etext" spellcheck="false"></textarea></label>
 <div class="bs"><button class="b a" id="esave">Save</button><button class="b" id="eclose">Close</button></div></div>
 </section>
@@ -201,12 +202,12 @@ body.away #login,body.away #off{display:none!important}
 <p class="mu">A WireGuard tunnel: use this page from anywhere, without an open port at home. Your router or a server makes the file.</p>
 <p id="vst" role="status"></p>
 <label class="f"><span>Text of the .conf file</span><textarea id="vconf" maxlength="1536" rows="4" required spellcheck="false" autocomplete="off"></textarea></label>
-<div class="bs"><button class="b a" id="vsave">Save</button><button class="b" type="button" id="von"></button><button class="b" type="button" id="vdel">Forget</button></div></form>
+<div class="bs"><button class="b a" id="vsave">Save</button><button class="b" type="button" id="von" hidden></button><button class="b" type="button" id="vdel" hidden>Forget</button></div></form>
 <form class="c" id="oform"><h2>Relay</h2>
 <p class="mu">The other way from outside, without a router setting: the board calls a relay of your own, and so does your browser. The relay passes on what it cannot read. The PIN is still needed.</p>
 <p id="ost" role="status"></p>
 <label class="f"><span>Address of the relay</span><input id="ohost" maxlength="80" required placeholder="relay.example.org" spellcheck="false" autocomplete="off" autocapitalize="off"></label>
-<div class="bs"><button class="b a" id="osave">Save</button><button class="b" type="button" id="oon"></button><button class="b" type="button" id="olink">Show the link</button><button class="b" type="button" id="odel">Forget</button></div></form>
+<div class="bs"><button class="b a" id="osave">Save</button><button class="b" type="button" id="oon" hidden></button><button class="b" type="button" id="olink" hidden>Show the link</button><button class="b" type="button" id="odel" hidden>Forget</button></div></form>
 </section>
 <section id="t-settings" hidden>
 <div class="c"><h2><span class="sc">Screen</span><span class="hl">Updates</span></h2>
@@ -250,7 +251,7 @@ body.away #login,body.away #off{display:none!important}
 <div class="bs"><button class="b" id="reboot">Restart</button><button class="b" id="diag">Download report</button></div><p class="mu" id="vfix" hidden>The secrets vault is on. Restart and lock only at the board: Wi-Fi then waits for the passphrase.</p></div>
 <div class="c" id="dcard"><h2>Lock and self-destruct</h2>
 <p id="dstat">-</p>
-<p class="mu" id="dnote" hidden>Erasing from here is off. Turn it on at the screen: Settings &gt; Advanced &gt; Lock, self-destruct.</p>
+<p class="mu" id="dnote" hidden>Erasing from here is off. Turn it on at the screen: Settings &gt; Security &gt; Lock, self-destruct.</p>
 <div class="bs"><button class="b a" id="dlock" hidden>Lock this board</button><button class="b" id="dopen" hidden>Unlock the screen</button><button class="b" id="dchk" hidden>Check in</button><button class="b r" id="dfire" hidden>Erase this board</button></div></div>
 <div class="c"><h2>Launcher update</h2><p id="gmsg"></p><div class="pg" id="gbar" hidden></div>
 <div class="bs"><button class="b a" id="gupd" hidden>Update now</button><button class="b" id="gcheck">Check now</button><button class="b" id="grel">Show releases</button></div>
@@ -344,7 +345,7 @@ const tell=(m,end)=>{document.body.classList.toggle("away",!!m);$("rlm").textCon
 async function go(l){link=l;$("rlk").value="";if(await RELAY.connect(l,tell))return;link="";tell("This link is not complete. Copy it again from the board's page.",true)}
 $("rlf").onsubmit=e=>{e.preventDefault();const l=$("rlk").value||link;try{const s=store();if(s)if($("rlr").checked)s.setItem(KEY,/^#/.test(l)?location.origin+"/"+l:l);else s.removeItem(KEY)}catch(e){}go(l)};
 $("rlw").onclick=()=>{RELAY.stop();link="";tell("Another board? Paste its link.",true);try{store().removeItem(KEY)}catch(e){}};
-if(link||kept){$("rlr").checked=!!kept;go(link||kept)}else tell("Paste the link from the page of your board: Wi-Fi > Relay.",true)})();
+if(link||kept){$("rlr").checked=!!kept;go(link||kept)}else tell("Paste the link from the page of your board: Wi\u2011Fi > Relay.",true)})();
 
 "use strict";
 const $=i=>document.getElementById(i),ss=sessionStorage,ROOT="/sdcard",PAGE=20;
