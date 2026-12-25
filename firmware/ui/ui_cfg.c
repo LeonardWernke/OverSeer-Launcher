@@ -247,7 +247,7 @@ void ui_render_settings(void) {
 static void set_ssid_field(const char *raw) {
     snprintf(s_ssid_raw, sizeof(s_ssid_raw), "%s", raw ? raw : "");
     rlp_ui_text_sanitize(s_ssid_san, sizeof(s_ssid_san), s_ssid_raw);
-    if (g_ta_a) lv_textarea_set_text(g_ta_a, s_ssid_san);
+    if (g_ta_a) ui_field_set(g_ta_a, s_ssid_san);
 }
 
 static void on_wifi_scan(lv_event_t *e) {
@@ -648,12 +648,7 @@ static void on_preset_cycle(lv_event_t *e) {
     size_t cnt = 0;
     const ui_palette_t *list = ui_presets(&cnt);
     rlp_config_t *cfg = rlp_cfg_get();
-    size_t cur = 0;
-    for (size_t i = 0; i < cnt; ++i) {
-        if ((cfg->theme_bg & 0xFFFFFFU) == list[i].bg &&
-            (cfg->theme_accent & 0xFFFFFFU) == list[i].accent) { cur = i; break; }
-    }
-    const ui_palette_t *nx = &list[(cur + 1U) % cnt];
+    const ui_palette_t *nx = &list[(size_t)(ui_preset_idx() + 1) % cnt]; /* After own colours comes the first one */
     cfg->theme_bg = nx->bg;
     cfg->theme_surface = nx->surface;
     cfg->theme_accent = nx->accent;
@@ -983,7 +978,7 @@ static void on_ds_apply(lv_event_t *e) {
 void ui_render_data_size(void) {
     ui_palette_t p = ui_pal();
     lv_coord_t cw, ch;
-    lv_obj_t *body = ui_frame("Change data size", RLP_VIEW_APP_SPACE, true, &cw, &ch);
+    lv_obj_t *body = ui_frame("Data size", RLP_VIEW_APP_SPACE, true, &cw, &ch);
     lv_coord_t bh = ui_btn_h();
     ui_value_row(body, 0, 8, cw, bh, "Size", k_data_sz_lbl[s_ds_size_idx], on_ds_size, NULL);
     ui_value_row(body, 0, 14 + bh, cw, bh, "Format",
@@ -1078,7 +1073,7 @@ static void on_upd_rollback(lv_event_t *e) {
 void ui_render_update(void) {
     ui_palette_t p = ui_pal();
     lv_coord_t cw, ch;
-    lv_obj_t *body = ui_frame("Launcher update", RLP_VIEW_SETTINGS, true, &cw, &ch);
+    lv_obj_t *body = ui_frame(ui_is_tall() ? "Update" : "Launcher update", RLP_VIEW_SETTINGS, true, &cw, &ch);
     const rlp_fw_meta_t *fw = rlp_update_get_meta();
     rlp_gh_status_t gs;
     rlp_gh_get_status(&gs);
@@ -2141,7 +2136,7 @@ void ui_render_repo(void) {
     lv_coord_t bw = (cw - 2 * UI_GAP) / 3;
     ui_btn_accent(body, 0, by, bw, bh, "Save", on_repo_save, NULL);
     ui_btn_surface(body, bw + UI_GAP, by, bw, bh, "Test", on_gh_test, NULL);
-    ui_btn_danger(body, 2 * (bw + UI_GAP), by, bw, bh, "Clr PAT", on_repo_clear_pat, NULL);
+    ui_btn_danger(body, 2 * (bw + UI_GAP), by, bw, bh, ui_is_tall() ? "No token" : "Clear token", on_repo_clear_pat, NULL);
 
     g_kb = ui_attach_kb(false, NULL, NULL);
     lv_obj_add_flag(g_kb, LV_OBJ_FLAG_HIDDEN);
@@ -2192,13 +2187,13 @@ void ui_render_cfg_backup(void) {
     lv_obj_t *body = ui_frame("Save/restore cfg", RLP_VIEW_ADVANCED, true, &cw, &ch);
     lv_coord_t bh = ui_btn_h();
     const lv_coord_t hw = (cw - UI_GAP) / 2;
-    ui_btn_accent(body, 0, 12, cw, bh, "Back up all to SD card", ui_vault_backup, NULL);
-    ui_btn_surface(body, 0, 18 + bh, cw, bh, "Restore all from SD card", ui_vault_restore, NULL);
-    ui_btn_surface(body, 0, 24 + 2 * bh, hw, bh, "Quick save", on_cfg_backup, NULL);
-    ui_btn_surface(body, hw + UI_GAP, 24 + 2 * bh, hw, bh, "Quick restore", on_cfg_restore, NULL);
-    lv_obj_t *note = ui_label(body, 0, 30 + 3 * bh, cw, &lv_font_montserrat_12, p.muted,
+    ui_btn_accent(body, 0, 6, cw, bh, "Back up all to SD card", ui_vault_backup, NULL);
+    ui_btn_surface(body, 0, 12 + bh, cw, bh, "Restore all from SD card", ui_vault_restore, NULL);
+    ui_btn_surface(body, 0, 18 + 2 * bh, hw, bh, "Quick save", on_cfg_backup, NULL);
+    ui_btn_surface(body, hw + UI_GAP, 18 + 2 * bh, hw, bh, "Quick restore", on_cfg_restore, NULL);
+    lv_obj_t *note = ui_label(body, 0, 24 + 3 * bh, cw, &lv_font_montserrat_12, p.muted,
                               "All: also Wi-Fi and keys, encrypted. Quick: no Wi-Fi.");
-    ui_note(note);
+    lv_label_set_long_mode(note, LV_LABEL_LONG_WRAP);
 }
 
 /* =========================================================================

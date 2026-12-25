@@ -78,9 +78,9 @@ function log(s) { lines.push(s); if (lines.length > 600) lines.splice(0, 200); $
 function say(t, cls = "") { $("msg").textContent = t; $("msg").className = cls; }
 let stages = [];
 function stage(name, p = 0) {
-  const at = stages.indexOf(name), n = Math.round(p * 50);
+  const at = stages.indexOf(name), w = innerWidth < 600 ? 24 : 50, n = Math.round(p * w);
   $("stages").innerHTML = stages.map((s, i) => `<li class="${i < at ? "ok" : i == at ? "on" : ""}">${s}</li>`).join("");
-  $("bar").textContent = `[${"#".repeat(n)}${"-".repeat(50 - n)}] ${Math.round(p * 100)}%`; $("bar").setAttribute("aria-valuenow", Math.round(p * 100)); mood.progress = p;
+  $("bar").textContent = `[${"#".repeat(n)}${"-".repeat(w - n)}] ${Math.round(p * 100)}%`; $("bar").setAttribute("aria-valuenow", Math.round(p * 100)); mood.progress = p;
 }
 function ask(title, html, yes, setup) {
   $("askt").textContent = title; $("askb").innerHTML = html; $("asky").textContent = yes; setup?.();

@@ -122,6 +122,14 @@ static void test_emoji_runs_and_invalid_utf8(void) {
 
 static void test_ascii_bar(void) {
     char b[13];
+    /* Colours */
+    assert(rlp_ui_mix_rgb(0x000000U, 0xFFFFFFU, 0) == 0x000000U && rlp_ui_mix_rgb(0U, 0xFFFFFFU, 100) == 0xFFFFFFU);
+    assert(rlp_ui_contrast10(0U, 0xFFFFFFU) == 210U && rlp_ui_contrast10(0x123456U, 0x123456U) == 10U);
+    assert(rlp_ui_readable(0xF1F5F9U, 0x0B0F14U, 0x151C26U, 70U) == 0xF1F5F9U); /* Good already: unchanged */
+    for (uint32_t c = 0; c <= 0xFFFFFFU; c += 0x0A1B2DU) { /* Any text on any one background */
+        assert(rlp_ui_contrast10(rlp_ui_readable(c, c, c, 45U), c) >= 45U);
+    }
+
     rlp_ui_ascii_bar(b, sizeof(b), 0);   assert(strcmp(b, "[----------]") == 0);
     rlp_ui_ascii_bar(b, sizeof(b), 55);  assert(strcmp(b, "[#####-----]") == 0);
     rlp_ui_ascii_bar(b, sizeof(b), 250); assert(strcmp(b, "[##########]") == 0);

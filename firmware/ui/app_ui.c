@@ -31,10 +31,10 @@
 
 /* Exactly four flat presets; text, muted and accent_fg keep >= 4.5:1 contrast. */
 static const ui_palette_t k_presets[] = {
-    { "Dark",          0x0B0F14U, 0x151C26U, 0x22D3EEU, 0xF1F5F9U, 0x94A3B8U, 0x2B3748U, 0x0B0F14U },
-    { "Light",         0xF1F5F9U, 0xFFFFFFU, 0x0369A1U, 0x0F172AU, 0x475569U, 0xCBD5E1U, 0xFFFFFFU },
-    { "Amber",         0x120D06U, 0x20180BU, 0xF59E0BU, 0xFEF3C7U, 0xD6B485U, 0x4A371CU, 0x120D06U },
-    { "High contrast", 0x000000U, 0x0A0A0AU, 0xFFFF00U, 0xFFFFFFU, 0xD4D4D8U, 0xFFFFFFU, 0x000000U },
+    { "Dark",          0x0B0F14U, 0x151C26U, 0x22D3EEU, 0xF1F5F9U, 0x94A3B8U, 0x2B3748U, 0x0B0F14U, 0U },
+    { "Light",         0xF1F5F9U, 0xFFFFFFU, 0x0369A1U, 0x0F172AU, 0x475569U, 0xCBD5E1U, 0xFFFFFFU, 0U },
+    { "Amber",         0x120D06U, 0x20180BU, 0xF59E0BU, 0xFEF3C7U, 0xD6B485U, 0x4A371CU, 0x120D06U, 0U },
+    { "High contrast", 0x000000U, 0x0A0A0AU, 0xFFFF00U, 0xFFFFFFU, 0xD4D4D8U, 0xFFFFFFU, 0x000000U, 0U },
 };
 
 /* Shared single-threaded scratch buffers (keeps stack frames well below 1536 B). */
@@ -129,17 +129,39 @@ const ui_palette_t *ui_presets(size_t *out_count) {
     return k_presets;
 }
 
-ui_palette_t ui_pal(void) {
+int ui_preset_idx(void) {
     const rlp_config_t *cfg = rlp_cfg_get();
-    if (cfg) {
-        for (size_t i = 0; i < sizeof(k_presets) / sizeof(k_presets[0]); ++i) {
-            if ((cfg->theme_bg & 0xFFFFFFU) == k_presets[i].bg &&
-                (cfg->theme_accent & 0xFFFFFFU) == k_presets[i].accent) {
-                return k_presets[i];
-            }
+    for (size_t i = 0; cfg && i < sizeof(k_presets) / sizeof(k_presets[0]); ++i) {
+        if ((cfg->theme_bg & 0xFFFFFFU) == k_presets[i].bg && (cfg->theme_surface & 0xFFFFFFU) == k_presets[i].surface &&
+            (cfg->theme_accent & 0xFFFFFFU) == k_presets[i].accent && (cfg->theme_text & 0xFFFFFFU) == k_presets[i].text) {
+            return (int)i;
         }
     }
-    return k_presets[0];
+    return -1;
+}
+
+/* Own colours from the web page. The other colours follow from them, and all text stays readable. */
+static ui_palette_t custom_pal(const rlp_config_t *cfg) {
+    ui_palette_t p = { .name = "Custom" };
+    p.bg = cfg->theme_bg & 0xFFFFFFU;
+    p.surface = cfg->theme_surface & 0xFFFFFFU;
+    p.text = rlp_ui_readable(cfg->theme_text & 0xFFFFFFU, p.bg, p.surface, 70U);
+    p.accent = rlp_ui_readable(cfg->theme_accent & 0xFFFFFFU, p.bg, p.surface, 45U);
+    p.muted = rlp_ui_readable(rlp_ui_mix_rgb(p.surface, p.text, 65U), p.bg, p.surface, 45U);
+    p.border = rlp_ui_mix_rgb(p.surface, p.text, 20U);
+    p.accent_fg = rlp_ui_readable(p.bg, p.accent, p.accent, 45U);
+    return p;
+}
+
+ui_palette_t ui_pal(void) {
+    const rlp_config_t *cfg = rlp_cfg_get();
+    ui_palette_t p = k_presets[0];
+    if (cfg) {
+        const int i = ui_preset_idx();
+        p = i >= 0 ? k_presets[i] : custom_pal(cfg);
+    }
+    p.line = rlp_ui_readable(rlp_ui_mix_rgb(p.surface, p.text, 45U), p.bg, p.surface, 32U);
+    return p;
 }
 
 bool ui_is_big(void) {
@@ -163,14 +185,7 @@ lv_coord_t ui_disp_h(void) {
 
 bool ui_is_tall(void) { return ui_disp_h() > ui_disp_w(); }
 
-uint32_t ui_mix_rgb(uint32_t a, uint32_t b, uint8_t pct_b) {
-    uint32_t ar = (a >> 16) & 0xFFU, ag = (a >> 8) & 0xFFU, ab = a & 0xFFU;
-    uint32_t br = (b >> 16) & 0xFFU, bg = (b >> 8) & 0xFFU, bb = b & 0xFFU;
-    uint32_t r = (ar * (100U - pct_b) + br * pct_b) / 100U;
-    uint32_t g = (ag * (100U - pct_b) + bg * pct_b) / 100U;
-    uint32_t bl = (ab * (100U - pct_b) + bb * pct_b) / 100U;
-    return (r << 16) | (g << 8) | bl;
-}
+uint32_t ui_mix_rgb(uint32_t a, uint32_t b, uint8_t pct_b) { return rlp_ui_mix_rgb(a, b, pct_b); }
 
 char ui_ascii_upper(char c) {
     return (c >= 'a' && c <= 'z') ? (char)(c - ('a' - 'A')) : c;
@@ -278,12 +293,16 @@ void ui_show_toast(const char *msg) {
 
 void ui_disarm_confirm(void) {
     if (s_arm_btn && lv_obj_is_valid(s_arm_btn)) {
+        const ui_palette_t p = ui_pal();
         lv_obj_set_style_bg_color(s_arm_btn, lv_color_hex(s_arm_orig_bg), 0);
+        lv_obj_set_style_border_color(s_arm_btn, lv_color_hex(s_arm_orig_bg == p.surface ? p.line : s_arm_orig_bg), 0);
         lv_obj_t *lbl = lv_obj_get_child(s_arm_btn, 0);
         if (lbl) {
             lv_obj_set_style_text_color(lbl, lv_color_hex(s_arm_orig_fg), 0);
             ui_set_san(lbl, s_arm_orig_txt);
         }
+        lbl = lv_obj_get_child(s_arm_btn, 1);
+        if (lbl) lv_obj_set_style_text_color(lbl, lv_color_hex(p.muted), 0);
     }
     s_arm_btn = NULL;
     s_arm_until = 0;
@@ -309,7 +328,10 @@ bool ui_confirm_tap(lv_event_t *e, uint32_t orig_bg, uint32_t orig_fg,
         lv_obj_set_style_text_color(lbl, lv_color_hex(UI_DANGER_FG), 0);
         ui_set_san(lbl, confirm_txt ? confirm_txt : "Tap again");
     }
+    lbl = lv_obj_get_child(btn, 1); /* The value in a settings row */
+    if (lbl) lv_obj_set_style_text_color(lbl, lv_color_hex(UI_DANGER_FG), 0);
     lv_obj_set_style_bg_color(btn, lv_color_hex(UI_DANGER_BG), 0);
+    lv_obj_set_style_border_color(btn, lv_color_hex(UI_DANGER_BG), 0);
     if (toast_msg) ui_show_toast(toast_msg);
     return false;
 }
@@ -511,7 +533,7 @@ lv_obj_t *ui_btn(lv_obj_t *par, lv_coord_t x, lv_coord_t y,
     lv_obj_t *b = lv_btn_create(par);
     lv_obj_set_size(b, w, h);
     lv_obj_set_pos(b, x, y);
-    uint32_t bdr = (bg == p.accent || bg == UI_DANGER_BG) ? bg : p.border;
+    uint32_t bdr = (bg == p.accent || bg == UI_DANGER_BG) ? bg : p.line;
     flat_base(b, bg, bdr, ui_is_big() ? 2 : 1);
     lv_obj_set_style_bg_color(b, lv_color_hex(ui_mix_rgb(bg, p.text, 18)), LV_STATE_PRESSED);
     lv_obj_set_style_pad_all(b, 4, 0);
@@ -549,7 +571,13 @@ lv_obj_t *ui_btn_danger(lv_obj_t *par, lv_coord_t x, lv_coord_t y,
 void ui_disable_btn(lv_obj_t *b) {
     if (!b) return;
     lv_obj_add_state(b, LV_STATE_DISABLED);
-    lv_obj_set_style_bg_opa(b, LV_OPA_50, LV_STATE_DISABLED);
+    /* One look for all of them, whatever the button was: no fill, weak edge, text still readable */
+    const ui_palette_t p = ui_pal();
+    lv_obj_set_style_color_filter_opa(b, LV_OPA_TRANSP, LV_STATE_DISABLED);
+    lv_obj_set_style_bg_color(b, lv_color_hex(p.bg), LV_STATE_DISABLED);
+    lv_obj_set_style_border_color(b, lv_color_hex(p.border), LV_STATE_DISABLED);
+    lv_obj_t *l = lv_obj_get_child(b, 0);
+    if (l) lv_obj_set_style_text_color(l, lv_color_hex(ui_mix_rgb(p.bg, p.muted, 75)), 0);
 }
 
 lv_obj_t *ui_label(lv_obj_t *par, lv_coord_t x, lv_coord_t y, lv_coord_t w,
@@ -585,7 +613,7 @@ lv_obj_t *ui_row_btn(lv_obj_t *par, lv_coord_t x, lv_coord_t y,
     lv_obj_t *b = lv_btn_create(par);
     lv_obj_set_size(b, w, h);
     lv_obj_set_pos(b, x, y);
-    flat_base(b, p.surface, p.border, ui_is_big() ? 2 : 1);
+    flat_base(b, p.surface, p.line, ui_is_big() ? 2 : 1);
     lv_obj_set_style_bg_color(b, lv_color_hex(ui_mix_rgb(p.surface, p.accent, 22)), LV_STATE_PRESSED);
     lv_obj_set_style_pad_all(b, 0, 0);
     if (cb) lv_obj_add_event_cb(b, cb, LV_EVENT_CLICKED, ud);
@@ -617,11 +645,13 @@ lv_obj_t *ui_row_btn(lv_obj_t *par, lv_coord_t x, lv_coord_t y,
     }
 
     lv_coord_t tw = w - tx - (tag_w ? (tag_w + 14) : 10);
-    lv_obj_t *l1 = ui_label(b, tx, r->sub[0] ? 4 : ((h - 16) / 2), tw,
+    const lv_coord_t ih = h - 2 * lv_obj_get_style_border_width(b, 0); /* Two lines of 16 and 15, 2 apart */
+    const lv_coord_t ty = (ih - (r->sub[0] ? 33 : 16)) / 2;
+    lv_obj_t *l1 = ui_label(b, tx, ty, tw,
                             &lv_font_montserrat_14, p.text, r->title);
     ui_one_line(l1, &lv_font_montserrat_14);
     if (r->sub[0]) {
-        lv_obj_t *l2 = ui_label(b, tx, h - 18, tw,
+        lv_obj_t *l2 = ui_label(b, tx, ty + 18, tw,
                                 &lv_font_montserrat_12, p.muted, r->sub);
         ui_one_line(l2, &lv_font_montserrat_12);
     }
@@ -635,7 +665,7 @@ lv_obj_t *ui_value_row(lv_obj_t *par, lv_coord_t x, lv_coord_t y,
     lv_obj_t *b = lv_btn_create(par);
     lv_obj_set_size(b, w, h);
     lv_obj_set_pos(b, x, y);
-    flat_base(b, p.surface, p.border, ui_is_big() ? 2 : 1);
+    flat_base(b, p.surface, p.line, ui_is_big() ? 2 : 1);
     lv_obj_set_style_bg_color(b, lv_color_hex(ui_mix_rgb(p.surface, p.accent, 22)), LV_STATE_PRESSED);
     lv_obj_set_style_pad_all(b, 0, 0);
     if (cb) lv_obj_add_event_cb(b, cb, LV_EVENT_CLICKED, ud);
@@ -764,6 +794,12 @@ void ui_progress_card(lv_obj_t *par, lv_coord_t w, lv_coord_t h,
     }
 }
 
+/* Long text shows its start until someone types. */
+void ui_field_set(lv_obj_t *ta, const char *txt) {
+    lv_textarea_set_text(ta, txt);
+    lv_obj_scroll_to_x(ta, 0, LV_ANIM_OFF); /* Also stops the scrolling that set_text began */
+}
+
 lv_obj_t *ui_input(lv_obj_t *par, lv_coord_t x, lv_coord_t y,
                    lv_coord_t w, lv_coord_t h, const char *placeholder,
                    const char *initial, bool password) {
@@ -774,13 +810,13 @@ lv_obj_t *ui_input(lv_obj_t *par, lv_coord_t x, lv_coord_t y,
     if (placeholder) lv_textarea_set_placeholder_text(ta, placeholder);
     lv_obj_set_size(ta, w, h);
     lv_obj_set_pos(ta, x, y);
-    flat_base(ta, p.surface, p.border, ui_is_big() ? 2 : 1);
+    flat_base(ta, p.surface, p.line, ui_is_big() ? 2 : 1);
     lv_obj_set_style_border_color(ta, lv_color_hex(p.accent), LV_STATE_FOCUSED);
     lv_obj_set_style_text_color(ta, lv_color_hex(p.text), 0);
     lv_obj_set_style_text_font(ta, &lv_font_montserrat_14, 0);
     lv_obj_set_style_pad_hor(ta, 8, 0);
-    lv_obj_set_style_pad_ver(ta, 8, 0);
-    if (initial) lv_textarea_set_text(ta, initial);
+    lv_obj_set_style_pad_ver(ta, (h - lv_font_get_line_height(&lv_font_montserrat_14)) / 2 - (ui_is_big() ? 2 : 1), 0);
+    if (initial) ui_field_set(ta, initial);
     lv_obj_add_event_cb(ta, ui_on_ta_focus, LV_EVENT_FOCUSED, NULL);
     return ta;
 }
@@ -794,6 +830,9 @@ lv_obj_t *ui_attach_kb(bool numeric, lv_event_cb_t on_ready, lv_event_cb_t on_ca
     lv_obj_set_style_radius(kb, 0, LV_PART_ITEMS);
     lv_obj_set_style_bg_color(kb, lv_color_hex(p.surface), LV_PART_ITEMS);
     lv_obj_set_style_text_color(kb, lv_color_hex(p.text), LV_PART_ITEMS);
+    /* Keys such as Enter and Shift */
+    lv_obj_set_style_bg_color(kb, lv_color_hex(ui_mix_rgb(p.surface, p.text, 18)), LV_PART_ITEMS | LV_STATE_CHECKED);
+    lv_obj_set_style_text_color(kb, lv_color_hex(p.text), LV_PART_ITEMS | LV_STATE_CHECKED);
     lv_obj_set_style_bg_color(kb, lv_color_hex(p.accent), LV_PART_ITEMS | LV_STATE_PRESSED);
     lv_obj_set_style_text_color(kb, lv_color_hex(p.accent_fg), LV_PART_ITEMS | LV_STATE_PRESSED);
     lv_obj_align(kb, LV_ALIGN_BOTTOM_MID, 0, 0);
@@ -816,7 +855,7 @@ static void on_slider_part(lv_event_t *e) {
 void ui_style_slider(lv_obj_t *sl, const ui_palette_t *p) {
     lv_obj_set_style_bg_color(sl, lv_color_hex(p->surface), LV_PART_MAIN);
     lv_obj_set_style_border_width(sl, 1, LV_PART_MAIN);
-    lv_obj_set_style_border_color(sl, lv_color_hex(p->border), LV_PART_MAIN);
+    lv_obj_set_style_border_color(sl, lv_color_hex(p->line), LV_PART_MAIN);
     lv_obj_set_style_bg_color(sl, lv_color_hex(p->accent), LV_PART_INDICATOR);
     lv_obj_set_style_bg_color(sl, lv_color_hex(p->text), LV_PART_KNOB);
     lv_obj_set_style_border_width(sl, 2, LV_PART_KNOB);
@@ -859,13 +898,14 @@ lv_obj_t *ui_frame(const char *title, rlp_view_t back_to, bool show_back,
     lv_obj_set_style_border_side(hdr, LV_BORDER_SIDE_BOTTOM, 0);
     lv_obj_set_style_pad_all(hdr, 0, 0);
 
-    lv_coord_t tx = UI_PAD;
+    lv_coord_t tx = UI_PAD, back_w = 0;
     if (show_back) {
         lv_coord_t bw = tall ? 40 : ui_is_big() ? 72 : 68;
         lv_obj_t *bk = ui_btn(hdr, 0, 0, bw, hh, p.surface, p.text,
                               tall ? LV_SYMBOL_LEFT : LV_SYMBOL_LEFT " Back", on_back, NULL);
         lv_obj_set_style_border_width(bk, 0, 0);
         lv_obj_set_style_radius(bk, 0, 0);
+        back_w = bw;
         tx = bw + 4;
     }
 
@@ -879,7 +919,7 @@ lv_obj_t *ui_frame(const char *title, rlp_view_t back_to, bool show_back,
     }
 
     lv_coord_t wifi_w = tall ? 74 : 82;
-    lv_coord_t tw = sw - tx - wifi_w - (tall ? 4 : 8);
+    lv_coord_t tw = sw - tx - wifi_w - UI_PAD - 4;
     const lv_font_t *tf = show_back ? &lv_font_montserrat_14 : &lv_font_montserrat_20;
     lv_obj_t *tl = ui_label(hdr, tx, 0, tw, tf, p.text, title ? title : RLP_BRAND_NAME);
     ui_one_line(tl, tf);
@@ -903,18 +943,21 @@ lv_obj_t *ui_frame(const char *title, rlp_view_t back_to, bool show_back,
     lv_obj_clear_flag(body, LV_OBJ_FLAG_SCROLLABLE);
 
     s_toast_obj = lv_obj_create(scr);
-    lv_obj_set_size(s_toast_obj, LV_SIZE_CONTENT, LV_SIZE_CONTENT);
-    lv_obj_set_style_max_width(s_toast_obj, sw - 16, 0);
-    flat_base(s_toast_obj, p.surface, p.accent, 1);
-    lv_obj_set_style_pad_hor(s_toast_obj, 12, 0);
-    lv_obj_set_style_pad_ver(s_toast_obj, 6, 0);
+    /* Messages use the place of the title, so they never cover a button, such as one that says "Tap again" */
+    lv_obj_set_size(s_toast_obj, sw - back_w, hh);
+    lv_obj_set_pos(s_toast_obj, back_w, 0);
+    flat_base(s_toast_obj, p.surface, p.accent, 2);
+    lv_obj_set_style_border_side(s_toast_obj, LV_BORDER_SIDE_BOTTOM, 0);
+    lv_obj_set_style_pad_hor(s_toast_obj, UI_PAD, 0);
+    lv_obj_set_style_pad_ver(s_toast_obj, 0, 0);
     lv_obj_clear_flag(s_toast_obj, LV_OBJ_FLAG_CLICKABLE);
-    lv_obj_align(s_toast_obj, LV_ALIGN_BOTTOM_MID, 0, -8);
 
     s_toast_lbl = lv_label_create(s_toast_obj);
-    lv_obj_set_style_max_width(s_toast_lbl, sw - 40, 0);
-    lv_label_set_long_mode(s_toast_lbl, LV_LABEL_LONG_DOT);
+    lv_obj_set_width(s_toast_lbl, sw - back_w - 2 * UI_PAD);
+    lv_obj_set_style_max_height(s_toast_lbl, 2 * lv_font_get_line_height(&lv_font_montserrat_12), 0);
+    lv_label_set_long_mode(s_toast_lbl, LV_LABEL_LONG_WRAP);
     lv_obj_set_style_text_font(s_toast_lbl, &lv_font_montserrat_12, 0);
+    lv_obj_align(s_toast_lbl, LV_ALIGN_LEFT_MID, 0, 0);
     lv_obj_set_style_text_color(s_toast_lbl, lv_color_hex(p.accent), 0);
     sync_toast_ui();
 

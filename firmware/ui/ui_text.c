@@ -287,3 +287,36 @@ void rlp_ui_ascii_bar(char *dst, size_t dst_size, unsigned percent) {
     dst[cells + 1U] = ']';
     dst[cells + 2U] = '\0';
 }
+
+uint32_t rlp_ui_mix_rgb(uint32_t a, uint32_t b, uint8_t pct_b) {
+    uint32_t ar = (a >> 16) & 0xFFU, ag = (a >> 8) & 0xFFU, ab = a & 0xFFU;
+    uint32_t br = (b >> 16) & 0xFFU, bg = (b >> 8) & 0xFFU, bb = b & 0xFFU;
+    uint32_t r = (ar * (100U - pct_b) + br * pct_b) / 100U;
+    uint32_t g = (ag * (100U - pct_b) + bg * pct_b) / 100U;
+    uint32_t bl = (ab * (100U - pct_b) + bb * pct_b) / 100U;
+    return (r << 16) | (g << 8) | bl;
+}
+
+static uint32_t luminance(uint32_t c) {
+    const uint32_t r = (c >> 16) & 0xFFU, g = (c >> 8) & 0xFFU, b = c & 0xFFU;
+    return (2126U * r * r + 7152U * g * g + 722U * b * b) / 10000U; /* 0..65025 */
+}
+
+unsigned rlp_ui_contrast10(uint32_t a, uint32_t b) {
+    uint32_t la = luminance(a) + 3251U, lb = luminance(b) + 3251U; /* 5 % of white, as in WCAG */
+    return (unsigned)(la > lb ? la * 10U / lb : lb * 10U / la);
+}
+
+static unsigned worst_contrast(uint32_t col, uint32_t bg1, uint32_t bg2) {
+    const unsigned a = rlp_ui_contrast10(col, bg1), b = rlp_ui_contrast10(col, bg2);
+    return a < b ? a : b;
+}
+
+uint32_t rlp_ui_readable(uint32_t col, uint32_t bg1, uint32_t bg2, unsigned min10) {
+    const uint32_t end = worst_contrast(0xFFFFFFU, bg1, bg2) >= worst_contrast(0U, bg1, bg2) ? 0xFFFFFFU : 0U;
+    uint32_t c = col;
+    for (uint8_t pct = 10; pct <= 100U && worst_contrast(c, bg1, bg2) < min10; pct = (uint8_t)(pct + 10U)) {
+        c = rlp_ui_mix_rgb(col, end, pct);
+    }
+    return c;
+}

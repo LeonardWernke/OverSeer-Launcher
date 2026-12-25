@@ -7,6 +7,17 @@
 - **From one board to another:** **Settings > Other board** sends files to another OverSeer board, and shows and controls its screen. At home, or through the tunnel. The certificate of the other board is compared before the PIN is sent. Tested with a computer in the place of the other board. See [Remote access](REMOTE_ACCESS.md#from-one-board-to-another).
 - **One screen on the web page:** the **Screen** tab shows OverSeer, and the app while one runs with the monitor over USB. Before, these were two pictures below each other. New there: **Full screen** and **Save picture**. Tested in a browser with a pretended board.
 - **Update files for each kind of board:** a release can hold files for the ESP32-S3 and for boards without a screen. Older launchers ignore them. No release has them yet.
+- **Themes on the web page:** **Settings > Colors > Theme** offers the four themes of the board.
+
+### Changed
+- **Own colors reach the board:** colors chosen on the web page now apply to all screens, not only to the web page. Text, buttons and edges are made readable if the chosen colors are too close to each other.
+- **Messages no longer cover buttons:** at the board they show in place of the title, so the button that says **Tap again** stays in view.
+- **Easier to see and tap:** buttons, rows and fields at the board have edges with a contrast of 3:1 or more, disabled buttons look the same everywhere, and the keyboard follows the theme. On the web page and the installer, controls are at least 44 pixels high.
+- **Web page:** all tabs fit on a phone, and the arrow keys change tabs.
+
+### Fixed
+- Long names in text fields at the board showed their end instead of their start.
+- With large buttons, the second line of rows touched the edge.
 
 ## [2.5.0] — 2026-12-24 OverSeer
 ### Added
