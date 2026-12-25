@@ -134,7 +134,7 @@ function tank(g, pt) {
     t += dt; if (pt.down) for (let i = 0; i < 4; i++) food.push({ x: pt.x + i * 8 - 12, y: Math.max(20, pt.y) });
     if (Math.random() < dt * 2) bub.push({ x: Math.random() * 320, y: 220 });
     g.fillStyle = "#04121f"; g.fillRect(0, 0, 320, 240); g.font = "bold 13px Consolas,Menlo,monospace"; g.textAlign = "center"; g.textBaseline = "middle";
-    g.fillStyle = "#38bdf8"; g.fillText(Array.from({ length: 46 }, (_, i) => Math.sin(i * .7 + t * 2) > 0 ? "~" : "-").join(""), 160, 10);
+    g.fillStyle = "#22d3ee"; g.fillText(Array.from({ length: 46 }, (_, i) => Math.sin(i * .7 + t * 2) > 0 ? "~" : "-").join(""), 160, 10);
     g.fillStyle = "#15803d"; for (let i = 0; i < 9; i++) for (let j = 0; j < 3 + i % 3; j++) g.fillText((j + (t | 0)) % 2 ? "(" : ")", 20 + i * 35, 222 - j * 11);
     g.fillStyle = "#a16207"; g.fillText("._".repeat(24), 160, 234);
     g.fillStyle = "#7dd3fc"; for (const b of bub) { b.y -= 30 * dt; g.fillText("o", b.x + Math.sin(b.y / 9) * 3, b.y); }

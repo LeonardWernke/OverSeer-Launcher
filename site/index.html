@@ -11,12 +11,13 @@
 <link rel="modulepreload" href="data.js"><link rel="modulepreload" href="eye.js">
 </head>
 <body>
+<a class="skip" href="#main">Skip to the content</a>
 <header class="top">
 <div class="in bar"><a class="brand" href="#install"><span id="mini" class="eye" aria-hidden="true"></span>OverSeer</a>
 <nav aria-label="Sections"><a href="#install">Install</a><a href="#apps">Apps</a><a href="#read">Manual</a></nav></div>
 </header>
 
-<main class="in">
+<main class="in" id="main" tabindex="-1">
 <noscript><p class="note">This page needs JavaScript.</p></noscript>
 
 <section id="t-install">
@@ -30,12 +31,13 @@
 <div class="two" role="radiogroup" aria-label="Kind of install">
 <label class="opt"><input type="radio" name="mode" value="clean" checked><span><b>Clean install</b><small>Erases the board, not the SD card.</small></span></label>
 <label class="opt"><input type="radio" name="mode" value="update"><span><b>Update</b><small>Keeps settings and the installed app.</small></span></label></div>
+<p class="note"><b>Beta.</b> Tested on one board model, the ESP32-2432S024R. On all others nobody has tried it yet. Keep the copy of your board.</p>
 <label class="k"><input type="checkbox" id="bak" checked><span>Save a copy of the board first <small>About 2 minutes. The copy is the only way back.</small></span></label>
 <button class="b a" id="go" aria-describedby="nos" disabled>Install</button>
 <div id="prog" hidden><ol id="stages"></ol><div class="pg" id="bar" role="progressbar" aria-label="Progress of this step" aria-valuemin="0" aria-valuemax="100"></div></div>
 <p id="msg" role="status"></p>
 <button class="b" id="logb" hidden>Show the board's log</button>
-<div id="done" hidden><h3>On the board</h3><ol><li>If you see several pictures in turn, press <b>BOOT</b> at the one that looks right.</li><li>Tap the four corners if it asks for them. A board without touch is used with <b>BOOT</b>: short for the next button, hold to press.</li><li><b>Settings &gt; Wi-Fi &gt; Scan</b>, choose your network, <b>Join</b>.</li><li><b>Settings &gt; Unsigned apps</b>, if you want apps from the list. Read the warning there.</li><li><b>Get apps</b>, choose one, <b>Install</b>.</li></ol><a class="b" href="#read/USER_MANUAL.md">Open the manual</a></div>
+<div id="done" hidden><h2>On the board</h2><ol><li>If you see several pictures in turn, press <b>BOOT</b> at the one that looks right.</li><li>Tap the four corners if it asks for them. A board without touch is used with <b>BOOT</b>: short for the next button, hold to press.</li><li><b>Settings &gt; Wi-Fi &gt; Scan</b>, choose your network, <b>Join</b>.</li><li><b>Settings &gt; Unsigned apps</b>, if you want apps from the list. Read the warning there.</li><li><b>Get apps</b>, choose one, <b>Install</b>.</li></ol><a class="b" href="#read/USER_MANUAL.md">Open the manual</a></div>
 </div>
 
 <details class="q"><summary>Supported boards</summary><p class="mu">Only the ESP32-2432S024R was tried with this firmware. The name is printed on the back. OverSeer finds out which board it is.</p><ul id="boards"></ul></details>

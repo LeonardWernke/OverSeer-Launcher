@@ -18,6 +18,9 @@
 
 *From the project's screen simulator, with sample data.*
 
+> [!WARNING]
+> **Beta.** Tested on one board model, the `ESP32-2432S024R`. On the other boards nobody has tried it yet. The secrets vault is experimental. Make a backup of your board first, and read the [known issues](docs/KNOWN_ISSUES.md).
+
 ## What it does
 
 - **Get apps** from a list, the SD card, any `https://` address or your browser.
@@ -82,3 +85,7 @@ Run the checks before a pull request: `python scripts/host_tests.py`. More: [Bui
 ## Thanks
 
 The idea of a launcher for many ESP32 apps comes from [bmorcelli/Launcher](https://github.com/bmorcelli/Launcher), and the app list from LauncherHub. OverSeer is a separate project with its own code.
+
+## License
+
+[MIT](LICENSE). Parts by others keep their own licenses: [third-party notices](THIRD_PARTY.md). Want to help? [Contributing](CONTRIBUTING.md) · [Report a security problem](SECURITY.md)

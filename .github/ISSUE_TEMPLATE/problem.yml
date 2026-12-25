@@ -1,0 +1,15 @@
+name: Problem
+description: Something does not work
+labels: ["bug"]
+body:
+  - type: input
+    id: board
+    attributes: { label: Board and OverSeer version, placeholder: "ESP32-2432S024R, 2.5.0" }
+    validations: { required: true }
+  - type: textarea
+    id: steps
+    attributes: { label: "What did you do, and what happened?" }
+    validations: { required: true }
+  - type: textarea
+    id: log
+    attributes: { label: Log or crash report, description: "Settings > Advanced > Last crash. Remove passwords, PINs, tokens and codes.", render: text }

@@ -1,5 +1,5 @@
 /* Same look as the web page of the board: square corners, + marks, // headings. Colours come from the four board themes. */
-:root{--bg:#0b0f14;--sf:#151c26;--ac:#22d3ee;--tx:#f1f5f9;--mu:#94a3b8;--bd:#2b3748;--on:#0b0f14;--er:#f87171;--ok:#4ade80;--wa:#f59e0b;--mono:ui-monospace,Consolas,Menlo,monospace;color-scheme:dark}
+:root{--bg:#0b0f14;--sf:#151c26;--ac:#22d3ee;--tx:#f1f5f9;--mu:#94a3b8;--bd:#2b3748;--on:#0b0f14;--er:#f87171;--ok:#4ade80;--wa:#f59e0b;--ln:color-mix(in srgb,var(--tx) 55%,var(--sf));--mono:ui-monospace,Consolas,Menlo,monospace;color-scheme:dark}
 :root.light{--er:#b91c1c;--ok:#15803d;--wa:#b45309;color-scheme:light}
 *{box-sizing:border-box;min-width:0}
 [hidden]{display:none!important}
@@ -29,17 +29,18 @@ summary:after{content:"[+]";float:right;font-family:var(--mono);color:var(--mu)}
 .sub{border-top:1px solid var(--bd);margin-top:14px;padding-top:12px}.sub summary{font-size:15px}
 .c{position:relative;background:var(--sf);border:1px solid var(--bd);padding:20px;margin-bottom:16px}
 .note{border-left:3px solid var(--wa);background:var(--sf);padding:10px 14px;margin:12px 0}.c .note{background:var(--bg)}
-.b{position:relative;display:inline-flex;align-items:center;justify-content:center;min-height:46px;padding:8px 20px;background:var(--bg);color:var(--tx);border:1px solid var(--bd);font-weight:600;cursor:pointer;text-decoration:none;transition:border-color .15s,transform .1s}
+.b{position:relative;display:inline-flex;align-items:center;justify-content:center;min-height:46px;padding:8px 20px;background:var(--bg);color:var(--tx);border:1px solid var(--ln);font-weight:600;cursor:pointer;text-decoration:none;transition:border-color .15s,transform .1s}
 .b:hover{border-color:var(--ac)}.b:active{transform:translateY(2px)}.b:disabled{opacity:.5;cursor:default;transform:none;border-color:var(--bd)}
 .a{background:var(--ac);border-color:var(--ac);color:var(--on)}.a:hover{border-color:var(--tx)}
 .bs{display:flex;flex-wrap:wrap;gap:10px;margin:12px 0}
+.skip{position:absolute;left:-999px;z-index:9;padding:12px 16px;background:var(--ac);color:var(--on);font-weight:600}.skip:focus{left:8px;top:8px}
 .vh{position:absolute;width:1px;height:1px;opacity:0}label:focus-within:has(.vh){outline:2px solid var(--ac);outline-offset:2px}
 .f{display:block;margin:12px 0}.f>span{display:block;margin-bottom:4px;font-size:15px}
-input[type=search],select{width:100%;min-height:46px;padding:8px 12px;background:var(--sf);border:1px solid var(--bd)}.c select{background:var(--bg)}
+input[type=search],select{width:100%;min-height:46px;padding:8px 12px;background:var(--sf);border:1px solid var(--ln)}.c select{background:var(--bg)}
 input[type=range]{width:100%;height:36px;accent-color:var(--ac)}
 .k{display:flex;align-items:center;gap:10px;min-height:44px;cursor:pointer}.k input,.opt input{width:20px;height:20px;margin:0;accent-color:var(--ac);flex:none}.k small{display:block}
 .two{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,220px),1fr));gap:12px}
-.opt{display:flex;gap:12px;align-items:center;padding:14px;background:var(--bg);border:1px solid var(--bd);cursor:pointer}.opt small{display:block}.opt:hover,.opt:has(:checked){border-color:var(--ac)}
+.opt{display:flex;gap:12px;align-items:center;padding:14px;background:var(--bg);border:1px solid var(--ln);cursor:pointer}.opt small{display:block}.opt:hover,.opt:has(:checked){border-color:var(--ac)}
 
 .eye{position:relative;overflow:hidden;user-select:none}
 .eye pre{position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);width:max-content;margin:0;white-space:pre;font:700 4px/1 Consolas,Menlo,"DejaVu Sans Mono",monospace;color:var(--tx)}

@@ -1,0 +1,40 @@
+name: Board test
+description: Tell us how OverSeer works on your board
+title: "Board test: "
+labels: ["board test"]
+body:
+  - type: markdown
+    attributes:
+      value: Please make a backup first. Do not post passwords, PINs, tokens, codes or a flash backup.
+  - type: input
+    id: board
+    attributes: { label: Board, description: The name printed on the back, placeholder: ESP32-2432S028R }
+    validations: { required: true }
+  - type: input
+    id: version
+    attributes: { label: OverSeer version, description: Settings > Advanced > System info, placeholder: 2.5.0 }
+    validations: { required: true }
+  - type: dropdown
+    id: start
+    attributes: { label: "Does it start?", options: ["Yes", "Only after a second try", "No, the screen stays dark", "No, something else"] }
+    validations: { required: true }
+  - type: checkboxes
+    id: works
+    attributes:
+      label: What works?
+      description: Leave open what you did not try.
+      options:
+        - label: Colours and direction of the picture
+        - label: Touch in all four corners, or control with BOOT
+        - label: SD card
+        - label: Wi-Fi
+        - label: Web page of the board
+        - label: Installing and starting an app
+        - label: RESET brings OverSeer back
+        - label: Backup and restore in the web installer
+  - type: textarea
+    id: more
+    attributes: { label: "What does not work, or looks wrong?" }
+  - type: textarea
+    id: log
+    attributes: { label: Log, description: "Show the board's log in the web installer. Remove private data.", render: text }
