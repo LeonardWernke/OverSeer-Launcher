@@ -14,7 +14,7 @@
 <a class="skip" href="#main">Skip to the content</a>
 <header class="top">
 <div class="in bar"><a class="brand" href="#install"><span id="mini" class="eye" aria-hidden="true"></span>OverSeer</a>
-<nav aria-label="Sections"><a href="#install">Install</a><a href="#apps">Apps</a><a href="#read">Manual</a></nav></div>
+<nav aria-label="Sections"><a href="#install">Install</a><a href="#files">Files</a><a href="#apps">Apps</a><a href="#read">Manual</a></nav></div>
 </header>
 
 <main class="in" id="main" tabindex="-1">
@@ -45,7 +45,7 @@
 <div class="bs"><button class="b a" id="sgo">Connect</button><button class="b" type="button" id="sscan">Search networks</button></div></form>
 <div id="sres" hidden><h2>The board is online</h2><p>Open <a id="surl" target="_blank" rel="noopener noreferrer"></a> in the same network. PIN: <b id="spinr"></b></p><p>The browser warns, because the board makes its own certificate. Compare its SHA-256 fingerprint before you enter the PIN:</p><p><code id="scert"></code></p></div>
 <button class="b" id="logb" hidden>Show the board's log</button>
-<div id="done" hidden><h2>On the board</h2><ol><li>If you see several pictures in turn, press <b>BOOT</b> at the one that looks right.</li><li>Tap the four corners if it asks for them. A board without touch is used with <b>BOOT</b>: short for the next button, hold to press.</li><li><b>Settings &gt; Wi-Fi &gt; Scan</b>, choose your network, <b>Join</b>.</li><li><b>Settings &gt; Unsigned apps</b>, if you want apps from the list. Read the warning there.</li><li><b>Get apps</b>, choose one, <b>Install</b>.</li></ol><a class="b" href="#read/USER_MANUAL.md">Open the manual</a></div>
+<div id="done" hidden><h2>On the board</h2><ol><li>If you see several pictures in turn, press <b>BOOT</b> at the one that looks right.</li><li>Tap the four corners if it asks for them. A board without touch is used with <b>BOOT</b>: short for the next button, hold to press.</li><li><b>Settings &gt; Wi-Fi &gt; Scan</b>, choose your network, <b>Join</b>.</li><li><b>Settings &gt; Unsigned apps</b>, if you want apps from the list. Read the warning there.</li><li><b>Get apps</b>, choose one, <b>Install</b>.</li><li>No Wi-Fi? Send files to the SD card under <a href="#files">Files</a>.</li></ol><a class="b" href="#read/USER_MANUAL.md">Open the manual</a></div>
 </div>
 
 <details class="q"><summary>Supported boards</summary><p class="mu">Only the ESP32-2432S024R was tried with this firmware. The name is printed on the back. OverSeer finds out which board it is.</p><ul id="boards"></ul></details>
@@ -55,6 +55,25 @@
 <p>Save the whole flash of the board to a file, or write such a file back. A copy can hold Wi-Fi passwords: keep it private.</p>
 <div class="bs"><button class="b" id="bsave">Save a copy</button><label class="b"><input class="vh" type="file" id="bfile" accept=".bin">Write a copy back</label></div></details>
 <details class="q"><summary>Technical log</summary><pre id="log" tabindex="0"></pre></details>
+</section>
+
+<section id="t-files" hidden>
+<h1>Files on the SD card</h1>
+<p class="lead">Send files to the board and use its SD card, over the USB cable.</p>
+<p class="note" id="fnos" hidden></p>
+<div class="c" id="fbox">
+<div id="foff"><p>OverSeer must be on the board and running, with a card in it. The board asks before it lets this page in: press <b>Allow</b> there.</p>
+<button class="b a" id="fopen" disabled>Connect</button></div>
+<div id="fon" hidden>
+<p class="mu" id="finfo"></p>
+<p class="note" id="fparts" hidden><span id="fpt"></span> <button class="b" id="fpgo">Send them</button></p>
+<nav class="crumbs" id="fpath" aria-label="Folder"></nav>
+<div class="bs"><label class="b a">Send files<input class="vh" type="file" id="fsend" multiple></label><button class="b" id="fmk">New folder</button><button class="b" id="fre">Refresh</button><button class="b" id="fend">Disconnect</button></div>
+<p class="mu">Or drop files here. Apps (.bin) belong into the folder <b>firmware</b>.</p>
+<ul class="rows" id="frows"></ul></div>
+<div id="fprog" hidden><div class="pg" id="fbar" role="progressbar" aria-label="Progress" aria-valuemin="0" aria-valuemax="100"></div><button class="b" id="fstop">Stop</button></div>
+<p id="fmsg" role="status"></p>
+</div>
 </section>
 
 <section id="t-features" hidden>

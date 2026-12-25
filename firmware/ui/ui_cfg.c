@@ -1462,6 +1462,7 @@ static const row_t k_rows[] = {
     PREF("Apps: Touch", k_touch, RLP_PREF_APP_TOUCH, on_adv_app_touch, G(APPS) | G_TUNED),
     PREF("Turn new apps", k_turn, RLP_PREF_TURN_APPS, on_adv_turn, G(APPS) | G_TUNED),
 #endif
+    WORD("Find files", "From GitHub", NULL, RLP_VIEW_FIND, G(APPS)),
     PREF("Files list", k_files, RLP_PREF_ALL_FILES, on_adv_all_files, G(APPS)),
 
     FIND("Autostart, RESET", V_START, NULL, RLP_VIEW_STARTUP, G(START)),

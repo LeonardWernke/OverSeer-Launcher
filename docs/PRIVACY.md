@@ -20,6 +20,8 @@ OverSeer has no account and sends no usage data. This page lists everything that
 | The server with the app file, often GitHub | When you install or save an app | Your IP address, the file |
 | GitHub | When you look for launcher updates, or by itself if you switched that on | Your IP address, the repository, and your token if you set one |
 | Your own relay, only if you set one up | As long as Wi-Fi is on | The IP addresses of the board and of your browser, when and how much they send, and a number that stands for the board. **Not** what they send. See [Remote access](REMOTE_ACCESS.md#relay) |
+| GitHub | When you use **Find files** at the board | Your IP address, your search words, the files you save, and your token if you set one |
+| GitHub | By itself, if the file with OverSeer's own programs is missing on the SD card | Your IP address, the version of OverSeer |
 
 The board calls itself `OverSeer`, without a version. If you use the app list on the web page, your browser asks LauncherHub itself. In the **Search** tab your browser also sends your search words to `api.github.com`, and GitHub sees the address of that device. With **Other sites** ticked it also asks `gitlab.com`, `archive.org`, `registry.npmjs.org` and `data.jsdelivr.com` in the same way. Untick **GitHub** and **Other sites** there to search only the app list and the SD card. The board downloads a file you choose from the site where it lies. The search of the SD card stays between your browser and the board.
 

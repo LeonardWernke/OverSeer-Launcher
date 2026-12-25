@@ -30,6 +30,7 @@
 #include "mbedtls/platform_util.h"
 #include "rlp_version.h"
 #include "storage_manager/storage_manager.h"
+#include "storage_manager/usb_files.h"
 #include "system_manager/destruct.h"
 #include "system_manager/system_manager.h"
 #include "update_manager/crypto_verify.h"
@@ -356,6 +357,11 @@ static void cmd_app(char *arg) {
     answer(true, NULL);
 }
 
+static void cmd_files(char *arg) {
+    (void)arg;
+    rlp_usbf_start(false);
+}
+
 static void cmd_log(char *arg) {
     (void)arg;
     rlp_log_entry_t e;
@@ -418,6 +424,7 @@ static const struct {
     { "key",      cmd_key,      false, "the update key. key yes, key no: a new key that was sent" },
     { "update",   cmd_update,   false, "looks for a new OverSeer. update install" },
     { "card",     cmd_card,     false, "SD card. card on, card off, card SCK MISO MOSI CS" },
+    { "files",    cmd_files,    false, "the files on the card for the web installer" },
     { "app",      cmd_app,      false, "app start. app auto 0-60: starts after so many seconds, 0 never. app stay/return: what RESET does" },
     { "log",      cmd_log,      false, "the last messages" },
     { "vault",    cmd_vault,    false, "opens the secrets vault" },
@@ -516,6 +523,7 @@ static bool read_byte(uint8_t *c) {
 }
 
 bool rlp_console_poll(void) {
+    if (rlp_usbf_state() != RLP_USBF_OFF) return false; /* The line is in use */
     /* While scan or join goes on, the next command waits in the buffer. */
     if (s_scan) {
         if (!rlp_net_is_scanning()) end_scan();

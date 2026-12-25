@@ -124,6 +124,7 @@ def relay_page(page: bytes) -> bytes:
         page = page.replace(old, new)
     script = b"\n".join((RELAY / n).read_bytes().replace(b"\r\n", b"\n").rstrip() for n in ("page.js", "start.js"))
     put(b"r=await fetch(u,o)", b"r=await RELAY.fetch(u,o)")
+    put(b"const a=await fetch(url+", b"const a=await RELAY.fetch(url+")
     put(b"new XMLHttpRequest()", b"new RELAY.XHR()")
     put(b'text("rname",', b'["rlink","rlive","rback"].forEach(i=>show(i,false));text("rname",')
     put(b'show("rlive",!mon);show("rnet",!!net);show("rnett",!!net);', b"")

@@ -20,6 +20,9 @@
 /* A card is there and the bootloader is new enough. */
 bool rlp_wide_possible(void);
 
+/* Its loader is in flash or on the card. Without it an install would fail at its end. */
+bool rlp_wide_has_loader(void);
+
 /* Space for an app and its data: more when large apps are possible. */
 uint32_t rlp_wide_max_bytes(void);
 

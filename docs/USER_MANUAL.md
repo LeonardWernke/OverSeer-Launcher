@@ -11,6 +11,7 @@
 - **Home:** the installed app with **Start**, then **My apps**, **Get apps**, **Files**, **Settings**.
 - **My apps:** files in `/firmware`. Tap the play button to switch to an app at once, or tap the row for details and **Install**. Tap **Rescan** after changing the card. If the installed app has no file on the card, switching asks for a second tap.
 - **Get apps:** on the `ESP32-2432S024R`, it opens on **Picks** (apps with a build for this board, not checked). The order button cycles **Picks**, **Popular**, **Name**, **New** for the LauncherHub list. **Install** writes to flash, **Save** keeps the file on the card, The arrows beside the version choose another one. **More** shows the full description, size, file name and project page.
+- **Find files:** the button under **Get apps > Search**, or **Settings > Apps > Find files**. Type words, `owner/project`, or the address of a file. The button below the field chooses the kind of file. Tap a project to see its files, and tap a file to save it: apps to `/firmware`, everything else to `/downloads`. **All .zip** saves the whole project. The files come from strangers and nobody checked them. GitHub allows about 10 searches a minute and 60 other requests an hour.
 - **Files:** browse the card. **Edit** beside a folder, or a tap on a file, offers copy, move, rename and delete, and for a file [**Encrypt**](#encrypted-files). To paste, open the target folder and tap **Paste**.
 - **Settings:** six groups. **Connection** (Wi-Fi, web, remote access, other board), **Screen** (accessibility, display, clock), **Apps** (space, permissions), **Start-up** (autostart, RESET, recovery, first setup), **Security** (lock, vault, privacy, erase), **System** (update, backup, self-test, logs).
 - **BOOT button:** works on every screen, so a broken touch panel does not lock you out. Hold it for one second: a frame shows what is selected. Then: short press = next, hold and let go = press, hold for 2.5 seconds = back. The frame turns thick when letting go will press. A finger on the screen removes it, and a short press of BOOT is the off switch of the display again. In Recovery the frame is always there.
@@ -174,9 +175,24 @@ The **Search** tab finds files on GitHub, on other sites (GitLab, the Internet A
 - Type what you look for, such as `tetris` or `samsung tv`, and choose a type of file. **Everything useful** leaves out source code.
 - `ext:html clock` shows only one ending, `clock -alarm` leaves a word out. Small typing errors are fine.
 - **From any other site:** paste the address of the file, starting with `https://`, in place of the words. An address without a file ending is saved as a `.html` page, without its pictures.
+- **A whole project:** paste its address, such as `https://github.com/owner/project`. The list shows its files, and the first row saves all of it as `.zip`. The board does not unpack it.
 - **To the SD card:** the board downloads the file, apps to `/firmware`, everything else to `/downloads`. A file with the same name is kept, the new one gets a number.
 - **Install** appears for `.bin` files. It needs **Unsigned apps**, which only the board can switch on. A `.bin` file can also be something other than an app, or made for another board: read the project page first.
 - **Look inside** lists the files of further projects.
+
+### Files over USB
+
+The page **Files** of the web installer uses the SD card over the USB cable, without Wi-Fi. It needs Chrome or Edge on a computer.
+
+1. OverSeer must be running, not an app. Click **Connect** and choose the port.
+2. Press **Allow** on the board. It asks each time. A board without a screen does not ask.
+3. Send files with the button, or drop them on the page. **Save**, **Rename**, **Move** and **Delete** are beside each file.
+
+**Disconnect**, or **Stop** at the board, ends it. A locked board gives the page nothing.
+
+### The file `parts-....bin`
+
+The folder `/overseer` on the card has a file with programs that OverSeer adds to apps: for large apps, the monitor and live screens over Wi-Fi. The board downloads it by itself when it has Wi-Fi. Without Wi-Fi, the page **Files** of the installer offers **Send them**. If the file is missing, everything else works, and these installs say so.
 
 ### While an app runs
 

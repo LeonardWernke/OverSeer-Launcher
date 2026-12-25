@@ -85,6 +85,8 @@ int main(int argc, char **argv) {
     static uint32_t m1[sizeof(k_net_image) / 4U], m2[sizeof(k_net_image) / 4U];
     for (uint32_t i = 0; i < NET_FN_ALL; ++i) r.fn[i] = 0x40100000U + i * 4U;
     const char *const key = "0123456789abcdefghij-_";
+    memcpy(m1, k_net_image, sizeof(m1));
+    memcpy(m2, k_net_image, sizeof(m2));
     rlp_net_build(m1, &r, NET_BASE, 0x3FF81500U, key);
     rlp_net_build(m2, &r, NET_BASE + 0x54320U, 0x3FF81500U, key);
     uint32_t moved = 0;
@@ -93,7 +95,7 @@ int main(int argc, char **argv) {
         moved += m2[i] != m1[i];
     }
     assert(moved == sizeof(k_net_moves) / sizeof(k_net_moves[0]));
-    assert(m2[NET_AT_ENTRY] == rlp_net_entry(NET_BASE + 0x54320U) && m1[NET_AT_BOX] == 0x3FF81500U && m1[NET_AT_FN + NET_FN_FCNTL] == r.fn[NET_FN_FCNTL]);
+    assert(m2[NET_AT_ENTRY] == k_net_image[NET_AT_ENTRY] + 0x54320U && rlp_net_entry(m2) == m2[NET_AT_ENTRY] && m1[NET_AT_BOX] == 0x3FF81500U && m1[NET_AT_FN + NET_FN_FCNTL] == r.fn[NET_FN_FCNTL]);
     char back[NET_KEY_LEN + 1U];
     assert(rlp_net_key_of((const uint8_t *)m2, back) && strcmp(back, key) == 0);
     memset(m2, 0xFF, sizeof(m2));                                        /* The room without a module */

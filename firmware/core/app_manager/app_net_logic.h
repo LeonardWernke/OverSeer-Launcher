@@ -51,10 +51,10 @@ typedef struct {
 net_err_t rlp_net_find(const uint8_t *img, uint32_t len, net_found_t *out);
 /* Size of the module, a multiple of 16 */
 uint32_t rlp_net_size(void);
-/* The module for this app, for the address `at`. `box`: address of mon_net in the monitor. */
+/* buf: the module as it was built (parts.h). Makes it the one for this app, for the address `at`. `box`: address of mon_net in the monitor. */
 void rlp_net_build(uint32_t *buf, const net_found_t *f, uint32_t at, uint32_t box, const char key[NET_KEY_LEN]);
-/* What the changed pointer must be: address of the module's entry */
-uint32_t rlp_net_entry(uint32_t at);
+/* What the changed pointer must be: address of the entry of this module, after rlp_net_build() */
+uint32_t rlp_net_entry(const uint32_t *mod);
 /* start: the first bytes of a module, at least RLP_NET_START of them. False: this is none. */
 #define RLP_NET_START 104U
 bool rlp_net_key_of(const uint8_t *start, char key[NET_KEY_LEN + 1U]);
