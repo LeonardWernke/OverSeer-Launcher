@@ -187,7 +187,7 @@ void rlp_sys_boot_record_failure(const char *reason, uint8_t result_code) {
 void rlp_sys_request_safe_mode(const char *reason) {
     s_bs.safe_mode_requested = true;
     s_bs.last_boot_result = RLP_BOOT_RES_SAFE_MODE;
-    snprintf(s_bs.recovery_reason, sizeof(s_bs.recovery_reason), "%s", reason ? reason : "User Safe Mode");
+    snprintf(s_bs.recovery_reason, sizeof(s_bs.recovery_reason), "%s", reason ? reason : "User safe mode");
     save_persist();
     rlp_log_event(RLP_LOG_WARN, "sys", "Safe Mode queued for next reboot: %s", s_bs.recovery_reason);
     esp_restart();

@@ -222,7 +222,7 @@ void ui_vault_restore(lv_event_t *e) {
     rlp_update_release_op(RLP_FLASH_OP_SD_CARD);
     if (err == ESP_ERR_INVALID_STATE) go(VM_SF_IN);
     else if (err != ESP_OK) ui_show_toast(sf_problem(err));
-    else if (ui_confirm_tap(e, ui_pal().surface, ui_pal().text, "Tap again", "Replaces ALL settings and the vault")) sf_restore(key);
+    else if (ui_confirm_tap(e, ui_pal().surface, ui_pal().text, "Tap again", "Replaces all settings and the vault")) sf_restore(key);
     mbedtls_platform_zeroize(key, sizeof(key));
 }
 
@@ -235,7 +235,7 @@ static void sf_take_code(lv_event_t *e, const char *t) {
     const esp_err_t err = rlp_sf_check(key);
     if (err != ESP_OK) ui_show_toast(sf_problem(err));
     else if (lv_event_get_target(e) == g_kb) ui_show_toast("Code is right: tap OK above");
-    else if (ui_confirm_tap(e, ui_pal().accent, ui_pal().accent_fg, "Sure?", "Replaces ALL settings and the vault")) {
+    else if (ui_confirm_tap(e, ui_pal().accent, ui_pal().accent_fg, "Sure?", "Replaces all settings and the vault")) {
         forget_typed();
         sf_restore(key);
     }
@@ -595,7 +595,7 @@ void ui_render_vault(void) {
     ui_value_row(body, 0, 4 + 3 * (rh + UI_GAP), cw, rh, "Turn vault off", "On", on_off, NULL);
     ui_btn_accent(body, 0, 4, hw, rh, "Lock now", on_lock, NULL);
     if (idle > 0U) snprintf(n, sizeof(n), "Auto: %lu min", (unsigned long)idle);
-    else snprintf(n, sizeof(n), "Auto: off");
+    else snprintf(n, sizeof(n), "Auto: Off");
     ui_btn_surface(body, hw + UI_GAP, 4, hw, rh, n, on_idle, NULL);
 }
 

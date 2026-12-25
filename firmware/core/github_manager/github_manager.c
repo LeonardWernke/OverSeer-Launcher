@@ -10,6 +10,7 @@
 #include "app_manager/app_install.h"
 #include "app_manager/app_space.h"
 #include "board.h"
+#include "diagnostics_manager/plain_code.h"
 #include "cJSON.h"
 #include "configuration_manager/configuration_manager.h"
 #include "esp_crt_bundle.h"
@@ -763,7 +764,8 @@ static void download_task(void *arg) {
             if (mr != RLP_MAN_OK) {
                 const char *ms = rlp_manifest_result_str(mr);
                 snprintf(logline, sizeof(logline), "ABORT %s MAN:%s", s_dl_target.tag, ms);
-                snprintf(ui_msg, sizeof(ui_msg), "MAN:%s", ms);
+                char words[32];
+                snprintf(ui_msg, sizeof(ui_msg), "Manifest: %s", rlp_plain_code(words, sizeof(words), ms, true));
                 abort_download(false, 0, NULL, ki.key_id, NULL, ms, logline, ms, NULL, ui_msg);
                 vTaskDelete(NULL);
                 return;

@@ -20,7 +20,7 @@ HEADER = WEB / "web_page.h"
 APPS = ROOT / "catalog" / "apps.json"
 APP_HEADER = ROOT / "firmware" / "core" / "app_manager" / "app_info_table.h"
 APP_LIST_HOST = "https://api.launcherhub.net"
-SEARCH_HOST = "https://api.github.com"
+SEARCH_HOST = "https://api.github.com https://gitlab.com https://archive.org https://registry.npmjs.org https://data.jsdelivr.com"
 VIEWER = ROOT / "tools" / "app_screen.html"
 
 

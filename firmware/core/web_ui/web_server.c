@@ -24,6 +24,7 @@
 #include "cJSON.h"
 #include "configuration_manager/configuration_manager.h"
 #include "diagnostics_manager/diagnostics_manager.h"
+#include "diagnostics_manager/plain_code.h"
 #include "display/ili9341_driver.h"
 #include "esp_http_server.h"
 #include "esp_https_server.h"
@@ -510,7 +511,8 @@ static esp_err_t h_status(httpd_req_t *req) {
     cJSON_AddNumberToObject(root, "minHeap", rep->min_heap_bytes);
     cJSON_AddNumberToObject(root, "maxBlk", rep->largest_block_bytes);
     cJSON_AddNumberToObject(root, "uptime", rep->uptime_s);
-    cJSON_AddStringToObject(root, "health", rlp_diag_health_str(rep->overall));
+    char health[16];
+    cJSON_AddStringToObject(root, "health", rlp_plain_code(health, sizeof(health), rlp_diag_health_str(rep->overall), true));
     cJSON_AddNumberToObject(root, "bootCount", bs->boot_count);
     cJSON_AddNumberToObject(root, "fails", bs->consecutive_fails);
     cJSON_AddBoolToObject(root, "bootGate", rep->boot_gate_passed);
@@ -1180,7 +1182,7 @@ static esp_err_t h_system(httpd_req_t *req) {
         esp_err_t e = rlp_update_rollback_and_reboot();
         send_json(req, e == ESP_OK ? "{\"ok\":true,\"msg\":\"Rolling back\"}" : "{\"ok\":false,\"msg\":\"No valid alt OTA\"}", e == ESP_OK ? 200 : 400);
     } else if (strcmp(a, "safe_mode") == 0) {
-        send_json(req, "{\"ok\":true,\"msg\":\"Rebooting into Safe Mode\"}", 200);
+        send_json(req, "{\"ok\":true,\"msg\":\"Rebooting into safe mode\"}", 200);
         vTaskDelay(pdMS_TO_TICKS(200));
         rlp_sys_request_safe_mode("web_ui");
     } else if (strcmp(a, "vault_lock") == 0) {
@@ -2016,7 +2018,7 @@ static esp_err_t h_screen(httpd_req_t *req) {
     if (!require_auth(req, false)) return ESP_OK;
     const uint32_t mode = rlp_pref_get(RLP_PREF_LIVE);
     if (mode == RLP_LIVE_OFF) {
-        send_json(req, "{\"ok\":false,\"msg\":\"Off. Turn it on at the board: Settings > Advanced > Web: live screen\"}", 403);
+        send_json(req, "{\"ok\":false,\"msg\":\"Off. Turn it on at the board: Settings > Advanced > Web: Live screen\"}", 403);
         return ESP_OK;
     }
     char q[16] = {0};

@@ -1,6 +1,6 @@
-# OverSeer — Boot & Recovery Architecture
+# OverSeer — Boot & recovery architecture
 
-## Boot Sequence
+## Boot sequence
 
 ```text
 POWER ON
@@ -44,7 +44,7 @@ app_main() [firmware/main/main.c]
             --> Low-priority SD launcher auto-backup task (if running valid in ota_0 and SD mounted)
 ```
 
-## 4 MB Flash Partition Table (`partitions/partitions_launcher_4mb.csv`)
+## 4 MB flash partition table (`partitions/partitions_launcher_4mb.csv`)
 
 | Partition | Type / SubType | Offset | Size | Purpose |
 | :--- | :--- | :---: | :---: | :--- |
@@ -55,5 +55,5 @@ app_main() [firmware/main/main.c]
 | `ota_1` | app / ota_1 | `0x170000` | **2624 KB** | App & staging slot (trial updates + large apps) |
 | `seerfs` | data / spiffs | `0x160000` | 64 KB | Config backup (`/storage/config_backup.bin`) + boot log |
 
-### Why Home Layout (`ota_0` 1344 KB + `ota_1` 2624 KB)?
+### Why home layout (`ota_0` 1344 KB + `ota_1` 2624 KB)?
 Moving the backup launcher to the SD card (`/launcher`, verified against its NVS SHA-256 record) frees flash so third-party apps get **2624 KB** while preserving **offline, automatic rollback** during launcher trial runs in `ota_1`. Existing boards need a one-time USB migration with `scripts/migrate_layout.py`. The firmware still supports the legacy equal-size table (`partitions/partitions_dual_ota_4mb.csv`) at run time.

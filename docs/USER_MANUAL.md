@@ -144,7 +144,7 @@ The page can install apps, manage SD files, edit small text files, join Wi-Fi, c
 
 The **Screen** tab shows what is on the board's screen, and you can use it with mouse and keyboard: click to tap, drag to move, and type into a text field you clicked. Enter confirms, Escape goes back.
 
-- **Settings > Advanced > Web: live screen** at the board switches between **Control**, **View** and **Off**. The web page cannot change that.
+- **Settings > Advanced > Web: Live screen** at the board switches between **Control**, **View** and **Off**. The web page cannot change that.
 - Some things only work with a finger on the board: allowing unsigned apps, update keys, **Wipe device**, calibration, everything under **Lock, self-destruct**, and restoring a launcher copy.
 - While a password is being typed, and on the self-destruct screens, the picture is black.
 - While an app runs, the same card shows **the screen of the app**, if the app has the [monitor](#app-monitor-the-screen-of-any-app-over-usb) and the board is on the USB cable of this computer. The page changes between the two by itself. **Full screen** and **Save picture** work for both.
@@ -163,10 +163,11 @@ The board can join your private network with WireGuard, or a computer at home do
 
 ### Search
 
-The **Search** tab finds files on GitHub, in the app list and on the SD card.
+The **Search** tab finds files on GitHub, on other sites (GitLab, the Internet Archive and npm), in the app list and on the SD card. Each source can be switched off.
 
 - Type what you look for, such as `tetris` or `samsung tv`, and choose a type of file. **Everything useful** leaves out source code.
 - `ext:html clock` shows only one ending, `clock -alarm` leaves a word out. Small typing errors are fine.
+- **From any other site:** paste the address of the file, starting with `https://`, in place of the words. An address without a file ending is saved as a `.html` page, without its pictures.
 - **To the SD card:** the board downloads the file, apps to `/firmware`, everything else to `/downloads`. A file with the same name is kept, the new one gets a number.
 - **Install** appears for `.bin` files. It needs **Unsigned apps**, which only the board can switch on. A `.bin` file can also be something other than an app, or made for another board: read the project page first.
 - **Look inside** lists the files of further projects.
@@ -179,7 +180,7 @@ An app has the whole chip to itself, so OverSeer cannot run at the same time and
 
 New, off by default, and tried with two apps so far. Only for the `ESP32-2432S024R`.
 
-1. Set **Settings > Advanced > Apps: monitor** to **USB**, or switch on **Monitor in new apps** on the web page.
+1. Set **Settings > Advanced > Apps: Monitor** to **USB**, or switch on **Monitor in new apps** on the web page.
 2. Install the app, or install it again. The monitor is added during the install; apps that are already there stay as they are.
 3. Connect the board to the computer with a USB cable and press **Start** on the web page. The browser asks for the USB port once: choose **USB Serial**. The **Screen** tab then shows the app, also after the app restarts. If you close that question, the app starts without a picture.
 4. Other ways, for an app that runs already:
@@ -187,25 +188,25 @@ New, off by default, and tried with two apps so far. Only for the `ESP32-2432S02
    - Open `tools/app_screen.html` from this project in such a browser. It needs no network.
    - `python scripts/app_screen.py --port COM5` on that computer, then open the address it prints in any browser. With `--lan`, phones and other computers in your network can watch, too. The address contains a key: share it only with people who may watch and end the app.
 
-**Back to OverSeer:** hold **BOOT** for 4 seconds, or use **End the app** on the page. Both work whatever the app does, also when RESET stays in the app. Without **Apps: touch** the monitor shows the picture only; use the app at the board.
+**Back to OverSeer:** hold **BOOT** for 4 seconds, or use **End the app** on the page. Both work whatever the app does, also when RESET stays in the app. Without **Apps: Touch** the monitor shows the picture only; use the app at the board.
 
 If an app does not start with the monitor, press RESET, switch it off and install the app again.
 
 #### Touch in the browser
 
-New, off by default. Set **Settings > Advanced > Apps: touch** to **Browser**, or switch on **Touch in the browser** on the web page, together with the monitor. Then install the app, or install it again. The page says **Tap the picture to use the app** if the app has it. Tap, hold and drag as on the board. Over Wi-Fi a tap takes a little longer. Everybody who sees the picture can then use the app, too. If the app does not react, it reads the touch chip in a way that the monitor cannot answer: see [Known issues](KNOWN_ISSUES.md). If taps land in the wrong place, run **Calibrate touch** and install the app again.
+New, off by default. Set **Settings > Advanced > Apps: Touch** to **Browser**, or switch on **Touch in the browser** on the web page, together with the monitor. Then install the app, or install it again. The page says **Tap the picture to use the app** if the app has it. Tap, hold and drag as on the board. Over Wi-Fi a tap takes a little longer. Everybody who sees the picture can then use the app, too. If the app does not react, it reads the touch chip in a way that the monitor cannot answer: see [Known issues](KNOWN_ISSUES.md). If taps land in the wrong place, run **Calibrate touch** and install the app again.
 
 #### The same over Wi-Fi
 
 New, off by default. OverSeer can also put a small module into the app that sends the picture over the app's own Wi-Fi. No cable, any browser, also on a phone.
 
-1. Set **Apps: monitor** to **USB+Wi-Fi**, or switch on **Also over the Wi-Fi of the app** on the web page.
+1. Set **Apps: Monitor** to **USB+Wi-Fi**, or switch on **Also over the Wi-Fi of the app** on the web page.
 2. Install the app, or install it again. If the message ends with "screen only over USB", the module does not fit this app.
 3. Press **Start** on the web page, let the app join your Wi-Fi, then open **Show the screen over Wi-Fi**. In the app's own setup network, the address is that of the app, with port 8089 and the same key.
 
 Works with apps made with Arduino-ESP32 2.0.11 to 2.0.17 that contain a web server, for example many of the small network displays and NerdMiner. Newer Arduino versions, ESP-IDF apps and apps so large that a part of them lies on the SD card get the monitor over USB only.
 
-The app must be in a network itself. While it scans or changes the channel, the picture stops. The module needs about 9 KB of the app's memory. Every install makes a new key. Everybody who has the address can watch the app and end it, and use it if **Apps: touch** was on. The picture and the commands are encrypted, so somebody who only listens in the network sees nothing. The page itself comes over plain HTTP: somebody who can change what the network carries could send another page and get the key. In networks that you do not trust, use the USB cable.
+The app must be in a network itself. While it scans or changes the channel, the picture stops. The module needs about 9 KB of the app's memory. Every install makes a new key. Everybody who has the address can watch the app and end it, and use it if **Apps: Touch** was on. The picture and the commands are encrypted, so somebody who only listens in the network sees nothing. The page itself comes over plain HTTP: somebody who can change what the network carries could send another page and get the key. In networks that you do not trust, use the USB cable.
 
 ## Launcher updates
 

@@ -934,7 +934,7 @@ void ui_render_app_detail(void) {
     lv_obj_t *meta = ui_label(body, 48, 26, cw - 48, &lv_font_montserrat_12, p.muted, "");
     ui_one_line(meta, &lv_font_montserrat_12);
     ui_set_san_fmt(meta, "%s  %s  %s", sz,
-                   s_sel_app.app_version[0] ? s_sel_app.app_version : "no version", fit);
+                   s_sel_app.app_version[0] ? s_sel_app.app_version : "No version", fit);
 
     const char *warn = locked
         ? "Unsigned apps are off. Turn on below to run this file."
@@ -1347,7 +1347,7 @@ void ui_render_get_app_info(void) {
     const char *about = rlp_cat_about(s_sel_cat.fid);
     const char *project = rlp_cat_project(s_sel_cat.fid);
     const char *file = strrchr(v->url, '/');
-    char size[16] = "not known", data[32] = "";
+    char size[16] = "Not known", data[32] = "";
     if (v->file_size > 0U) fmt_bytes(size, sizeof(size), v->file_size);
     if (v->data_size > 0U) {
         char d[16];
@@ -1361,9 +1361,9 @@ void ui_render_get_app_info(void) {
     lv_label_set_long_mode(l, LV_LABEL_LONG_WRAP);
     ui_set_san_fmt(l, "%.39s\n%.160s\n\nAuthor: %.23s\nVersion: %.23s\nDate: %.10s\nSize: %s%s\nFile: %.80s\nProject: %.80s",
                    s_sel_cat.name, about ? about : "No description yet.",
-                   s_sel_cat.author[0] ? s_sel_cat.author : "not known",
-                   v->version[0] ? v->version : "not known", v->date[0] ? v->date : "not known",
-                   size, data, file ? file + 1 : v->url, project ? project : "not known");
+                   s_sel_cat.author[0] ? s_sel_cat.author : "Not known",
+                   v->version[0] ? v->version : "Not known", v->date[0] ? v->date : "Not known",
+                   size, data, file ? file + 1 : v->url, project ? project : "Not known");
 }
 
 /* =========================================================================

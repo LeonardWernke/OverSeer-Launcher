@@ -4,7 +4,7 @@
 | :--- | :--- |
 | **Get apps** | On the `ESP32-2432S024R`, starts with **Picks**: apps with a build for this board. Also browse the [LauncherHub](https://launcherhub.net) list with descriptions, on the screen or the web page, then install, or download several to the SD card in the background. Downloads go on after a restart |
 | **Updates for apps** | Looks about once a day for newer versions of the apps on the SD card that came from the list, and downloads them all with one button |
-| **Search** | Find apps, web pages, infrared codes, pictures, sounds, scripts and more on GitHub, in the app list and on the SD card, and download them to the card |
+| **Search** | Find apps, web pages, infrared codes, pictures, sounds, scripts and more on GitHub, GitLab, the Internet Archive and npm, at any https address, in the app list and on the SD card, and download them to the card |
 | **App switcher** | Installed apps stay on the SD card. Switch to another one in about 10 to 20 seconds, with its data |
 | **Manage apps** | See the installed version, check for updates, go back to an older version, or remove the app with its data |
 | **Compatibility** | Each app gets its own settings partition and the data partitions it expects. For apps with a separate build for this board, OverSeer picks that one, so touch works |

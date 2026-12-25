@@ -1,6 +1,6 @@
-# FIRMWARE_UPDATE_SYSTEM.md
+# Firmware update system
 
-## Autonomous Check vs User-Approved Install
+## Autonomous check vs user-approved install
 - A background FreeRTOS task (`gh_auto`) periodically checks the configured GitHub repository when Wi-Fi is connected and `auto_check_updates == 1` (default: 60 min).
 - **It NEVER downloads or installs firmware automatically.**
 - When a newer compatible release (matching `stable` / `beta` / `dev` channel and not matching `declined_version`) is found, the UI shows the 4-option prompt:

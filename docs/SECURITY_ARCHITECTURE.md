@@ -1,6 +1,6 @@
-# SECURITY_ARCHITECTURE.md
+# Security architecture
 
-## Implemented Controls
+## Implemented controls
 - **Outbound TLS Verification (OTA/GitHub):** `esp_http_client` enforces `https://` with ESP-IDF's Mozilla common CA bundle (`CONFIG_MBEDTLS_CERTIFICATE_BUNDLE_DEFAULT_CMN=y`, `MAX_CERTS=200`, dynamic buffers) after SNTP clock sync. No `setInsecure()` bypasses exist. JSON fetches reject `Content-Type: text/html` captive portals.
 - **Inbound HTTPS Web UI (`web_tls.c`, `web_tls_logic.c`, `web_server.c`):**
   - Per-device ECDSA P-256 key and self-signed X.509 v3 certificate (SHA-256, 16-byte random positive serial, `CN=OverSeer`, SAN DNS `rl-phantom.local`, `CA:FALSE`, `digitalSignature`, `serverAuth`, valid `2026-01-01` to `2045-12-31`).
@@ -25,5 +25,5 @@
   - `rlp_sys_self_destruct()` does the same plus `/overseer`, `/firmware` and `/launcher` on the SD card. It is called only by the UI task after `rlp_destruct_poll()`, see [SECURITY_MODEL.md](SECURITY_MODEL.md).
 - **Input Validation & File Protection:** Protected storage files cannot be deleted via file manager calls. Repo slugs validated to `[A-Za-z0-9._-]`, channel enum checked (`stable|beta|dev`), POST bodies size-capped, path traversal blocked, no automatic firmware installation.
 
-## ESP32 Secure Boot v2 & Flash Encryption Evaluation
+## ESP32 Secure Boot v2 & flash encryption evaluation
 - **NOT enabled.** On `ESP32-D0WD-V3`, Secure Boot v2 and Flash Encryption burn irreversible **eFuses**. Flash contents remain readable with physical access. See [KEY_PROVISIONING.md](KEY_PROVISIONING.md#secure-boot-and-flash-encryption).

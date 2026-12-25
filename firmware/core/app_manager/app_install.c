@@ -578,7 +578,7 @@ static bool cb_write_app(void *user, uint32_t off, const uint8_t *data, size_t l
     const bool blocked = rlp_fix_blocked(c->fix);
     if (ok && !c->fix->damaged && !blocked) set_err(c, ESP_ERR_NOT_SUPPORTED, "Cannot block the radio in this app");
     const rlp_mon_t mon = c->fix->mon;
-    if (ok && mon == RLP_MON_CONFLICT) set_err(c, ESP_ERR_NOT_SUPPORTED, "Not possible with this app: switch Apps: monitor off");
+    if (ok && mon == RLP_MON_CONFLICT) set_err(c, ESP_ERR_NOT_SUPPORTED, "Not possible with this app: switch Apps: Monitor off");
     if (mon == RLP_MON_ODD_TABLE) rlp_log_event(RLP_LOG_WARN, "inst", "Installed without the monitor: the app is built in another way");
     c->longer = mon != RLP_MON_NONE;
     if (mon == RLP_MON_ADDED) {

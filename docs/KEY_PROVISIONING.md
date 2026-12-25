@@ -1,8 +1,8 @@
-# Key Provisioning Guide (OverSeer)
+# Key provisioning guide (OverSeer)
 
 This guide explains how to create, trust, check, replace, and remove the firmware signing key on OverSeer.
 
-## What the Signing Key Is
+## What the signing key is
 
 The signing key is an ECDSA P-256 (`secp256r1`) key pair with two files:
 
@@ -11,7 +11,7 @@ The signing key is an ECDSA P-256 (`secp256r1`) key pair with two files:
 
 With a trusted public key, the board installs only updates whose signature checks out. Without a key it cannot check who made an update: it warns, and installs only after **Install anyway** at the board.
 
-## 1. Make a Key Pair Offline
+## 1. Make a key pair offline
 
 Run this command on a trusted PC, choosing a folder **outside** the Git repository (replace `<keys-dir>` with your own folder):
 
@@ -21,7 +21,7 @@ python scripts/sign_release.py --keygen --out-dir <keys-dir>
 
 It prints a 16-character `key_id` (the SHA-256 prefix of the public key) and creates `release_priv.pem` and `release_pub.pem` in `<keys-dir>`.
 
-## 2. Where the Private Key Must Never Go
+## 2. Where the private key must never go
 
 Never put `release_priv.pem` in:
 
@@ -30,11 +30,11 @@ Never put `release_priv.pem` in:
 - The ESP32 flash or SD card
 - Shared cloud drives, chat messages, or email
 
-## 3. Back Up the Private Key
+## 3. Back up the private key
 
 Keep at least two **encrypted offline backups** of `release_priv.pem` (for example, an encrypted USB drive stored in a safe place). Only back up the folder after checking that the backup medium is offline and protected by a strong passphrase.
 
-## 4. Stage the Public Key in the Web UI
+## 4. Stage the public key in the web UI
 
 1. Connect your PC or phone to the same Wi-Fi network as the board.
 2. Open `https://<device-ip>/` (shown on the LCD **Web access** screen and Home footer).
@@ -44,7 +44,7 @@ Keep at least two **encrypted offline backups** of `release_priv.pem` (for examp
 
 Staging writes `/storage/pending_pub.pem`. It does **not** trust the key yet.
 
-## 5. Compare the 16-Character Fingerprint
+## 5. Compare the 16-character fingerprint
 
 On your PC, compute the SHA-256 fingerprint of the **canonical PEM bytes** (CR removed, outer whitespace trimmed, one trailing newline — see `firmware/core/update_manager/pem_text.h`):
 
@@ -54,12 +54,12 @@ python -c "import hashlib,pathlib; b=pathlib.Path('release_pub.pem').read_bytes(
 
 On the board's physical LCD, open **Settings > Launcher update** and read **`Pending Key FP:`**. Confirm all 16 hex characters match exactly.
 
-## 6. Approve or Reject on the LCD
+## 6. Approve or reject on the LCD
 
 - If all 16 characters match, tap **`Approve Key`** on the LCD **Settings > Launcher update** screen. The board moves any previous key to `/storage/release_pub.bak`, activates the new key at `/storage/release_pub.pem`, and increments the key version.
 - If they do not match, tap **`Reject Key`** twice to delete the staged key.
 
-## 7. Check With a Test Release
+## 7. Check with a test release
 
 Build a signed test release bundle (outside Git):
 
@@ -74,7 +74,7 @@ python scripts/release.py \
 
 Publish `release/` to your configured GitHub repository. On the board, open **REPOSITORY** and tap **Check**. When prompted, tap **UPDATE NOW** and confirm the board reports signature **`VERIFIED`**, boots the new slot cleanly, and marks the update **`COMMITTED`**.
 
-## 8. Replacing the Key
+## 8. Replacing the key
 
 Use this order:
 
@@ -87,7 +87,7 @@ Use this order:
 
 **What happens to releases signed by the old key:** The board verifies updates against the single active `/storage/release_pub.pem` only. Once the new key is approved, any release signed by the old key fails with `INVALID_SIG` and is refused.
 
-## 9. If the Private Key Is Lost or Leaked
+## 9. If the private key is lost or leaked
 
 What the firmware supports today (`firmware/core/update_manager/crypto_verify.c`):
 
@@ -102,7 +102,7 @@ What the firmware supports today (`firmware/core/update_manager/crypto_verify.c`
 - The board trusts only **one** active public key at a time (no multi-key ring or M-of-N approval).
 - Because flash encryption is off, anyone with physical flash access can read or replace `/storage/release_pub.pem` directly.
 
-## 10. Wiping the Board Before Selling or Giving It Away
+## 10. Wiping the board before selling or giving it away
 
 On the physical LCD only (never available in the Web UI):
 
@@ -114,7 +114,7 @@ The wipe refuses to run while a firmware download is active. It stops the Web UI
 
 After reboot, the board starts fresh: touch calibration runs, no Wi-Fi networks are saved, no trusted signing key is present, and a new TLS certificate is generated on first Wi-Fi connection.
 
-## Secure Boot and Flash Encryption
+## Secure boot and flash encryption
 
 These ESP32 hardware features are **not enabled**:
 

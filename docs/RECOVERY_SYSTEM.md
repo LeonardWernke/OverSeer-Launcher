@@ -1,4 +1,4 @@
-# RECOVERY_SYSTEM.md
+# Recovery system
 
 1. **ESP-IDF Automatic Rollback:** `CONFIG_BOOTLOADER_APP_ROLLBACK_ENABLE=y`. Any new OTA image boots as `ESP_OTA_IMG_PENDING_VERIFY`; `rlp_update_mark_healthy()` runs ONLY after the offline boot health gate passes (`flash`, `partitions`, `app image`, `HW compat`, `NVS`, `heap >= 32 KB`). Network, GitHub, SNTP, SD, or touch issues **never** trigger rollback.
 2. **Crash-Loop Filter & Escalation (`rlp_sys/bstate`):** Only `PANIC`, `INT_WDT`, `TASK_WDT`, and `WDT` resets increment `consecutive_fails`; normal `POWERON`, `SW`, and `BROWNOUT` restarts do not.

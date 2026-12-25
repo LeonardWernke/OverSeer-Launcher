@@ -1,4 +1,4 @@
-# KNOWN_ISSUES.md
+# Known issues
 
 1. **Self-signed HTTPS certificate & manual fingerprint check:** The Web UI runs over HTTPS on port 443, so traffic is encrypted, but the per-device certificate is self-signed. Browsers display a warning, and comparing the fingerprint against `Cert: AB:CD:...` on the LCD **Web access** screen is manual.
 2. **PIN:** the web page is protected by a PIN of 6 to 12 digits. Wrong PINs count for each device: the fifth in a row locks that device out for 60 s, and each further one doubles the wait, up to an hour. All devices together have 20 wrong PINs, then everybody waits in the same way, also after a restart. The right PIN or a new PIN at the screen ends that. Somebody who uses several addresses in your network can still cause the lock for everybody. Do not expose the device to the public internet.

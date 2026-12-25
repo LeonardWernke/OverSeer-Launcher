@@ -1,6 +1,6 @@
-# ARCHITECTURE.md — OverSeer Foundation v1.0
+# Architecture — OverSeer Foundation v1.0
 
-## System Overview
+## System overview
 OverSeer is a native **ESP-IDF 5.5.3 + LVGL 8.3** dual-OTA network bootloader and modular operating foundation targeting the Sunton **ESP32-2432S024R** (revision 3.1, 240 MHz dual-core, 4 MB flash, ILI9341 HSPI display, XPT2046 resistive touchscreen, optional microSD).
 
 ```text
@@ -23,7 +23,7 @@ OverSeer is a native **ESP-IDF 5.5.3 + LVGL 8.3** dual-OTA network bootloader an
 +----------------------------------------------------------------------+
 ```
 
-## Hardware Allocation (`hardware/board_cyd_2432s024r.h`)
+## Hardware allocation (`hardware/board_cyd_2432s024r.h`)
 | Subsystem | Bus / Pin Assignment |
 | :--- | :--- |
 | Display (`ILI9341`) | HSPI: `SCLK=14`, `MOSI=13`, `MISO=12`, `CS=15`, `DC=2`, `BL=27` (LEDC PWM) |
@@ -34,7 +34,7 @@ OverSeer is a native **ESP-IDF 5.5.3 + LVGL 8.3** dual-OTA network bootloader an
 | Expansion (`CN1`/`P3`) | `I2C SDA=21`, `SCL=22`, `IN=35` |
 | Power | USB 5 V (no battery fuel gauge or ADC divider fitted) |
 
-## Flash Partition Layout (`partitions/partitions_launcher_4mb.csv`)
+## Flash partition layout (`partitions/partitions_launcher_4mb.csv`)
 | Partition | Offset | Size | Purpose |
 | :--- | :---: | :---: | :--- |
 | `nvs` | `0x009000` | 16 KB | Config (`rlp_cfg`), boot state (`rlp_sys`), OTA txn (`rlp_txn`), key revocation/ver (`rlp_keys`), isolated secrets/app name (`rlp_sec`), SD backup records (`rlp_bkp`) |

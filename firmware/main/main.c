@@ -279,7 +279,7 @@ void app_main(void) {
         rlp_sys_set_state(RLP_SYS_SAFE_MODE);
         rlp_log_event(RLP_LOG_WARN, "boot", "SAFE MODE active (network/services disabled)");
         rlp_diag_save_snapshot();
-        rlp_app_ui_show_recovery("SAFE MODE: nonessential services off");
+        rlp_app_ui_show_recovery("Safe mode: nonessential services off");
     } else {
         rlp_ui_boot_update(75, "Starting Wi-Fi & update services...");
         rlp_net_start_services(); /* With a locked vault: later, after the passphrase */

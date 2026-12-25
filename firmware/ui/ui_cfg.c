@@ -6,6 +6,7 @@
 #include <string.h>
 #include "diagnostics_manager/crash_report.h"
 #include "diagnostics_manager/diagnostics_manager.h"
+#include "diagnostics_manager/plain_code.h"
 #include "display/ili9341_driver.h"
 #include "esp_partition.h"
 #include "esp_system.h"
@@ -152,7 +153,7 @@ static void on_toggle_unsigned_row(lv_event_t *e) {
     if (!cur) {
         if (!ui_at_board()) return;
         ui_palette_t p = ui_pal();
-        if (!ui_confirm_tap(e, p.surface, p.text, "Tap again: ON",
+        if (!ui_confirm_tap(e, p.surface, p.text, "Tap again: On",
                             "Apps can read Wi-Fi passwords")) return;
         rlp_sec_set_allow_unsigned_apps(true);
         ui_show_toast("Unsigned apps on");
@@ -197,7 +198,7 @@ void ui_render_settings(void) {
 
     rlp_space_plan_t plan;
     rlp_space_current(&plan);
-    snprintf(v_space, sizeof(v_space), "%lu KB app", (unsigned long)(plan.app_size / 1024U));
+    snprintf(v_space, sizeof(v_space), "App %lu KB", (unsigned long)(plan.app_size / 1024U));
     snprintf(v_upd, sizeof(v_upd), "%s",
              gs.update_available ? "Update ready" : rlp_update_get_meta()->version);
 
@@ -914,7 +915,7 @@ void ui_render_app_space(void) {
     snprintf(sum, sizeof(sum), "App: %lu KB   Data: %lu KB (%s)",
              (unsigned long)(plan.app_size / 1024U),
              (unsigned long)(data_bytes / 1024U),
-             plan.count > 0U ? data_subtype_name(plan.data[0].subtype) : "none");
+             plan.count > 0U ? data_subtype_name(plan.data[0].subtype) : "None");
     ui_one_line(ui_label(body, 0, 22, cw, &lv_font_montserrat_12, p.muted, sum), &lv_font_montserrat_12);
 
     lv_coord_t bh = ui_btn_h();
@@ -1293,7 +1294,7 @@ static void on_adv_wipe(lv_event_t *e) {
 /* Both taps at the board: the web page cannot do it. */
 static void on_adv_format(lv_event_t *e) {
     if (!ui_at_board()) return;
-    if (!ui_confirm_tap(e, UI_DANGER_BG, UI_DANGER_FG, "Tap again", "Erases ALL files on the SD card")) return;
+    if (!ui_confirm_tap(e, UI_DANGER_BG, UI_DANGER_FG, "Tap again", "Erases all files on the SD card")) return;
     g_need_format = true;
 }
 static void on_adv_all_files(lv_event_t *e) {
@@ -1353,7 +1354,7 @@ static void on_adv_app_mon(lv_event_t *e) {
 }
 static void on_adv_app_touch(lv_event_t *e) {
     (void)e;
-    flip(RLP_PREF_APP_TOUCH, rlp_pref_get(RLP_PREF_APP_MON) ? "Counts from the next install" : "Needs Apps: monitor, too", "Not in new installs");
+    flip(RLP_PREF_APP_TOUCH, rlp_pref_get(RLP_PREF_APP_MON) ? "Counts from the next install" : "Needs Apps: Monitor, too", "Not in new installs");
 }
 static void on_adv_turn(lv_event_t *e) {
     (void)e;
@@ -1420,14 +1421,14 @@ void ui_render_advanced(void) {
 #if RLP_HAS_APP_FIX
         { "Apps: Wi-Fi", rlp_pref_get(RLP_PREF_APP_WIFI) ? "Allowed" : "Blocked", RLP_VIEW_ADVANCED, on_adv_app_wifi },
         { "Apps: Bluetooth", rlp_pref_get(RLP_PREF_APP_BT) ? "Allowed" : "Blocked", RLP_VIEW_ADVANCED, on_adv_app_bt },
-        { "Apps: monitor", rlp_pref_get(RLP_PREF_APP_MON) == RLP_APP_MON_NET ? "USB+Wi-Fi" : rlp_pref_get(RLP_PREF_APP_MON) ? "USB" : "Off", RLP_VIEW_ADVANCED, on_adv_app_mon },
-        { "Apps: touch", rlp_pref_get(RLP_PREF_APP_TOUCH) ? "Browser" : "Off", RLP_VIEW_ADVANCED, on_adv_app_touch },
+        { "Apps: Monitor", rlp_pref_get(RLP_PREF_APP_MON) == RLP_APP_MON_NET ? "USB+Wi-Fi" : rlp_pref_get(RLP_PREF_APP_MON) ? "USB" : "Off", RLP_VIEW_ADVANCED, on_adv_app_mon },
+        { "Apps: Touch", rlp_pref_get(RLP_PREF_APP_TOUCH) ? "Browser" : "Off", RLP_VIEW_ADVANCED, on_adv_app_touch },
         { "Turn new apps", rlp_pref_get(RLP_PREF_TURN_APPS) ? "180 deg" : "Off", RLP_VIEW_ADVANCED, on_adv_turn },
 #endif
 #if RLP_HAS_RGB
         { "Apps: LED light", rlp_pref_get(RLP_PREF_APP_LED) ? "Allowed" : "Blocked", RLP_VIEW_ADVANCED, on_adv_app_led },
 #endif
-        { "Web: live screen", kLive[rlp_pref_get(RLP_PREF_LIVE) % 3U], RLP_VIEW_ADVANCED, on_adv_live },
+        { "Web: Live screen", kLive[rlp_pref_get(RLP_PREF_LIVE) % 3U], RLP_VIEW_ADVANCED, on_adv_live },
         { "Recovery",            "Open",  RLP_VIEW_RECOVERY,     NULL },
         { "Lock, self-destruct", v_sd,    RLP_VIEW_DESTRUCT,     NULL },
         { "Secrets vault", !rlp_vault_on() ? "Off" : rlp_vault_locked() ? "Locked" : "On", RLP_VIEW_VAULT, NULL },
@@ -1622,8 +1623,8 @@ static void on_sd_days_tap(lv_event_t *e) {
 static const char *erase_note(void) {
     rlp_destruct_status_t dst;
     rlp_destruct_get(&dst);
-    if (dst.disable) return dst.card ? "Erases ALL, then needs USB" : "Erases board, then needs USB";
-    return dst.card ? "Erases board and ALL of SD card" : "Erases board and SD card apps";
+    if (dst.disable) return dst.card ? "Erases all, then needs USB" : "Erases board, then needs USB";
+    return dst.card ? "Erases board and all of SD card" : "Erases board and SD card apps";
 }
 
 static void on_sd_fire_tap(lv_event_t *e) {
@@ -1670,7 +1671,7 @@ static void sd_apply(const char *code) {
         case SD_ACT_CARD:
             cfg.card = !dst.card;
             err = rlp_destruct_config(code, &cfg);
-            ok_msg = !dst.card ? "Whole card: on" : "Whole card: off";
+            ok_msg = !dst.card ? "Whole card: On" : "Whole card: Off";
             break;
         case SD_ACT_DAYS:
             cfg.days = s_sd_next_days;
@@ -1682,12 +1683,12 @@ static void sd_apply(const char *code) {
         case SD_ACT_DISABLE:
             cfg.disable = !dst.disable;
             err = rlp_destruct_config(code, &cfg);
-            ok_msg = cfg.disable ? "Disable: on" : "Disable: off";
+            ok_msg = cfg.disable ? "Disable: On" : "Disable: Off";
             break;
         case SD_ACT_DEAD_LOCK:
             cfg.dead_lock = !dst.dead_lock;
             err = rlp_destruct_config(code, &cfg);
-            ok_msg = cfg.dead_lock ? "Time up: it locks" : "Time up: it erases";
+            ok_msg = cfg.dead_lock ? "Time up: Lock" : "Time up: Erase";
             break;
         case SD_ACT_LOCK_START:
             cfg.lock_start = !dst.lock_start;
@@ -1890,8 +1891,8 @@ void ui_render_destruct(void) {
                 break;
             case SD_ACT_FIRE:
                 title = "Erase now";
-                sub = dst.disable ? (dst.card ? "Erases ALL. Then only USB revives it." : "Erases it. Then only USB revives it.")
-                    : dst.card ? "Erases the board and ALL of the SD card."
+                sub = dst.disable ? (dst.card ? "Erases all. Then only USB revives it." : "Erases it. Then only USB revives it.")
+                    : dst.card ? "Erases the board and all of the SD card."
                                : "Erases the board, and apps on the SD card.";
                 btn_txt = "Erase";
                 danger = true;
@@ -2215,7 +2216,7 @@ void ui_cfg_update_live(void) {
         const rlp_ota_status_t *ota = rlp_update_get_status();
         const rlp_boot_state_t *bs = rlp_sys_boot_state_get();
         const rlp_ota_txn_t *txn = rlp_txn_get();
-        char lcd[32];
+        char lcd[32], health[16], last[24];
         rlp_lcd_boost_str(lcd, sizeof(lcd));
         ui_set_san_fmt(g_dyn_lbl,
             "%s r%u.%u  [%s]\n"
@@ -2226,12 +2227,12 @@ void ui_cfg_update_live(void) {
             "Flash: %s\n"
             "Display: %s",
             hw->chip_model, (unsigned)(hw->chip_revision / 100U), (unsigned)(hw->chip_revision % 100U),
-            rlp_diag_health_str(rep->overall),
+            rlp_plain_code(health, sizeof(health), rlp_diag_health_str(rep->overall), true),
             fw->version, rlp_build_commit(), ota->active_slot, (unsigned)ota->active_used_pct,
             (unsigned long)(rep->free_heap_bytes / 1024U),
             (unsigned long)(rep->min_heap_bytes / 1024U),
             (unsigned long)bs->boot_count, (unsigned long)bs->consecutive_fails,
-            rlp_txn_state_str(txn->state),
+            rlp_plain_code(last, sizeof(last), rlp_txn_state_str(txn->state), true),
             rlp_flash_boost_str(), lcd);
     } else if (g_view == RLP_VIEW_WEB_ACCESS && g_dyn_lbl && g_dyn_sub) {
         rlp_net_status_t ns;
@@ -2249,7 +2250,7 @@ void ui_cfg_update_live(void) {
                 /* The label would cut a long password after "Password:" */
                 const bool fits = lv_txt_get_width(hpass, strlen(hpass), &lv_font_montserrat_12, 0, LV_TEXT_FLAG_NONE) <
                                   lv_obj_get_width(g_dyn_sub2) - 70;
-                ui_set_san_fmt(g_dyn_sub2, "Password: %s", fits ? hpass : "long, see Edit");
+                ui_set_san_fmt(g_dyn_sub2, "Password: %s", fits ? hpass : "Long, see Edit");
             }
             memset(hpass, 0, sizeof(hpass));
         } else if (ns.connected && rlp_web_is_running()) {
@@ -2264,7 +2265,7 @@ void ui_cfg_update_live(void) {
         if (g_dyn_extra) {
             char fp[RLP_TLS_FP_SHORT_STR_LEN] = {0};
             if (rlp_web_tls_get_fp_short(fp)) ui_set_san_fmt(g_dyn_extra, "Cert: %s", fp);
-            else ui_set_san(g_dyn_extra, "Cert: loading...");
+            else ui_set_san(g_dyn_extra, "Cert: Loading...");
         }
     } else if (g_view == RLP_VIEW_WIFI && g_dyn_lbl) {
         rlp_net_status_t ns;

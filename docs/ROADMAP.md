@@ -1,4 +1,4 @@
-# ROADMAP.md
+# Roadmap
 
 What is done is in [CHANGELOG.md](CHANGELOG.md). Open problems are in [KNOWN_ISSUES.md](KNOWN_ISSUES.md).
 
