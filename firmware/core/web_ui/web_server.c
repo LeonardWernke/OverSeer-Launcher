@@ -500,7 +500,7 @@ static esp_err_t h_status(httpd_req_t *req) {
     cJSON_AddStringToObject(root, "commit", rlp_build_commit());
     cJSON_AddBoolToObject(root, "vault", rlp_vault_on()); /* While this page runs it is open */
     cJSON_AddNumberToObject(root, "vaultIdle", rlp_pref_get(RLP_PREF_VAULT_IDLE));
-    cJSON_AddStringToObject(root, "board", hw->hw_id);
+    cJSON_AddStringToObject(root, "board", g_board.id);
     cJSON_AddNumberToObject(root, "rev", hw->chip_revision);
     cJSON_AddNumberToObject(root, "heap", rep->free_heap_bytes);
     cJSON_AddNumberToObject(root, "minHeap", rep->min_heap_bytes);
@@ -531,11 +531,12 @@ static esp_err_t h_status(httpd_req_t *req) {
     cJSON_AddBoolToObject(root, "customPin", s_custom_pin);
     cJSON_AddBoolToObject(root, "allowUnsigned", rlp_sec_get_allow_unsigned_apps());
     /* The page looks through the app catalog by itself and has to know what fits this board. */
-    static const char *const kWords[] = { RLP_CATALOG_WORDS };
-    cJSON_AddStringToObject(root, "catalog", RLP_CATALOG);
-    cJSON_AddItemToObject(root, "words", cJSON_CreateStringArray(kWords, (int)(sizeof(kWords) / sizeof(kWords[0]))));
+    int words = 0;
+    while (words < (int)(sizeof(g_board.words) / sizeof(g_board.words[0])) && g_board.words[words]) words++;
+    cJSON_AddStringToObject(root, "catalog", g_board.catalog);
+    cJSON_AddItemToObject(root, "words", cJSON_CreateStringArray(g_board.words, words));
     cJSON_AddNumberToObject(root, "space", RLP_SPACE_SIZE);
-    cJSON_AddBoolToObject(root, "swap", RLP_HAS_APP_FIX != 0);
+    cJSON_AddBoolToObject(root, "swap", RLP_BOARD_TUNED);
     cJSON_AddBoolToObject(root, "privateMac", rlp_pref_get(RLP_PREF_PRIVATE_MAC) != 0U);
     cJSON_AddBoolToObject(root, "autoClock", rlp_pref_get(RLP_PREF_AUTO_CLOCK) != 0U);
     cJSON_AddBoolToObject(root, "startEye", rlp_pref_get(RLP_PREF_START_EYE) != 0U);
@@ -1592,7 +1593,7 @@ static esp_err_t h_app_status(httpd_req_t *req) {
         cJSON_AddNumberToObject(root, "netPort", RLP_NET_PORT);
     }
     cJSON_AddBoolToObject(root, "mon", app_name[0] != '\0' && rlp_inst_app_has_monitor());
-    cJSON_AddBoolToObject(root, "swap", RLP_HAS_APP_FIX != 0);
+    cJSON_AddBoolToObject(root, "swap", RLP_BOARD_TUNED);
     rlp_inst_origin_t from;
     memset(&from, 0, sizeof(from));
     if (rlp_inst_app_origin(&from)) {

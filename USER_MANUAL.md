@@ -2,7 +2,7 @@
 
 ## First start
 
-1. Power the board over USB. If no calibration is stored, tap the four corners.
+1. Power the board over USB. If no calibration is stored, tap the four corners. On a board without touch, press **BOOT** shortly to go to the next button and hold it to press.
 2. **Settings > Wi-Fi > Scan**, pick a network, enter the password, **Join**. Four networks are remembered.
 3. **Get apps**, or put `.bin` files into `/firmware` on a FAT32 card and open **My apps**.
 

@@ -126,7 +126,7 @@ size_t rlp_diag_export_text(char *out, size_t out_len) {
         bs->prev_good_version[0] ? bs->prev_good_version : "-",
         fw->version, (unsigned long)fw->build_number, fw->channel,
         rlp_sys_state_str(rlp_sys_get_state()), s_rep.boot_gate_passed ? "PASS" : "FAIL",
-        hw->hw_id, hw->chip_model, hw->chip_revision / 100, hw->chip_revision % 100,
+        g_board.id, hw->chip_model, hw->chip_revision / 100, hw->chip_revision % 100,
         (unsigned long)hw->cpu_mhz, (unsigned long)(hw->flash_bytes / (1024 * 1024)),
         (unsigned long)s_rep.free_heap_bytes, (unsigned long)s_rep.min_heap_bytes,
         (unsigned long)s_rep.largest_block_bytes, (unsigned long)s_rep.uptime_s,

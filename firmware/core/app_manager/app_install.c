@@ -463,8 +463,8 @@ static bool cb_header(void *user, const rlp_str_header_t *hdr) {
         bound = c->total_file_size - hdr->app_file_offset;
         if (hdr->app_part_size > 0 && hdr->app_part_size < bound) bound = hdr->app_part_size;
 #if RLP_HAS_APP_FIX
-        if (rlp_pref_get(RLP_PREF_APP_MON)) bound += rlp_fix_monitor_room(sizeof(k_monitor_image));
-        if (rlp_pref_get(RLP_PREF_APP_MON) == RLP_APP_MON_NET) bound += rlp_net_size() + 16U;
+        if (RLP_BOARD_TUNED && rlp_pref_get(RLP_PREF_APP_MON)) bound += rlp_fix_monitor_room(sizeof(k_monitor_image));
+        if (RLP_BOARD_TUNED && rlp_pref_get(RLP_PREF_APP_MON) == RLP_APP_MON_NET) bound += rlp_net_size() + 16U;
 #endif
         if (bound > c->app_max) bound = c->app_max;
         /* The file may be longer than the app: do not erase settings that can stay. */
@@ -528,7 +528,7 @@ static void end_fix(inst_ctx_t *c) {
 static bool cb_write_app(void *user, uint32_t off, const uint8_t *data, size_t len) {
     inst_ctx_t *c = (inst_ctx_t *)user;
     /* A signature covers the original bytes, so signed apps and the launcher stay as they are. */
-    if (RLP_HAS_APP_FIX && off == 0U && !c->has_sig && !c->is_launcher) {
+    if (RLP_BOARD_TUNED && off == 0U && !c->has_sig && !c->is_launcher) {
         end_fix(c);
         c->fix = malloc(sizeof(*c->fix));
         const uint8_t block = (rlp_pref_get(RLP_PREF_APP_WIFI) ? 0U : RLP_RADIO_WIFI) |
@@ -1168,7 +1168,7 @@ static bool cb_done(void *user, uint32_t app_len, const uint32_t data_len[RLP_SP
     }
 
 #if RLP_HAS_APP_FIX
-    give_calibration(c);
+    if (RLP_BOARD_TUNED) give_calibration(c);
 #endif
 
     if (!c->is_launcher) {

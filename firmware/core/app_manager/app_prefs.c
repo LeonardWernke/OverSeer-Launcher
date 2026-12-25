@@ -29,6 +29,7 @@ static const char *const kPrefKeys[RLP_PREF_COUNT] = {
     "lcd_bus",
     "vault_idle",
     "app_touch",
+    "board",
 };
 
 static const uint32_t kPrefDefaults[RLP_PREF_COUNT] = {
@@ -56,6 +57,7 @@ static const uint32_t kPrefDefaults[RLP_PREF_COUNT] = {
     0U, /* RLP_PREF_LCD_BUS */
     0U, /* RLP_PREF_VAULT_IDLE */
     0U, /* RLP_PREF_APP_TOUCH */
+    0U, /* RLP_PREF_BOARD */
 };
 
 static uint32_t s_vals[RLP_PREF_COUNT];

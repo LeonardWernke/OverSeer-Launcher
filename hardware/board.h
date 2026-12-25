@@ -1,67 +1,122 @@
 #pragma once
 /*
- * Picks the board. It is chosen by CONFIG_RLP_BOARD_* (firmware/main/Kconfig.projbuild), which the
- * files in firmware/configs/boards set. Without a choice, also in the host tests: ESP32-2432S024R.
+ * One firmware for all boards with the same chip. The launcher finds out at the start which board it
+ * runs on (core/hardware_manager/board_find.c) and fills in g_board. The macros below read from it.
+ * What is the same on all boards of a chip is a constant.
  *
- * To add a board: a header here, an entry in Kconfig.projbuild, a file in firmware/configs/boards
- * and an environment in platformio.ini. Only the ESP32-2432S024R has been tested on hardware.
+ * To add a board: a line in boards.c and, if its touch chip and panel do not tell it apart from the
+ * others, a rule in rlp_board_pick(). Only the ESP32-2432S024R has been tested on hardware.
+ * loader/ and monitor/ are for that board alone and use board_cyd_2432s024r.h.
  */
+#include <stdbool.h>
+#include <stddef.h>
+#include <stdint.h>
 #if defined(ESP_PLATFORM)
 #include "sdkconfig.h"
 #endif
 
-#if CONFIG_RLP_BOARD_S028R || CONFIG_RLP_BOARD_S028R_2USB
-#include "board_cyd_2432s028r.h"
-#elif CONFIG_RLP_BOARD_W328C
-#include "board_cyd_2432w328c.h"
-#elif CONFIG_RLP_BOARD_S032R || CONFIG_RLP_BOARD_S032C
-#include "board_cyd_2432s032.h"
-#elif CONFIG_RLP_BOARD_S035R || CONFIG_RLP_BOARD_S035C
-#include "board_cyd_3248s035.h"
-#elif CONFIG_RLP_BOARD_ES3C28P
-#include "board_es3c28p.h"
-#elif CONFIG_RLP_BOARD_TDECK
-#include "board_tdeck.h"
-#else
-#include "board_cyd_2432s024r.h"
-#define RLP_HAS_LOADER  1 /* Large apps: the loader knows only this board (loader/) */
-#define RLP_HAS_APP_FIX 1 /* The display fixes for apps are made for this panel */
-/* Words in the file names of the app catalog that mean this board */
-#define RLP_CATALOG_WORDS "S024R", "S024_GUITION", "W328R"
-#endif
+/* These numbers are stored in the settings: do not change them, only add. */
+typedef enum { RLP_PANEL_UNKNOWN = 0, RLP_PANEL_ILI9341, RLP_PANEL_ST7789, RLP_PANEL_ST7796 } rlp_panel_t;
+typedef enum {
+    RLP_TOUCH_NONE = 0,
+    RLP_TOUCH_XPT_SHARED, /* XPT2046 on the wires of the display */
+    RLP_TOUCH_XPT_OWN,    /* XPT2046 on pins of its own */
+    RLP_TOUCH_CST8XX,
+    RLP_TOUCH_FT6X36,
+    RLP_TOUCH_GT911,
+    RLP_TOUCH_COUNT
+} rlp_touch_t;
 
-/* ---- Defaults ---- */
-#ifndef RLP_HAS_LOADER
-#define RLP_HAS_LOADER  0
+typedef struct {
+    const char *id;
+    const char *catalog;  /* Category in the app catalog */
+    const char *words[3]; /* In the file names of the catalog: this board. None: the category holds only this board */
+    uint16_t    w, h;     /* Landscape */
+    uint8_t     panel;    /* rlp_panel_t */
+    uint8_t     touch;    /* rlp_touch_t */
+    bool        invert;
+    bool        tuned;    /* The loader for large apps and the display fixes for apps know this board */
+    bool        keys;     /* Keyboard and trackball of the T-Deck */
+    bool        sd_on_lcd; /* The card uses the wires of the display */
+    uint8_t     madctl[4]; /* Register 0x36 for rotation 0 to 3 */
+    int8_t      light[2];  /* Backlight. Two pins when it is not certain which one it is */
+    int8_t      sda, scl, rst, irq; /* Capacitive touch */
+    int8_t      miso, mosi, sclk, cs, dc; /* Display */
+    int8_t      sd_sck, sd_miso, sd_mosi, sd_cs;
+    int8_t      high[4];   /* High from the start: power switches, unused chips */
+} rlp_board_t;
+
+extern rlp_board_t       g_board;
+extern const rlp_board_t k_boards[];
+extern const size_t      k_board_count;
+
+/* Pure rules, tested on the PC (tests/test_boards.c) */
+/* What a panel answers to 0xD3 and 0x04, five bytes each, including bits without meaning */
+rlp_panel_t rlp_board_panel_of(const uint8_t d3[5], const uint8_t id[5]);
+/* Is an XPT2046 there? low and high: answers to a measurement while the line is pulled down and up */
+bool        rlp_board_xpt_answers(const uint16_t *low, const uint16_t *high, size_t n);
+/* The same for a line that cannot be pulled: the two temperature measurements must fit each other */
+bool        rlp_board_xpt_plausible(const uint16_t *t0, const uint16_t *t1, size_t n);
+/* Fills in g_board. ESP32: from the parts found. Unknown panel: taken for an ILI9341 */
+void        rlp_board_pick(rlp_panel_t panel, rlp_touch_t touch);
+void        rlp_board_use(size_t index, rlp_touch_t touch);
+/* For the settings: which board was found last. 0 = none */
+uint32_t    rlp_board_pack(void);
+bool        rlp_board_unpack(uint32_t v, size_t *index, rlp_touch_t *touch);
+
+#if CONFIG_IDF_TARGET_ESP32S3
+#define RLP_IS_S3                 1
+/* Updates are offered only to boards with this name: one file for all boards of the chip. */
+#define RLP_HW_COMPAT_ID          "ESP32-S3"
+#define RLP_FLASH_EXPECTED_BYTES  (16 * 1024 * 1024)
+#define RLP_HAS_PSRAM             1    /* Not used by the launcher */
+#define RLP_HAS_LOADER            0
+#define RLP_HAS_APP_FIX           0
+#define RLP_LED_R_GPIO            (-1)
+#define RLP_LED_G_GPIO            (-1)
+#define RLP_LED_B_GPIO            (-1)
+#define RLP_LDR_GPIO              (-1)
+#define RLP_SPEAKER_GPIO          (-1)
+#else
+#define RLP_IS_S3                 0
+/* The name of the first board, so that launchers from before the common firmware accept it. */
+#define RLP_HW_COMPAT_ID          "ESP32-2432S024R"
+#define RLP_FLASH_EXPECTED_BYTES  (4 * 1024 * 1024)
+#define RLP_HAS_PSRAM             0
+#define RLP_HAS_LOADER            1    /* Built in. Whether this board can use it: RLP_BOARD_TUNED */
+#define RLP_HAS_APP_FIX           1
+#define RLP_LED_R_GPIO            4    /* On at low level */
+#define RLP_LED_G_GPIO            16
+#define RLP_LED_B_GPIO            17
+#define RLP_LDR_GPIO              34
+#define RLP_SPEAKER_GPIO          26
 #endif
-#ifndef RLP_HAS_APP_FIX
-#define RLP_HAS_APP_FIX 0
-#endif
-#ifndef RLP_CATALOG
-#define RLP_CATALOG "CYD" /* Category in the app catalog */
-#endif
-#ifndef RLP_CATALOG_WORDS
-#define RLP_CATALOG_WORDS "" /* None: the category holds only this board */
-#endif
-#ifndef RLP_PANEL_ST7796
-#define RLP_PANEL_ST7796 0
-#endif
-#ifndef RLP_LCD_INVERT
-#define RLP_LCD_INVERT 0
-#endif
-#ifndef RLP_LCD_MADCTL /* Value of register 0x36 for rotation 0 to 3 */
-#define RLP_LCD_MADCTL { 0x48, 0x28, 0x88, 0xE8 }
-#endif
-#define RLP_HAS_RGB (RLP_LED_R_GPIO >= 0) /* Coloured light on three pins, on at low level */
-#define RLP_TOUCH_CST8XX 1
-#define RLP_TOUCH_FT6X36 2
-#define RLP_TOUCH_GT911  3
-#ifndef RLP_TOUCH_CAP /* Kind of capacitive touch chip, 0: XPT2046 */
-#define RLP_TOUCH_CAP 0
-#endif
-#ifndef RLP_TOUCH_SOFT_SPI /* 1: the touch chip has pins of its own and no free SPI controller */
-#define RLP_TOUCH_SOFT_SPI 0
-#endif
-#ifndef RLP_PINS_HIGH /* Pins that must be high from the start: power switches, unused chips */
-#define RLP_PINS_HIGH { -1 }
-#endif
+#define RLP_HAS_RGB               (RLP_LED_R_GPIO >= 0) /* Coloured light on three pins */
+#define RLP_HAS_BATTERY_ADC       0
+#define RLP_BOOT_BTN_GPIO         0
+#define RLP_BOARD_TUNED           (g_board.tuned)
+
+#define RLP_LCD_MAX_WIDTH         480
+#define RLP_LCD_WIDTH             ((int)g_board.w)
+#define RLP_LCD_HEIGHT            ((int)g_board.h)
+#define RLP_LCD_SPI_HOST          SPI2_HOST
+#define RLP_LCD_CLK_HZ            (40 * 1000 * 1000)
+#define RLP_LCD_PIN_MISO          (g_board.miso)
+#define RLP_LCD_PIN_MOSI          (g_board.mosi)
+#define RLP_LCD_PIN_SCLK          (g_board.sclk)
+#define RLP_LCD_PIN_CS            (g_board.cs)
+#define RLP_LCD_PIN_DC            (g_board.dc)
+
+#define RLP_SD_SPI_HOST           (g_board.sd_on_lcd ? SPI2_HOST : SPI3_HOST)
+#define RLP_SD_PIN_SCK            (g_board.sd_sck)
+#define RLP_SD_PIN_MISO           (g_board.sd_miso)
+#define RLP_SD_PIN_MOSI           (g_board.sd_mosi)
+#define RLP_SD_PIN_CS             (g_board.sd_cs)
+
+/* XPT2046, only on ESP32 boards */
+#define RLP_TOUCH_CLK_HZ          (2 * 1000 * 1000)
+#define RLP_TOUCH_PIN_CS          33
+#define RLP_TOUCH_PIN_IRQ         36
+#define RLP_TOUCH_PIN_SCLK        25   /* RLP_TOUCH_XPT_OWN */
+#define RLP_TOUCH_PIN_MOSI        32
+#define RLP_TOUCH_PIN_MISO        39

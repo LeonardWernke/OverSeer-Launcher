@@ -169,6 +169,7 @@ static void load_cat_slice(void) {
 
 static void load_cat_list_req(void) {
 #if RLP_HAS_APP_FIX
+    if (s_cat_order == RLP_CAT_PICKS && !RLP_BOARD_TUNED) s_cat_order = RLP_CAT_BY_DOWNLOADS;
     if (s_cat_order == RLP_CAT_PICKS) {
         s_cat_prev_st = RLP_CAT_READY;
         rlp_cat_load_list(s_cat_query, s_cat_order, s_cat_api_pg);
@@ -986,6 +987,7 @@ static void on_cat_order(lv_event_t *e) {
     (void)e;
 #if RLP_HAS_APP_FIX
     s_cat_order = (rlp_cat_order_t)(((int)s_cat_order + 1) % 4);
+    if (s_cat_order == RLP_CAT_PICKS && !RLP_BOARD_TUNED) s_cat_order = RLP_CAT_BY_DOWNLOADS;
 #else
     s_cat_order = (rlp_cat_order_t)(((int)s_cat_order + 1) % 3);
 #endif
