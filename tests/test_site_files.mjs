@@ -62,6 +62,7 @@ async function session(o, name) {
 }
 await Promise.all([session({}, "good"), session({ lose: 7, ask: 2 }, "bad cable"), session({ speeds: [115200] }, "slow cable")]);
 const quickly = performance.now(); assert(quickly < 45000);
-// The page was loaded again while a session runs
-{ const b = new Board(), f = new Files(b); await f.start(); await f.shut(); b.last = -1; const g = new Files(b); assert.equal((await g.start()).board, "board"); await g.shut(); }
+// The page was loaded again while a session runs, slow or fast
+{ const b = new Board(), f = new Files(b); await f.start(); assert(await f.faster(921600)); await f.shut(); const g = new Files(b); assert.equal((await g.start()).board, "board"); assert.equal(g.speed, 921600); assert(await g.faster(921600)); await g.stop(); }
+{ const b = new Board(), f = new Files(b); await f.start(); await f.shut(); const g = new Files(b); assert.equal((await g.start()).board, "board"); await g.shut(); }
 console.log("ALL SITE FILES TESTS PASSED!");

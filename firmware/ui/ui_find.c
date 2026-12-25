@@ -147,7 +147,7 @@ static void render_ask(void) {
     lv_coord_t cw, ch;
     lv_obj_t *body = ui_frame("Find files", RLP_VIEW_GET_APPS, true, &cw, &ch);
     const lv_coord_t bh = ui_btn_h(), bw = 72;
-    g_ta_a = ui_input(body, 0, 2, cw - bw - UI_GAP, bh, "Words, or owner/project", s_words, false);
+    g_ta_a = ui_input(body, 0, 2, cw - bw - UI_GAP, bh, "Words or address", s_words, false);
     ui_btn_accent(body, cw - bw, 2, bw, bh, "Search", on_go, NULL);
     lv_coord_t kh = ch - 124 - bh - 6; /* What the keyboard leaves */
     if (kh > bh) kh = bh;

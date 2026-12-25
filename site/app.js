@@ -236,7 +236,7 @@ $("fopen").onclick = async () => {
     const { Files } = await import("./files.js"); c = new Files(port); fsay("Waiting for the board. This can take some seconds.");
     const about = await c.start({ asked: () => fsay("Press Allow on the board."), stopped: () => fhalt });
     if (!about.totalKB) throw new Error("There is no SD card in the board. Put one in and connect again.");
-    fsay("Connected. Trying a higher speed."); await c.faster(+$("baud").value);
+    fsay("Connected. Trying a higher speed."); await c.faster($("baud").value == 115200 ? 115200 : 921600);
     fcon = c; dir = "/sdcard"; $("foff").hidden = true; $("fon").hidden = false; $("finfo").textContent = `${about.board}, OverSeer ${about.version}. ${bytes(about.freeKB * 1024)} of ${bytes(about.totalKB * 1024)} free. ${c.speed} baud.`;
     clearInterval(fkeep); fkeep = setInterval(() => { if (!fbusy) fcon?.info().catch(async e => { if (fbusy) return; await stopFiles(); fsay(explain(e), "er"); }); }, 20000);
     await fdo("Reading the card.", () => offerParts(about));

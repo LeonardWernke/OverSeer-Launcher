@@ -59,7 +59,7 @@ export class Files {
         for (;;) {
           const { value, done } = await r.read(); if (done) break;
           this.text = (this.text + String.fromCharCode(...value.map(b => b < 128 ? b : 63))).slice(-600);
-          this.got.push(...this.unpack.add(value)); this.wake?.();
+          this.heard = performance.now(); this.got.push(...this.unpack.add(value)); this.wake?.();
         }
       } catch (e) { this.gone = e; this.wake?.(); }
     })();
@@ -79,7 +79,9 @@ export class Files {
       while (this.got.length) { const p = this.got.shift(); if (p.type == 0xFF) return "again"; if (test(p)) return p; }
       if (this.gone) throw this.gone;
       const left = end - performance.now(); if (left <= 0) return null;
-      await Promise.race([new Promise(r => { this.wake = r; }), wait(left)]); this.wake = null;
+      // An answer began and nothing follows: a byte got lost on the way
+      const half = this.unpack.b.length > 1; if (half && performance.now() - this.heard > 120) { this.unpack.b = new Uint8Array(0); return "again"; }
+      await Promise.race([new Promise(r => { this.wake = r; }), wait(half ? Math.min(left, 40) : left)]); this.wake = null;
     }
   }
 
@@ -108,7 +110,12 @@ export class Files {
         if (this.gone) throw this.gone;
         in_ = this.text.includes("@ok files"); const m = /@no ([^\r\n]+)[\r\n]/.exec(this.text); if (m) { no = m[1]; await wait(700); break; }
       }
-      if (!in_ && !no) try { await this.once("H", undefined, 300, 1); in_ = true; } catch (e) { if (e instanceof Refused) throw e; } // It runs already: the page was loaded again
+      // It runs already, because the page was loaded again? Then it can still be at a higher speed.
+      for (const speed of in_ || no ? [] : [SLOW, 460800, 921600]) {
+        if (speed != this.speed) { await this.shut(); await wait(60); await this.open(speed); }
+        try { await this.once("H", undefined, 300, 2); in_ = true; break; } catch (e) { if (e instanceof Refused) throw e; if (this.gone) throw this.gone; }
+      }
+      if (!in_ && this.speed != SLOW) { await this.shut(); await wait(60); await this.open(SLOW); }
     }
     if (!in_) throw new Error(no || "The board does not answer. It needs OverSeer 2.6 or newer, running and not an app. Press RESET on it and try again.");
     let told = false;
@@ -124,7 +131,7 @@ export class Files {
 
   /** Goes faster if the cable takes it. If not, both ends are back at the slow speed after 3 s. */
   async faster(speed) {
-    if (speed <= SLOW) return false;
+    if (speed <= SLOW || speed == this.speed) return speed > SLOW;
     try { await this.order("S", u32(speed)); } catch (e) { if (e instanceof Refused) return false; throw e; }
     await this.shut(); await wait(60);
     try {
