@@ -10,6 +10,10 @@ const ext=n=>{const i=n.lastIndexOf(".");return i>0?n.slice(i+1).toLowerCase():"
 const kindOf=n=>EXT_KIND[ext(n)]||"";
 /* A name for what lies at an address. A page without an ending of its own is a web page. */
 function urlName(u){let n="";try{const x=new URL(u);n=x.pathname.split("/").pop();try{n=decodeURIComponent(n)}catch(e){}if(!kindOf(n))n=(n||x.hostname)+".html"}catch(e){}return n}
+/* "owner/project" from the address of a project on GitHub, or "". The address of one file in it is not a project. */
+function projectOf(u){const m=/^https?:\/\/(?:www\.)?github\.com\/([\w-][\w.-]*)\/([\w.-]+?)(?:\.git)?(?:\/(?:tree\/.*|releases(?:\/(?:tag\/.*|latest)?)?)?)?(?:[?#].*)?$/i.exec(u);return m&&!/^\.+$/.test(m[2])?m[1]+"/"+m[2]:""}
+/* The page that shows a file on GitHub is not the file. */
+const fileOf=u=>u.replace(/^https?:\/\/(?:www\.)?github\.com\/([^\/]+\/[^\/]+)\/(?:blob|raw)\//i,"https://raw.githubusercontent.com/$1/");
 /* Other words for the same thing. They count for less than the word itself. */
 const SAME=[["ir","infrared","remote"],["wifi","wireless","wlan"],["bt","ble","bluetooth"],["game","games","arcade"],["pic","image","picture","photo"],["sound","audio","music"],["bin","firmware","app"],["html","web","webpage"],["clock","time"],["emulator","emu"],["cyd","2432s028","2432s024","yellow"],["font","fonts"]];
 const STOP=new Set("a an and for from in of on or the to with".split(" "));

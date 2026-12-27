@@ -44,6 +44,8 @@ typedef enum {
     RLP_VIEW_PEER,
     RLP_VIEW_SELFTEST,
     RLP_VIEW_APP_OPTIONS,
+    RLP_VIEW_FIND,
+    RLP_VIEW_USB,
 } rlp_view_t;
 
 void rlp_app_ui_show_home(void);

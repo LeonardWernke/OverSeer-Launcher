@@ -289,6 +289,11 @@ def test_hardening_invariants() -> None:
     import build_app_net
     assert build_app_net.source_hash() in build_app_net.HEADER.read_text(encoding="ascii"), \
         "net_image.h is old: run scripts/build_app_net.py"
+    import build_parts
+    parts_table = build_parts.build()[1]
+    assert build_parts.TABLE.read_text(encoding="ascii") == parts_table, "parts_table.h is old: run scripts/build_parts.py"
+    # Launchers up to 2.5.0 take every .bin with one of these words in its name for a launcher
+    assert not re.search("overseer|core", build_parts.file_name(parts_table)), "Another name for the file of the SD card"
     assert build_web_page.VIEWER.read_bytes().replace(b"\r\n", b"\n") == build_web_page.read_viewer(), \
         "tools/app_screen.html is old: run scripts/build_web_page.py"
     assert "RLP_WEB_PAGE_CSP" in web_c and ' onclick=' not in html_part

@@ -18,6 +18,7 @@
 #include "app_manager/sd_files_logic.h"
 #include "configuration_manager/configuration_manager.h"
 #include "board.h"
+#include "app_manager/parts.h"
 #if RLP_HAS_APP_FIX
 #include "app_manager/monitor_image.h"
 #endif
@@ -123,6 +124,8 @@ typedef struct {
     uint32_t               net_at;      /* Room for the module of app_net.h: place and address, 0: none */
     uint32_t               net_addr;
     bool                   net_missing; /* Asked for, but it does not fit this app */
+    void                  *monitor;     /* The monitor from the card, while it is needed */
+    bool                   no_monitor;  /* Asked for, but the card does not have it */
     rlp_fix_t             *fix;         /* Display fixes, NULL: the app is written as it is */
     bool                   old_data_saved;
     bool                   verified_ok;
@@ -308,6 +311,10 @@ static bool go_wide(inst_ctx_t *c) {
         plan.data[i - 1U].offset = end;
     }
     c->tail_limit = end;
+    if (!rlp_wide_has_loader()) {
+        set_err(c, ESP_ERR_NOT_FOUND, "Large app: a file is missing on the SD card. Connect Wi-Fi");
+        return false;
+    }
 
     uint8_t *buf = malloc(RLP_INST_CHUNK_SZ);
     c->head_fp = buf ? rlp_wide_create() : NULL;
@@ -530,6 +537,8 @@ static bool write_app(void *user, uint32_t off, const uint8_t *data, size_t len)
 }
 
 static void end_fix(inst_ctx_t *c) {
+    free(c->monitor);
+    c->monitor = NULL;
     if (!c->fix) return;
     rlp_fix_free(c->fix);
     free(c->fix);
@@ -557,8 +566,11 @@ static bool cb_write_app(void *user, uint32_t off, const uint8_t *data, size_t l
             c->fix->block = block;
 #if RLP_HAS_APP_FIX
             /* A copy of an installed app stays as it was: with the monitor or without */
-            if (rlp_pref_get(RLP_PREF_APP_MON) && !c->stream.hdr.kept) {
-                c->fix->monitor = k_monitor_image;
+            const bool want = rlp_pref_get(RLP_PREF_APP_MON) && !c->stream.hdr.kept;
+            if (want) c->monitor = rlp_part_load(RLP_PART_MONITOR);
+            c->no_monitor = want && !c->monitor;
+            if (c->monitor) {
+                c->fix->monitor = c->monitor;
                 c->fix->monitor_len = sizeof(k_monitor_image);
                 const rlp_config_t *cfg = rlp_cfg_get();
                 if (rlp_pref_get(RLP_PREF_APP_TOUCH) &&
@@ -1215,6 +1227,10 @@ static bool cb_done(void *user, uint32_t app_len, const uint32_t data_len[RLP_SP
         const size_t ml = strlen(c->msg);
         snprintf(c->msg + ml, sizeof(c->msg) - ml, "; screen only over USB");
     }
+    if (c->no_monitor) {
+        const size_t ml = strlen(c->msg);
+        snprintf(c->msg + ml, sizeof(c->msg) - ml, "; monitor missing on SD card");
+    }
     if (c->save_failed) {
         size_t ml = strlen(c->msg);
         if (ml + 1U < sizeof(c->msg)) {
@@ -1344,10 +1360,16 @@ static bool read_sig_sidecar(inst_ctx_t *c) {
     return true;
 }
 
+static bool is_cancelled(void *user) {
+    (void)user;
+    return s_cancel;
+}
+
 static void sd_task(void *arg) {
     inst_ctx_t *c = (inst_ctx_t *)arg;
     struct stat st;
     rlp_dl_suspend();
+    rlp_parts_ensure(is_cancelled, NULL); /* If the install needs a part and there is none, it says so */
     if (stat(c->path, &st) != 0 || !S_ISREG(st.st_mode)) {
         set_err(c, ESP_ERR_NOT_FOUND, "File not found");
         finish_job(c, false);
@@ -1488,6 +1510,7 @@ static void url_task(void *arg) {
         return;
     }
 
+    rlp_parts_ensure(is_cancelled, NULL); /* Not later: only one request at a time */
     if (rlp_storage_sd_available() && rlp_pref_get(RLP_PREF_KEEP_APPS)) setup_copy_paths(c);
     rlp_stream_init(&c->stream, &kStreamCbs, c);
 
@@ -1809,7 +1832,7 @@ bool rlp_inst_app_has_monitor(void) {
     for (uint8_t i = 0; i < img.segment_count && at < part->size; ++i) {
         struct { esp_image_segment_header_t head; char mark[8]; } seg;
         if (esp_partition_read(part, at, &seg, sizeof(seg)) != ESP_OK) return false;
-        if (memcmp(seg.mark, k_monitor_image, sizeof(seg.mark)) == 0) return true; /* Any version of it */
+        if (memcmp(seg.mark, "SEERMON1", sizeof(seg.mark)) == 0) return true; /* Any version of it */
         if (seg.head.data_len > part->size) return false;
         at += sizeof(seg.head) + seg.head.data_len;
     }

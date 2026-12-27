@@ -35,6 +35,7 @@ Without Wi-Fi at home, hold **BOOT** for 3 seconds, or type `hotspot on`. `hotsp
 | `app`, `app start`, `app auto 10`, `app stay`, `app return` | The installed app, its autostart, and what RESET does |
 | `unsigned on`, `unsigned off`, `key`, `update` | Apps without a signature, the update key, launcher updates |
 | `vault`, `unlock` | Open the secrets vault or a locked board |
+| `files` | For the page **Files** of the web installer: the files on the card, over USB |
 | `log`, `restart`, `restart safe`, `rollback`, `wipe` | When something is wrong |
 
 ## SD card

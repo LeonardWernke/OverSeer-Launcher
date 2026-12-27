@@ -265,6 +265,17 @@ void       ui_vault_old_launcher(bool rollback); /* Refused: warns, and offers t
 /* Another board (ui_peer.c) */
 void ui_render_peer(void);
 void ui_peer_tick(void);
+
+/* Files from GitHub (ui_find.c) */
+void ui_render_find(void);
+bool ui_find_back(void);
+void ui_find_left(void); /* Frees what it holds */
+void ui_find_tick(void);
+
+/* Files over USB (ui_usb.c) */
+void ui_render_usb(void);
+bool ui_usb_back(void);
+void ui_usb_tick(void);
 void ui_peer_send(const char *path); /* Signs in first if needed */
 
 /* False, with a message, when the tap came from the web page. For whatever the web page must not do. */

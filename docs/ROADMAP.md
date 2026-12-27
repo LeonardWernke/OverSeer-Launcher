@@ -30,7 +30,7 @@ What is done is in [CHANGELOG.md](CHANGELOG.md). Open problems are in [KNOWN_ISS
 - Tests on the other boards in [HARDWARE_COMPATIBILITY.md](HARDWARE_COMPATIBILITY.md).
 
 ## Ideas, not promised
-- Rarely used parts of the launcher on the SD card. A trial with one page saved 7 KB of 1.3 MB, so moving data files comes first.
+- Rarely used pages of the launcher on the SD card. A trial with one page saved 7 KB of 1.3 MB. Three data files are there already (27 KB).
 - Radio switches for each app.
 - OverSeer Link for LovyanGFX.
 - A "What's new" screen after an update.

@@ -378,6 +378,7 @@ void ui_apps_on_leave(rlp_view_t prev, rlp_view_t next) {
         s_cat_page_cnt = 0;
         s_ver_cnt = 0;
     }
+    if (prev == RLP_VIEW_FIND) ui_find_left();
     if (prev == RLP_VIEW_HOME && next != RLP_VIEW_HOME) {
         g_autostart_active = false;
     }
@@ -1162,6 +1163,7 @@ void ui_render_get_apps(void) {
         g_ta_a = ui_input(body, 0, 14, iw, bh, "Search apps", s_cat_query, false);
         if (s_cat_query[0]) ui_btn_surface(body, iw + UI_GAP, 14, 60, bh, "Clear", on_cat_search_clear, NULL);
         ui_btn_accent(body, cw - bw, 14, bw, bh, "Search", on_cat_search_go, NULL);
+        ui_btn_surface(body, 0, 14 + bh + UI_GAP, cw, ui_is_big() ? 32 : 28, "Find other files on GitHub", ui_on_nav, (void *)(uintptr_t)RLP_VIEW_FIND);
         g_kb = ui_attach_kb(false, on_cat_search_go, on_cat_search_cancel);
         lv_keyboard_set_textarea(g_kb, g_ta_a);
         return;

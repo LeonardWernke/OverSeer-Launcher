@@ -7,7 +7,8 @@ Outputs release/:
   firmware.bin
   bootloader.bin         (for scripts/check_board.py, not used by updates)
   manifest.json
-  firmware.bin.sig       (when --key provided)
+  parts-ID.bin           (what the launcher keeps on the SD card. Boards download it: every release needs it)
+  firmware.bin.sig      (when --key provided)
   release_pub.pem        (when --key provided; NEVER release_priv.pem!)
   SHA256SUMS
   RELEASE_NOTES.md
@@ -20,6 +21,8 @@ import shutil
 import subprocess
 import sys
 from pathlib import Path
+
+import build_parts
 from cryptography.hazmat.primitives import hashes, serialization
 from cryptography.hazmat.primitives.asymmetric import ec
 
@@ -85,6 +88,13 @@ def main() -> int:
     shutil.copy2(BIN_SRC, fw_dst)
     # Not used by updates: scripts/check_board.py compares a board with it
     shutil.copy2(BIN_SRC.with_name("bootloader.bin"), out_dir / "bootloader.bin")
+
+    # The launcher looks for exactly this name. "overseer" in it would make older launchers take it for a launcher.
+    whole, table = build_parts.build()
+    parts_name = build_parts.file_name(table)
+    assert "overseer" not in parts_name and "core" not in parts_name
+    assert parts_name.encode() in BIN_SRC.read_bytes(), f"ABORT: firmware.bin does not want {parts_name}. Build it again."
+    (out_dir / parts_name).write_bytes(whole)
 
     # 4. Generate manifest + optional detached ECDSA P-256 signature
     cmd = [

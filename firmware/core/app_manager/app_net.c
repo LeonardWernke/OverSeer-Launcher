@@ -7,6 +7,7 @@
 #include <string.h>
 
 #include "app_manager/monitor_image.h"
+#include "app_manager/parts.h"
 #include "esp_app_format.h"
 #include "esp_ota_ops.h"
 #include "esp_timer.h"
@@ -76,7 +77,7 @@ esp_err_t rlp_net_add(const esp_partition_t *part, uint32_t app_len, uint32_t ro
     if (!fits) return ESP_ERR_NOT_SUPPORTED;
 
     uint8_t *const buf = malloc(SECTOR);
-    uint32_t *const mod = malloc(size);
+    uint32_t *const mod = rlp_part_load(RLP_PART_NET);
     if (!buf || !mod) {
         free(buf);
         free(mod);
@@ -87,7 +88,7 @@ esp_err_t rlp_net_add(const esp_partition_t *part, uint32_t app_len, uint32_t ro
     rlp_net_build(mod, &f, room_addr, MONITOR_NET_BOX, key);
     /* The room holds an even number of 0xFF, which count nothing in the checksum */
     for (uint32_t i = 0; i < size; ++i) sum ^= ((const uint8_t *)mod)[i];
-    const uint32_t entry = rlp_net_entry(room_addr);
+    const uint32_t entry = rlp_net_entry(mod);
     uint8_t now[4];
     memcpy(now, &entry, sizeof(now));
     for (int i = 0; i < 4; ++i) sum ^= (uint8_t)(old[i] ^ now[i]);

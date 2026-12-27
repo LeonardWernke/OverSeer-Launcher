@@ -40,7 +40,7 @@ document.addEventListener("click", e => {
 });
 
 /* ---- tabs ---- */
-const TABS = ["install", "features", "try", "apps", "inside", "read"];
+const TABS = ["install", "files", "features", "try", "apps", "inside", "read"];
 let tab = "";
 function scramble(h) {
   if (!h || still.matches) return;
@@ -67,10 +67,11 @@ const slug = s => s.toLowerCase().replace(/[^\w\- ]/g, "").replace(/ /g, "-");
 /* ---- install ---- */
 let busy = false, logPort = null;
 $("boards").innerHTML = BOARDS.map(b => `<li><b>${esc(b.name)}</b><small>${esc(b.inch)}, ${esc(b.touch.split(" ")[0].toLowerCase())} touch${b.also ? ", " + esc(b.also) : ""}</small>${b.tested ? `<span class="st part">First start tested</span>` : ""}</li>`).join("");
-const ready = () => { $("go").disabled = busy || !manifest || !navigator.serial; $("bsave").disabled = $("bfile").disabled = $("sopen").disabled = busy || !navigator.serial; };
+const ready = () => { $("go").disabled = busy || !manifest || !navigator.serial; $("bsave").disabled = $("bfile").disabled = $("sopen").disabled = $("fopen").disabled = busy || !navigator.serial; };
 if (!navigator.serial) {
-  $("nos").hidden = false;
+  $("nos").hidden = $("fnos").hidden = false;
   $("nos").textContent = !isSecureContext ? "Installing works only over https:// or on localhost. The rest of this page works here too." : navigator.brave ? "Brave has the USB connection switched off. Open brave://flags, search for Web Serial, enable it and restart Brave. Chrome and Edge work at once." : "This browser cannot talk to USB boards. Open this page in Chrome or Edge on a computer. The rest of the page works here too.";
+  $("fnos").textContent = $("nos").textContent;
 }
 
 const lines = [];
@@ -161,6 +162,7 @@ let reader = null, reading = null;
 async function stopLog() { try { await reader?.cancel(); } catch { /* unplugged */ } await reading; }
 $("logb").onclick = async () => {
   if (reader) { await stopLog(); return; }
+  await stopFiles();
   try { await logPort.open({ baudRate: 115200 }); } catch (e) { say(explain(e), "er"); return; }
   $("logb").textContent = "Stop the log"; $("log").closest("details").open = true; lines.length = 0;
   const dec = new TextDecoder(); let rest = ""; reader = logPort.readable.getReader();
@@ -171,7 +173,7 @@ $("logb").onclick = async () => {
 };
 /* The first setup of a board without a screen */
 let con = null;
-async function stopSetup() { $("setup").hidden = true; const c = con; con = null; await c?.close(); }
+async function stopSetup() { await stopFiles(); $("setup").hidden = true; const c = con; con = null; await c?.close(); }
 async function setupStep(text, work) { // One command at a time
   if (busy) return; busy = true; ready(); $("sgo").disabled = $("sscan").disabled = true; say(text);
   try { await work(); } catch (e) { console.error(e); say(explain(e), "er"); if (con?.gone) await stopSetup(); }
@@ -202,6 +204,88 @@ $("setup").onsubmit = e => {
     $("surl").href = $("surl").textContent = /^https:\/\/[\d.]+\/$/.test(j.url) ? j.url : ""; $("spinr").textContent = p.pin || "-"; $("scert").textContent = s.cert || "Not ready yet. Type status on the board's console.";
     $("spass").value = $("spin").value = ""; await stopSetup(); $("sres").hidden = false; $("logb").hidden = false; say("Connected.", "ok");
   });
+};
+
+/* ---- files on the SD card ---- */
+let fcon = null, dir = "/sdcard", fbusy = false, fhalt = false, fkeep = 0;
+const fsay = (t, cls = "") => { $("fmsg").textContent = t; $("fmsg").className = cls; };
+const bytes = n => n < 1024 ? `${n} B` : n < 1048576 ? `${Math.round(n / 1024)} KB` : `${(n / 1048576).toFixed(1)} MB`;
+function fbar(p) { const w = innerWidth < 600 ? 24 : 50, n = Math.round(p * w); $("fbar").textContent = `[${"#".repeat(n)}${"-".repeat(w - n)}] ${Math.round(p * 100)}%`; $("fbar").setAttribute("aria-valuenow", Math.round(p * 100)); }
+async function stopFiles() { clearInterval(fkeep); fhalt = true; const c = fcon; fcon = null; $("fon").hidden = true; $("foff").hidden = false; await c?.stop(); }
+// One thing at a time. What the board refuses is said, and the list stays.
+async function fdo(text, work, long) {
+  if (fbusy || !fcon) return; fbusy = true; fhalt = false; fsay(text); $("fbox").setAttribute("aria-busy", "true"); if (long) { fbar(0); $("fprog").hidden = false; }
+  const guard = e => e.preventDefault(); if (long) addEventListener("beforeunload", guard);
+  try { const t = await work(); await flist(); fsay(t || "", "ok"); } catch (e) {
+    console.error(e); const { Refused } = await import("./files.js"), over = !(e instanceof Refused); fsay(over ? explain(e) : e.message + ".", "er");
+    if (over || /^(Refused|The board is locked)/.test(e.message)) await stopFiles(); else try { await flist(); } catch { await stopFiles(); }
+  } finally { fbusy = false; $("fprog").hidden = true; $("fbox").removeAttribute("aria-busy"); removeEventListener("beforeunload", guard); }
+}
+async function flist() {
+  const at = dir, l = await fcon.list(at), names = at.slice(1).split("/");
+  $("fpath").innerHTML = names.map((n, i) => `<button data-to="/${esc(names.slice(0, i + 1).join("/"))}"${i == names.length - 1 ? ' aria-current="page"' : ""}>${i ? esc(n) : "SD card"}</button>`).join("<span>/</span>");
+  $("frows").innerHTML = l.map((f, i) => `<li>${f.dir ? `<button class="fn" data-do="open" data-i="${i}">${esc(f.name)}/</button>` : `<span class="fn">${esc(f.name)}</span>`}<small>${f.dir ? "Folder" : bytes(f.size)}</small><span class="fa">${f.dir ? "" : `<button data-do="save" data-i="${i}" aria-label="Save ${esc(f.name)} on this computer">Save</button>`}<button data-do="name" data-i="${i}" aria-label="Rename ${esc(f.name)}">Rename</button><button data-do="move" data-i="${i}" aria-label="Move ${esc(f.name)}">Move</button><button data-do="del" data-i="${i}" aria-label="Delete ${esc(f.name)}">Delete</button></span></li>`).join("") || "<li>This folder is empty.</li>";
+  $("frows").items = l;
+}
+const line = (label, value) => `<label class="f"><span>${label}</span><input id="aski" type="text" maxlength="180" autocomplete="off" spellcheck="false" value="${esc(value)}"></label>`;
+async function askLine(title, label, value, yes) { let v = value; const ok = await ask(title, line(label, value), yes, () => { $("aski").oninput = () => { v = $("aski").value; }; $("aski").onkeydown = e => { if (e.key == "Enter") { e.preventDefault(); $("asky").click(); } }; }); return ok ? v.trim() : null; }
+$("fopen").onclick = async () => {
+  if (busy) return; busy = true; ready(); let c = null;
+  try {
+    const port = await navigator.serial.requestPort(); await stopLog(); await stopSetup(); logPort = port; fhalt = false;
+    const { Files } = await import("./files.js"); c = new Files(port); fsay("Waiting for the board. This can take some seconds.");
+    const about = await c.start({ asked: () => fsay("Press Allow on the board."), stopped: () => fhalt });
+    if (!about.totalKB) throw new Error("There is no SD card in the board. Put one in and connect again.");
+    fsay("Connected. Trying a higher speed."); await c.faster($("baud").value == 115200 ? 115200 : 921600);
+    fcon = c; dir = "/sdcard"; $("foff").hidden = true; $("fon").hidden = false; $("finfo").textContent = `${about.board}, OverSeer ${about.version}. ${bytes(about.freeKB * 1024)} of ${bytes(about.totalKB * 1024)} free. ${c.speed} baud.`;
+    clearInterval(fkeep); fkeep = setInterval(() => { if (!fbusy) fcon?.info().catch(async e => { if (fbusy) return; await stopFiles(); fsay(explain(e), "er"); }); }, 20000);
+    await fdo("Reading the card.", () => offerParts(about));
+  } catch (e) { console.error(e); await c?.stop(); fsay(explain(e), "er"); }
+  busy = false; ready();
+};
+// Programs that OverSeer adds to large apps. With Wi-Fi the board loads them itself.
+async function offerParts(about) {
+  const p = manifest?.parts; $("fparts").hidden = true; if (!p || !about.parts || about.version != manifest.version) return "Connected.";
+  let there = []; try { there = await fcon.list("/sdcard/overseer"); } catch (e) { if (!/cannot|not/i.test(e.message)) throw e; }
+  if (!there.some(f => f.name == p.name && f.size == p.size)) { $("fpt").textContent = `The card has no files of OverSeer ${about.version} yet (${bytes(p.size)}). Large apps and the monitor need them. With Wi-Fi the board loads them itself.`; $("fparts").hidden = false; }
+  return "Connected.";
+}
+$("fpgo").onclick = () => fdo("Sending the files of OverSeer.", async () => {
+  const p = manifest.parts, r = await fetch(p.path, { cache: "no-store" }); if (!r.ok) throw new (await import("./files.js")).Refused("The file did not load. Check the internet connection");
+  const b = await r.blob(), sum = [...new Uint8Array(await crypto.subtle.digest("SHA-256", await b.arrayBuffer()))].map(x => x.toString(16).padStart(2, "0")).join("");
+  if (sum != p.sha256) throw new (await import("./files.js")).Refused("The file arrived damaged. Try again");
+  try { await fcon.mkdir("/sdcard/overseer"); } catch { /* it is there */ }
+  await fcon.write("/sdcard/overseer/" + p.name, b, { progress: fbar, stopped: () => fhalt }); $("fparts").hidden = true; return "The files of OverSeer are on the card.";
+}, true);
+async function sendFiles(l) {
+  l = [...l]; if (!l.length || fbusy || !fcon) return; const { badName } = await import("./files.js"), have = new Map($("frows").items.map(f => [f.name.toLowerCase(), f]));
+  const bad = l.map(f => [f, badName(f.name)]).find(x => x[1]); if (bad) { fsay(`${bad[0].name}: ${bad[1]}`, "er"); return; }
+  const old = l.filter(f => have.has(f.name.toLowerCase())); if (old.some(f => have.get(f.name.toLowerCase()).dir)) { fsay("A folder with this name is there already.", "er"); return; }
+  if (old.length && !await ask(old.length == 1 ? "Replace this file?" : `Replace ${old.length} files?`, `<p>${old.slice(0, 8).map(f => esc(f.name)).join(", ")}${old.length > 8 ? " and more" : ""}: there already.</p>`, "Replace")) return;
+  await fdo("Sending.", async () => {
+    let n = 0; for (const f of l) { fsay(`Sending ${f.name}, ${++n} of ${l.length}, ${bytes(f.size)}.`); await fcon.write(`${dir}/${f.name}`, f, { progress: fbar, stopped: () => fhalt }); }
+    return l.length == 1 ? `${l[0].name} is on the card.` : `${l.length} files are on the card.`;
+  }, true);
+}
+$("fsend").onchange = () => { const l = [...$("fsend").files]; $("fsend").value = ""; sendFiles(l); };
+$("fon").ondragover = e => { e.preventDefault(); $("fbox").classList.add("drop"); };
+$("fon").ondragleave = () => $("fbox").classList.remove("drop");
+$("fon").ondrop = e => { e.preventDefault(); $("fbox").classList.remove("drop"); const l = [...e.dataTransfer.items].filter(i => i.kind == "file"); if (l.some(i => i.webkitGetAsEntry?.()?.isDirectory)) fsay("Whole folders are not possible. Make the folder here and drop its files.", "er"); else sendFiles(e.dataTransfer.files); };
+$("fstop").onclick = () => { fhalt = true; };
+$("fend").onclick = async () => { if (fbusy) return; await stopFiles(); fsay("Disconnected."); };
+$("fre").onclick = () => fdo("Reading the card.", () => "");
+$("fpath").onclick = e => { const to = e.target.dataset.to; if (to && !fbusy) { dir = to; fdo("", () => ""); } };
+$("fmk").onclick = async () => {
+  const n = await askLine("New folder", "Name", "", "Make it"); if (n == null) return; const { badName } = await import("./files.js"), bad = badName(n); if (bad) { fsay(bad, "er"); return; }
+  fdo("Making the folder.", async () => { await fcon.mkdir(`${dir}/${n}`); return `The folder ${n} is there.`; });
+};
+$("frows").onclick = async e => {
+  const b = e.target.closest("[data-do]"); if (!b || fbusy) return; const f = $("frows").items[b.dataset.i], path = `${dir}/${f.name}`, { badName } = await import("./files.js");
+  if (b.dataset.do == "open") { dir = path; fdo("", () => ""); }
+  if (b.dataset.do == "save") fdo(`Reading ${f.name}, ${bytes(f.size)}.`, async () => { const u = URL.createObjectURL(await fcon.read(path, { progress: fbar, stopped: () => fhalt })), a = document.createElement("a"); a.href = u; a.download = f.name; a.click(); setTimeout(() => URL.revokeObjectURL(u), 60000); return `${f.name} is on this computer.`; }, true);
+  if (b.dataset.do == "name") { const n = await askLine("Rename", "New name", f.name, "Rename"); if (n == null || n == f.name) return; const bad = badName(n); if (bad) { fsay(bad, "er"); return; } fdo("Renaming.", async () => { await fcon.rename(path, `${dir}/${n}`); return "Renamed."; }); }
+  if (b.dataset.do == "move") { const n = await askLine("Move", "To the folder", dir, "Move"); if (n == null) return; const to = "/" + n.split("/").filter(Boolean).join("/"); if (to == dir) return; if (!/^\/sdcard(\/|$)/.test(to)) { fsay("Folders start with /sdcard.", "er"); return; } fdo("Moving.", async () => { await fcon.move(path, to, fbar); return `Moved to ${to}.`; }, true); }
+  if (b.dataset.do == "del" && await ask(`Delete ${f.dir ? "this folder" : "this file"}?`, `<p><b>${esc(f.name)}</b>${f.dir ? " and everything in it" : ""}. This cannot be undone.</p>`, "Delete")) fdo("Deleting.", async () => { await fcon.remove(path, fbar); return `${f.name} is deleted.`; });
 };
 $("faq").innerHTML = FAQ.map(([q, a]) => `<h3>${esc(q)}</h3><p>${esc(a)}</p>`).join("");
 

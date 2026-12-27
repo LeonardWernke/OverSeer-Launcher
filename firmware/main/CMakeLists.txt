@@ -27,6 +27,10 @@ else()
         "../ui/ui_apps.c"
         "../ui/ui_cfg.c"
         "../ui/ui_peer.c"
+        "../ui/ui_find.c"
+        "../ui/ui_usb.c"
+        "../core/github_manager/find_logic.c"
+        "../core/github_manager/find.c"
         "../ui/ui_vault.c")
 endif()
 
@@ -40,6 +44,8 @@ idf_component_register(
         "../core/configuration_manager/config_logic.c"
         "../core/configuration_manager/configuration_manager.c"
         "../core/storage_manager/storage_manager.c"
+        "../core/storage_manager/usb_frame.c"
+        "../core/storage_manager/usb_files.c"
         "../core/storage_manager/settings_file.c"
         "../core/storage_manager/sd_firmware_logic.c"
         "../core/storage_manager/sd_firmware.c"
@@ -48,6 +54,7 @@ idf_component_register(
         "../core/app_manager/app_fix_logic.c"
         "../core/app_manager/app_net_logic.c"
         "../core/app_manager/app_net.c"
+        "../core/app_manager/parts.c"
         "../core/app_manager/app_cal_logic.c"
         "../core/app_manager/app_space_logic.c"
         "../core/app_manager/app_space.c"

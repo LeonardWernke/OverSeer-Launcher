@@ -1524,47 +1524,69 @@ static esp_err_t h_fs_get(httpd_req_t *req) {
     return err;
 }
 
+/* A refusal while the browser still sends would look like a broken connection there. So the page asks first,
+ * with ?check=SIZE and no content, and only sends the file after a yes. */
+static bool is_check(httpd_req_t *req, size_t *size) {
+    char n[16];
+    *size = req->content_len;
+    if (req->content_len != 0 || !get_query_param(req, "check", n, sizeof(n))) return false;
+    *size = (size_t)strtoul(n, NULL, 10);
+    return true;
+}
+
+/* Something changed since the check: takes what still comes for a moment, so that the answer gets through. */
+static esp_err_t refuse_after(httpd_req_t *req, const char *json, int code, uint32_t wait_s) {
+    httpd_resp_set_hdr(req, "Connection", "close");
+    send_json(req, json, code);
+    char *buf = req->content_len > 0 ? (char *)malloc(1024) : NULL;
+    const int64_t end = esp_timer_get_time() + wait_s * 1000000LL;
+    while (buf && esp_timer_get_time() < end && httpd_req_recv(req, buf, 1024) > 0) {}
+    free(buf);
+    return ESP_FAIL;
+}
+
+static esp_err_t refuse_upload(httpd_req_t *req, const char *json, int code) { return refuse_after(req, json, code, 3U); }
+
 static esp_err_t h_fs_put(httpd_req_t *req) {
     if (!require_auth(req, true)) return ESP_OK;
+    size_t size;
+    const bool check = is_check(req, &size);
     char *path = (char *)malloc(RLP_FM_PATH_MAX + 1U);
     char *tmp = (char *)malloc(RLP_FM_PATH_MAX + 6U);
     if (!path || !tmp) {
         free(path); free(tmp);
-        send_json(req, "{\"ok\":false,\"msg\":\"OOM\"}", 500);
-        return ESP_FAIL;
+        return refuse_upload(req, "{\"ok\":false,\"msg\":\"Not enough memory. Try again\"}", 500);
     }
     if (!get_query_param(req, "path", path, RLP_FM_PATH_MAX + 1U) ||
         !rlp_fm_path_ok(path) || strcmp(path, "/sdcard") == 0 ||
-        req->content_len > RLP_WEB_UPLOAD_MAX) {
+        size > RLP_WEB_UPLOAD_MAX) {
         free(path); free(tmp);
-        httpd_resp_set_hdr(req, "Connection", "close");
-        send_json(req, "{\"ok\":false,\"msg\":\"Invalid path or size\"}", 400);
-        return ESP_FAIL;
+        return refuse_upload(req, "{\"ok\":false,\"msg\":\"Name not possible, or larger than 64 MB\"}", 400);
     }
     if (!rlp_storage_sd_available()) {
         free(path); free(tmp);
-        send_json(req, "{\"ok\":false,\"msg\":\"No SD card\"}", 404);
-        return ESP_FAIL;
+        return refuse_upload(req, "{\"ok\":false,\"msg\":\"No SD card\"}", 404);
     }
     char only_new[4];
     struct stat there;
     if (get_query_param(req, "new", only_new, sizeof(only_new)) && only_new[0] == '1' && stat(path, &there) == 0) {
         free(path); free(tmp);
-        httpd_resp_set_hdr(req, "Connection", "close");
-        send_json(req, "{\"ok\":false,\"msg\":\"A file with this name is there already\"}", 409);
-        return ESP_FAIL;
+        return refuse_upload(req, "{\"ok\":false,\"msg\":\"A file with this name is there already\"}", 409);
     }
     uint64_t tb = 0, fb = 0;
-    if (esp_vfs_fat_info("/sdcard", &tb, &fb) == ESP_OK && req->content_len > fb) {
+    if (esp_vfs_fat_info("/sdcard", &tb, &fb) == ESP_OK && size > fb) {
         free(path); free(tmp);
-        httpd_resp_set_hdr(req, "Connection", "close");
-        send_json(req, "{\"ok\":false,\"msg\":\"Not enough SD space\"}", 400);
-        return ESP_FAIL;
+        return refuse_upload(req, "{\"ok\":false,\"msg\":\"Not enough space on the SD card\"}", 400);
     }
     if (!rlp_launcher_bkp_yield() || !rlp_update_claim_op(RLP_FLASH_OP_SD_CARD)) {
         free(path); free(tmp);
-        send_json(req, "{\"ok\":false,\"msg\":\"Busy\"}", 400);
-        return ESP_FAIL;
+        return refuse_upload(req, "{\"ok\":false,\"msg\":\"Another job is running. Wait for it\"}", 409);
+    }
+    if (check) {
+        rlp_update_release_op(RLP_FLASH_OP_SD_CARD);
+        free(path); free(tmp);
+        send_json(req, "{\"ok\":true}", 200);
+        return ESP_OK;
     }
     snprintf(tmp, RLP_FM_PATH_MAX + 6U, "%s.part", path);
     FILE *f = fopen(tmp, "wb");
@@ -1573,8 +1595,7 @@ static esp_err_t h_fs_put(httpd_req_t *req) {
         if (f) { fclose(f); unlink(tmp); }
         free(buf); free(path); free(tmp);
         rlp_update_release_op(RLP_FLASH_OP_SD_CARD);
-        send_json(req, "{\"ok\":false,\"msg\":\"Create failed\"}", 500);
-        return ESP_FAIL;
+        return refuse_upload(req, "{\"ok\":false,\"msg\":\"The card does not take this file\"}", 500);
     }
     setvbuf(f, NULL, _IOFBF, RLP_FAST_FILE_BUF); /* The network brings pieces of any size */
     size_t left = req->content_len;
@@ -1600,9 +1621,9 @@ static esp_err_t h_fs_put(httpd_req_t *req) {
     rlp_update_release_op(RLP_FLASH_OP_SD_CARD);
     free(path);
     free(tmp);
-    send_json(req, ok ? "{\"ok\":true,\"msg\":\"Uploaded\"}" : "{\"ok\":false,\"msg\":\"Upload failed\"}",
-              ok ? 200 : 500);
-    return ok ? ESP_OK : ESP_FAIL;
+    if (!ok) return refuse_upload(req, "{\"ok\":false,\"msg\":\"Cannot write to the SD card\"}", 500);
+    send_json(req, "{\"ok\":true,\"msg\":\"Uploaded\"}", 200);
+    return ESP_OK;
 }
 
 static esp_err_t h_fs_save(httpd_req_t *req) {
@@ -1709,26 +1730,27 @@ static esp_err_t h_fs_op(httpd_req_t *req) {
 
 static esp_err_t h_app_push(httpd_req_t *req) {
     if (!require_auth(req, true)) return ESP_OK;
+    size_t size;
+    const bool check = is_check(req, &size);
     if (!rlp_sec_get_allow_unsigned_apps()) {
-        httpd_resp_set_hdr(req, "Connection", "close");
-        send_json(req, "{\"ok\":false,\"msg\":\"Turn on Unsigned apps at the board\"}", 403);
-        return ESP_FAIL;
+        return refuse_upload(req, "{\"ok\":false,\"msg\":\"Turn on Unsigned apps at the board\"}", 403);
     }
     char name[RLP_INST_NAME_MAX + 1U] = {0};
     char fl_s[16] = {0};
     get_query_param(req, "name", name, sizeof(name));
     uint8_t flags = get_query_param(req, "flags", fl_s, sizeof(fl_s))
                   ? (uint8_t)(strtoul(fl_s, NULL, 10) & 0x03U) : 0;
-    if (req->content_len == 0 || req->content_len > RLP_WEB_APP_MAX) {
-        httpd_resp_set_hdr(req, "Connection", "close");
-        send_json(req, "{\"ok\":false,\"msg\":\"Bad file size (max 16 MB)\"}", 400);
-        return ESP_FAIL;
+    if (size == 0 || size > RLP_WEB_APP_MAX) {
+        return refuse_upload(req, "{\"ok\":false,\"msg\":\"Bad file size (max 16 MB)\"}", 400);
+    }
+    if (check) {
+        const bool busy = rlp_inst_is_busy() || rlp_update_get_active_op() != RLP_FLASH_OP_NONE;
+        send_json(req, busy ? "{\"ok\":false,\"msg\":\"Another job is running. Wait for it\"}" : "{\"ok\":true}", busy ? 409 : 200);
+        return ESP_OK;
     }
     esp_err_t err = rlp_inst_push_begin(name[0] ? name : "upload.bin", (uint32_t)req->content_len, flags);
     if (err != ESP_OK) {
-        httpd_resp_set_hdr(req, "Connection", "close");
-        send_json(req, "{\"ok\":false,\"msg\":\"Installer busy or not ready\"}", 400);
-        return ESP_FAIL;
+        return refuse_upload(req, "{\"ok\":false,\"msg\":\"Installer busy or not ready\"}", 400);
     }
     char *buf = (char *)malloc(RLP_WEB_FS_CHUNK);
     size_t left = req->content_len;
@@ -1749,7 +1771,9 @@ static esp_err_t h_app_push(httpd_req_t *req) {
     cJSON_AddStringToObject(root, "msg", st.msg[0] ? st.msg : (err == ESP_OK ? "Installed" : "Failed"));
     char *out = cJSON_PrintUnformatted(root);
     cJSON_Delete(root);
-    send_json(req, out ? out : "{\"ok\":false}", err == ESP_OK ? 200 : 400);
+    /* An app that turned out not to fit: the browser reads why only when it has sent everything. */
+    if (left > 0) refuse_after(req, out ? out : "{\"ok\":false}", 400, 40U);
+    else send_json(req, out ? out : "{\"ok\":false}", err == ESP_OK ? 200 : 400);
     free(out);
     if (err == ESP_OK && (flags & RLP_INST_F_START)) {
         vTaskDelay(pdMS_TO_TICKS(500)); /* The browser gets its answer first */

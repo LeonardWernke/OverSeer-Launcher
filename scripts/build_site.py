@@ -21,6 +21,9 @@ import re
 import shutil
 import struct
 import subprocess
+import sys
+
+import build_parts
 
 ROOT = pathlib.Path(__file__).resolve().parent.parent
 BUILD = ROOT / ".pio" / "build"
@@ -132,6 +135,11 @@ def build(require_all: bool) -> None:
             builds[env] = entry
         print(f"  {'OK  ' if entry else 'NONE'} {env}" + (f"  {entry['parts'][3]['size'] // 1024} KB" if entry else "  not built"))
 
+    whole, table = build_parts.build()  # What the launcher keeps on the SD card
+    parts_name = build_parts.file_name(table)
+    (OUT / parts_name).write_bytes(whole)
+    parts = {"name": parts_name, "path": f"generated/{parts_name}", "size": len(whole), "sha256": hashlib.sha256(whole).hexdigest()}
+
     (OUT / "docs").mkdir()
     docs = []
     for path, title, group in DOCS:
@@ -144,7 +152,7 @@ def build(require_all: bool) -> None:
     (OUT / "manifest.json").write_text(json.dumps({
         "version": version, "commit": git("rev-parse", "--short", "HEAD"),
         "date": git("log", "-1", "--format=%cs") or datetime.date.today().isoformat(),
-        "builds": builds, "docs": docs}, indent=1), encoding="utf-8")
+        "builds": builds, "parts": parts, "docs": docs}, indent=1), encoding="utf-8")
     print(f"site/generated: {len(builds)} of {len(BUILDS)} builds, {len(docs)} documents")
 
 

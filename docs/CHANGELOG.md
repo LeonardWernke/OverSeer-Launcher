@@ -9,9 +9,13 @@
 - **One screen on the web page:** the **Screen** tab shows OverSeer, and the app while one runs with the monitor over USB. Before, these were two pictures below each other. New there: **Full screen** and **Save picture**. Tested in a browser with a pretended board.
 - **Update files for each kind of board:** a release can hold files for the ESP32-S3 and for boards without a screen. Older launchers ignore them. No release has them yet.
 - **Search beyond GitHub:** the **Search** tab also looks on GitLab, the Internet Archive and npm, and takes the `https://` address of any file. Tried in a browser against the real sites.
+- **Files over USB:** the page **Files** of the web installer sends files to the SD card, saves, renames, moves and deletes them, and makes folders. No Wi-Fi is needed. A board with a screen asks first. See the [manual](USER_MANUAL.md#files-over-usb).
+- **Find files at the board:** **Settings > Apps > Find files**, or the button under **Get apps > Search**. It searches projects on GitHub, shows their files by kind (apps, web pages, infrared, pictures and more) and saves one of them, or the whole project as `.zip`. The address of a project or of any file works, too.
+- **Whole projects on the web page:** paste the address of a GitHub project under **Search** to see its files, or save all of it as `.zip`.
 - **Themes on the web page:** **Settings > Colors > Theme** offers the four themes of the board.
 
 ### Changed
+- **A smaller launcher:** three programs that OverSeer adds to large apps, for the monitor and for live screens over Wi-Fi are now in a file on the SD card, 27 KB. The board loads it by itself when it has Wi-Fi, or the web installer sends it over USB. The launcher knows its SHA-256 and uses no other file.
 - **Own colors reach the board:** colors chosen on the web page now apply to all screens, not only to the web page. Text, buttons and edges are made readable if the chosen colors are too close to each other.
 - **Messages no longer cover buttons:** at the board they show in place of the title, so the button that says **Tap again** stays in view.
 - **Easier to see and tap:** buttons, rows and fields at the board have edges with a contrast of 3:1 or more, disabled buttons look the same everywhere, and the keyboard follows the theme. On the web page and the installer, controls are at least 44 pixels high.
@@ -19,6 +23,7 @@
 - **One way of writing:** all texts of the board, the web page, the installer and the documents start with a capital and go on in lower case. Codes such as `PENDING_VERIFY` show as words; the logs keep them.
 
 ### Fixed
+- **Uploads on the web page:** when the board refused a file, the page said that the connection broke. Now it asks the board first and shows the reason, for example a full card or **Unsigned apps** being off. An upload to the SD card is tried a second time if the connection really breaks.
 - **The web page can no longer cut its own connection.** The board refuses changes to the way you use: its Wi-Fi, the hotspot, WireGuard or the relay. Over the hotspot you can still change the Wi-Fi. Web access off, safe mode, and lock or restart with the secrets vault on are only at the board. The same goes for these buttons on the live screen. A changed private address is used from the next restart on.
 - **BOOT controls every screen:** also on boards with touch, so Recovery works with a broken touch panel. Hold BOOT for one second to get the frame, then: short = next, hold and let go = press, hold longer = back. The touch calibration now needs 8 seconds instead of 3.
 - **Start menu:** BOOT while the eye shows offers OverSeer, the installed app or Recovery.

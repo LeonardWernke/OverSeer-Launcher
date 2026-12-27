@@ -252,10 +252,9 @@ _Static_assert(sizeof(k_net_image) % 16U == 0U, "Whole rows");
 _Static_assert((NET_AT_KEY + 6U) * 4U <= RLP_NET_START, "The key is in the first bytes");
 
 uint32_t rlp_net_size(void) { return sizeof(k_net_image); }
-uint32_t rlp_net_entry(uint32_t at) { return k_net_image[NET_AT_ENTRY] - NET_BASE + at; }
+uint32_t rlp_net_entry(const uint32_t *mod) { return mod[NET_AT_ENTRY]; }
 
 void rlp_net_build(uint32_t *buf, const net_found_t *f, uint32_t at, uint32_t box, const char key[NET_KEY_LEN]) {
-    memcpy(buf, k_net_image, sizeof(k_net_image));
     for (size_t i = 0; i < sizeof(k_net_moves) / sizeof(k_net_moves[0]); ++i) buf[k_net_moves[i]] += at - NET_BASE;
     for (uint32_t i = 0; i < NET_FN_NEEDED; ++i) buf[NET_AT_FN + i] = f->fn[i];
     buf[NET_AT_BOX] = box;
@@ -264,7 +263,7 @@ void rlp_net_build(uint32_t *buf, const net_found_t *f, uint32_t at, uint32_t bo
 }
 
 bool rlp_net_key_of(const uint8_t *start, char key[NET_KEY_LEN + 1U]) {
-    if (memcmp(start, k_net_image, 8U) != 0) return false;
+    if (memcmp(start, "SEERNET1", 8U) != 0) return false;
     memcpy(key, start + NET_AT_KEY * 4U, NET_KEY_LEN);
     key[NET_KEY_LEN] = '\0';
     return strlen(key) == NET_KEY_LEN;

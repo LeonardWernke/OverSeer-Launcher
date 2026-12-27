@@ -32,6 +32,7 @@
 #include "storage_manager/launcher_backup.h"
 #include "storage_manager/sd_firmware.h"
 #include "storage_manager/storage_manager.h"
+#include "storage_manager/usb_files.h"
 #include "system_manager/boot_logic.h"
 #include "system_manager/clock.h"
 #include "system_manager/flash_boost.h"
@@ -353,6 +354,7 @@ void app_main(void) {
         if (rlp_lcd_take_redraw()) lv_obj_invalidate(lv_scr_act());
         rlp_app_ui_tick();
         rlp_live_service();
+        rlp_usbf_poll();
         vTaskDelay(pdMS_TO_TICKS(5));
     }
 }
